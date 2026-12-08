@@ -114,6 +114,7 @@ fi
 MEMBERS="$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).members ?? {}).join(", ")' "$INSTANCE")"
 node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).members?.[process.argv[2]] ? 0 : 1)' "$INSTANCE" "$MEMBER" \
   || die "workspace \"$WORKSPACE\" holds no member \"$MEMBER\" (it holds: ${MEMBERS:-none}). Add him under \`members\` in $INSTANCE"
+SERVER="$(node -p 'require(process.argv[1]).server' "$KIT/names.cjs" 2>/dev/null)"
 PRODUCT="$(node -p 'require(process.argv[1]).name' "$KIT/names.cjs" 2>/dev/null)" || die "the kit is not inside its checkout (packages/rules/src/product.ts is missing beside it)"
 
 # ---- 2. the book: its address, and the member's key in the Keychain
@@ -171,7 +172,7 @@ for s in $SKILLS; do
   mkdir -p "$link"; ln -sfn "$KIT/skills/$s/SKILL.md" "$link/SKILL.md"; ln -sfn "$KIT" "$link/kit"; say "$s -> $KIT/skills/$s"
 done
 if [ "$ASSISTANT" = omp ]; then
-  ADDED="$(node - "$MCP" "$LOCAL" "$KIT" "$PRODUCT" "$BOOK" "$TOKENS" <<'JS'
+  ADDED="$(node - "$MCP" "$LOCAL" "$KIT" "$SERVER" "$BOOK" "$TOKENS" <<'JS'
 const fs = require("fs"), [file, local, kit, product, book, tokens] = process.argv.slice(2);
 const j = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
 j.mcpServers ??= {};
@@ -192,7 +193,7 @@ JS
   say "MCP servers in $MCP: ${ADDED:-none added (already there)}; the key is read from the Keychain at each start"
 else
   say "Claude Code: add the book once, then sign in with your key when it asks:"
-  say "  claude mcp add -s user --transport http $PRODUCT $BOOK/mcp"
+  say "  claude mcp add -s user --transport http $SERVER $BOOK/mcp"
   say "  claude mcp add -s user gmail -- node $KIT/mcp/gmail.cjs"
   say "  claude mcp add -s user --transport http calcom https://mcp.cal.com/mcp"
 fi

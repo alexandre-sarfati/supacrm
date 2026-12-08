@@ -41,8 +41,6 @@ git ls-tree -r -z --name-only "$SHA" | perl -0ne 'print unless /$ENV{PRIVATE}/' 
   xargs -0 sh -c 'git archive --format=tar "$0" -- "$@" | tar -x -C "$OUT"' "$SHA"
 
 cd "$OUT"
-# the market map's reader is left out above: its test leaves the test script with it
-perl -0pi -e 's# kit/map\.test\.cjs##' package.json
 fail=0
 left="$(find . -type f -not -path './.git/*' | sed 's#^\./##' | perl -ne 'print if /$ENV{PRIVATE}/' || true)"
 [ -z "$left" ] || { echo "PRIVATE PATHS: $left" >&2; fail=1; }

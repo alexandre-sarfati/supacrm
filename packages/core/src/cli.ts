@@ -91,7 +91,11 @@ switch (cmd) {
   }
   case "serve": {
     const { store, cfg, actor, env } = await open();
-    await buildServer(store, cfg, actor, () => new Date(), env).connect(new StdioServerTransport());
+    const transport = new StdioServerTransport();
+    await buildServer(store, cfg, actor, () => new Date(), env).connect(transport);
+    // A call under the names from before the rename is answered here too (PRODUCT.current).
+    const heard = transport.onmessage;
+    transport.onmessage = (message) => heard?.(JSON.parse(PRODUCT.current(JSON.stringify(message))));
     break;
   }
   default:

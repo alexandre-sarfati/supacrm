@@ -15,6 +15,8 @@ keys live: `deploy/projects.env` (private, never in the public export). The oper
 4. **The smoke test** (`.github/workflows/smoke.yml`, `scripts/smoke.ts`) reads what is live after each deployment.
    A red run: go back (below), then fix on main.
 5. The connector's worker is not deployed by a push: `scripts/deploy.sh mcp`.
+6. After a push that changed the site's words: `node scripts/site-indexnow.ts` tells the IndexNow engines which pages
+   changed (the sitemap's last two days).
 
 By hand, the one door is `scripts/deploy.sh app|site|mcp`: it refuses a tree that is not clean or not exactly
 `origin/main`, deploys only to the projects named by id, runs the checks, smoke-tests with the test workspace's keys

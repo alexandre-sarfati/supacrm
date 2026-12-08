@@ -101,9 +101,17 @@ function callTool() {
 	return c;
 }
 
+/** The book's key in the assistant's MCP config: KIT_SERVER, else the public name. A config written before the rename,
+ *  which lists the book under the old name only, is read as it stands. */
+function server() {
+	if (process.env.KIT_SERVER) return process.env.KIT_SERVER;
+	try { const listed = JSON.parse(fs.readFileSync(mcpJson(), "utf8")).mcpServers ?? {}; if (!listed[tool] && listed[name]) return name; } catch {}
+	return tool;
+}
+
 const names = {
 	name, profile, state, instance, instanceFile, member, founders, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
-	server: process.env.KIT_SERVER || name,
+	server: server(),
 	ask: process.env.KIT_ASK || `${tool}_ask`,
 	log: process.env.KIT_LOG || `${tool}_log`,
 	was: { ask: `${name}_ask`, log: `${name}_log` },

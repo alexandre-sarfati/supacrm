@@ -16,7 +16,6 @@ them. Renaming one without a bridge breaks those installs; this file is the orde
 | reserved workspace slug `gtmsync` | `http/login.ts` `RESERVED` | nothing; `supacrm` is reserved beside it |
 | CLI usage `gtmsync migrate …` | `cli.ts` | nobody; text only |
 | packages `gtmsync`, `@gtmsync/core`, `@gtmsync/db`, `@gtmsync/rules` | `package.json` files, every import, `next.config.ts` `transpilePackages` | nothing outside the repo (none is published) |
-| MCP server key `gtmsync` in clients | `claude mcp add … gtmsync`, `mcpServers.gtmsync`, `KIT_SERVER` | each member's assistant config and the kit's launcher |
 | Keychain service `gtmsync` | `kit/names.cjs` `name`, `install.sh` `$PRODUCT` | every Mac's stored keys (`KIT_BOOK_KEY`, `INSTANTLY_API_KEY`, `KIT_LINKEDIN_KEY`) |
 | folders `~/.gtmsync/`, `~/.gtmsync-kit`, `~/.gtmsync-cloud/`, `~/.local/state/gtmsync/` | `kit/names.cjs`, `install.sh`, the docs | every Mac's local file, instance files, tokens, state, STOP switch |
 | launchd label `ai.gtmsync.hourly[-<profile>]` | `kit/run.sh` | the jobs already loaded (two would run) |
@@ -46,7 +45,9 @@ green on a live Mac, and `supacrm_ask` answering for a known person.
    by itself once the origin is listed.
 3. **Tools and resource.** Done (8 Dec). The server names `supacrm_ask`, `supacrm_log` and `supacrm://how-to`
    everywhere (`PRODUCT.tool`, `PRODUCT.howTo`), the kit calls them (`KIT_ASK`/`KIT_LOG` defaults), and a call over
-   HTTP under an old name is still answered, never listed (`PRODUCT.current`; the kit's guard allows both). Remove
+   HTTP or stdio under an old name is still answered, never listed (`PRODUCT.current`; the kit's guard allows both).
+   The kit names the book `supacrm` in the assistant's MCP config (`names.server`); a config that still lists it
+   as `gtmsync` is read as it stands. Remove
    the old names once no live Mac's kit predates this step.
 4. **Environment.** `envValue` reads `SUPACRM_<key>`, else `GTMSYNC_<key>`. Set the new ones on Vercel, then change
    `tokenEnv` in the stored source configs, then drop the fallback.
