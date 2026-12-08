@@ -38,7 +38,7 @@ export function DoorTest({ vendor, command, newest }: { vendor: string; /** The 
         <Button variant="outline" size="md" onClick={() => { setTimedOut(false); setSince(listening ? null : { id: newest?.id ?? null, at: Date.now() }); }} aria-pressed={listening}>
           <Radio aria-hidden="true" />{listening ? "Stop listening" : arrived ? "Listen again" : "Listen for a test"}
         </Button>
-        <p role="status" className="min-w-0 text-[13px] leading-[19px] text-ink-2">
+        <p role="status" className="min-w-0 text-sm leading-5 text-ink-2">
           {listening ? <span className="door-live"><i aria-hidden="true" />Listening. Send a test event from {vendor} now.</span>
             : arrived ? null
             : timedOut ? "Nothing came in three minutes. Check the address in the tool, then listen again."
@@ -53,9 +53,9 @@ export function DoorTest({ vendor, command, newest }: { vendor: string; /** The 
       )}
       {command && (
         <details className="mt-2.5">
-          <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">No test button in the tool? Send its documented sample from a terminal</summary>
+          <summary className="cursor-pointer text-sm text-ink-2 hover:text-ink">No test button in the tool? Send its documented sample from a terminal</summary>
           <CopyLine text={command} label="the test line" className="mt-1.5" />
-          <p className="mt-1 text-[12.5px] leading-[18px] text-ink-3">The sample names an invented person.</p>
+          <p className="mt-1 text-xs leading-5 text-ink-3">The sample names an invented person.</p>
         </details>
       )}
     </div>

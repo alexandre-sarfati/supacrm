@@ -7,6 +7,9 @@ import { Mark } from "./marks";
 import { OpenLink } from "./open";
 import { Empty, FirstRun } from "./shell";
 
+/** A severity as a person says it. */
+const SEVERITY: Record<string, string> = { blocked: "Blocked", degraded: "Works badly", question: "Question" };
+
 /** One open request: who asks, what, whose turn it is and for how long, since when, what it is, whose it is. */
 function Row({ l, now, tz, cur, open }: { l: SupportLineView; now: Date; tz: string; cur: string | null; open: (key: string) => string }) {
   const ours = l.waitingOn === "us";
@@ -23,14 +26,13 @@ function Row({ l, now, tz, cur, open }: { l: SupportLineView; now: Date; tz: str
           {l.next && <span className="ppl-sub">{plannedWords(l.next, l.asked, now, tz)}</span>}
         </span>
       </span>
-      <span className="sup-on" data-ours={ours ? "" : undefined}><i>On </i>{ours ? "Us" : "Them"}</span>
+      <span className="sup-on" data-ours={ours ? "" : undefined}><i>Waiting on </i>{ours ? "Us" : "Them"}</span>
       <span className="sup-wait" data-late={ours && l.late ? "" : undefined} data-quiet={ours ? undefined : ""} title={ours ? `Waiting on us ${l.waited}, working hours` : "We answered"}>{ours ? l.waited : "answered"}</span>
       <time className="sup-age" dateTime={l.since} title={`Open since ${new Date(l.since).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: tz })}`}><i>opened </i>{agoShort(new Date(l.since), now, tz)}</time>
       <span className="sup-tags">
         {l.churnRisk && <span className="chip" data-warn="" title={l.churnRisk.join("; ")}>Churn risk</span>}
-        <span className="chip" data-warn={l.severity === "blocked" ? "" : undefined}>{l.severity}</span>
+        <span className="chip" data-warn={l.severity === "blocked" ? "" : undefined}>{SEVERITY[l.severity] ?? l.severity}</span>
         {l.kind && <span className="chip" data-warn={l.decide ? "" : undefined} title={l.decision ? `${l.decision.verdict} by ${l.decision.by?.name ?? "a member"}: ${l.decision.what}` : l.decide ? "A member decides before anything is planned or sent" : undefined}>{l.kind.replace("_", " ")}</span>}
-        {l.missing.length > 0 && <span className="chip" data-outline="" title={l.missing.join("; ")}>unverified</span>}
       </span>
       <span className="ppl-owner">{l.owner && <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} size={20} labelled />}</span>
     </li>
@@ -43,19 +45,19 @@ export function Support({ support: s, cur, open, setup = "" }: { support: Suppor
   const table = (lines: SupportLineView[], label: string) => (
     <div className="ppl sup" role="table" aria-label={label}>
       <div className="ppl-head sup-head" role="row">
-        {["Who", "Request", "On", "Waited", "Opened", "Tags"].map((h) => <span key={h} role="columnheader">{h}</span>)}
+        {["Who", "Request", "Waiting on", "Waited", "Opened", "Tags"].map((h) => <span key={h} role="columnheader">{h}</span>)}
         <span role="columnheader" className="ppl-owner">By</span>
       </div>
       <ol>{lines.map((l) => <Row key={l.key} l={l} now={now} tz={s.timezone} cur={cur} open={open} />)}</ol>
     </div>
   );
-  if (s.nobody) return <FirstRun icon={LifeBuoy} title="Requests land here, with how long they have waited" setup={setup}>When a customer asks for help, your AI opens a request: who asks, whose turn it is, since when, and whose it is. It starts with your AI knowing your people.</FirstRun>;
-  if (!s.decide.length && !s.list.length && !s.unverified.length) return <Empty icon={LifeBuoy} title="Nobody is waiting on you.">Every request has its answer. A new one lands here the moment somebody asks, with how long they have waited and whose it is.</Empty>;
+  if (s.nobody) return <FirstRun icon={LifeBuoy} title="No requests yet" setup={setup}>When a customer asks for help, the request lands here: who asks, who it waits on, and for how long.</FirstRun>;
+  if (!s.decide.length && !s.list.length && !s.unverified.length) return <Empty icon={LifeBuoy} title="Nobody is waiting on you">Every request has its answer. A new one lands here the moment somebody asks.</Empty>;
   return (
     <div className="grid gap-[var(--s-6)] pb-[var(--s-9)]">
       {s.decide.length > 0 && (
         <section>
-          <h2 className="sup-title">Needs your decision<span>{n(s.decide.length)} case{s.decide.length > 1 ? "s" : ""} a member decides; nothing is planned or sent before</span></h2>
+          <h2 className="sup-title">Needs your decision<span>{n(s.decide.length)} · nothing is planned before you decide</span></h2>
           {table(s.decide, "Needs your decision")}
         </section>
       )}
@@ -67,8 +69,8 @@ export function Support({ support: s, cur, open, setup = "" }: { support: Suppor
       )}
       {s.unverified.length > 0 && (
         <section>
-          <h2 className="sup-title">Customer unverified<span>{n(s.unverified.length)} with an open request and a proof missing; not on the board either</span></h2>
-          {table(s.unverified, "Customer unverified")}
+          <h2 className="sup-title">Not confirmed as customers<span>{n(s.unverified.length)} · no payment or no account found for them yet</span></h2>
+          {table(s.unverified, "Not confirmed as customers")}
         </section>
       )}
     </div>

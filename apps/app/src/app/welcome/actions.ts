@@ -4,11 +4,16 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { welcomeAct } from "@gtmsync/core/http/welcome";
 
-/** Step 3 of `/welcome`: the book's own `welcomeAct`, as the browser's session. What came of it comes back in the address. */
+const LINKEDIN = /linkedin\.com\//i;
+
+/** One person, by hand: the book's own `welcomeAct`. Added (or found), they open on the pipeline at once; a refusal comes back here. */
 export async function addPerson(form: FormData) {
-  const v = (k: string) => String(form.get(k) ?? "");
-  const res = await welcomeAct((await cookies()).toString(), { do: "person", name: v("name"), email: v("email"), company: v("company"), linkedin: v("linkedin"), next: v("next") });
-  redirect(`/welcome?said=${encodeURIComponent(res.ok ? (res.known ? "You already have them. Nothing changed." : "Added. Your AI knows them now.") : res.message)}#add`);
+  const v = (k: string) => String(form.get(k) ?? "").trim();
+  const contact = v("contact");
+  const linkedin = LINKEDIN.test(contact) ? (/^https?:\/\//i.test(contact) ? contact : `https://${contact}`).replace(/^http:/i, "https:") : "";
+  const res = await welcomeAct((await cookies()).toString(), { do: "person", name: v("name"), email: linkedin ? "" : contact, company: v("company"), linkedin, next: "" });
+  if (res.ok && res.person) redirect(`/pipeline?p=${encodeURIComponent(res.person)}`);
+  redirect(`/welcome?said=${encodeURIComponent(res.ok ? "Saved." : res.message)}#add`);
 }
 
 export async function importCsv(form: FormData) {

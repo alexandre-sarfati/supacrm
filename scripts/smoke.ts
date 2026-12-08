@@ -121,7 +121,7 @@ const suites: Record<string, () => Promise<void>> = {
     await check("every address of the sitemap answers 200", async () => {
       const map = await (await get(`${SITE}/sitemap.xml`)).text();
       const urls = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!.replace(/^https?:\/\/[^/]+/, SITE));
-      must(urls.length >= 10, `only ${urls.length} addresses in the sitemap`);
+      must(["", "/docs", "/channels"].every((p) => urls.includes(`${SITE}${p}`)), `the sitemap misses the home, /docs or /channels (${urls.length} addresses)`);
       const bad = (await Promise.all(urls.map(async (u) => ((await get(u)).status === 200 ? null : u)))).filter((u) => u !== null);
       must(bad.length === 0, `not 200: ${bad.join(", ")}`);
       return `${urls.length} pages`;

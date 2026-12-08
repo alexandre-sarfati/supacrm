@@ -43,8 +43,8 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
         <BesideSheet open={Boolean(p)} room={besideSheet}>
           <BookKeys open={Boolean(p)} />
           <PageHead title="Activity">
-            <span>{a.total === 1 ? "1 line" : `${n(a.total)} lines`}, newest first</span>
-            {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} shown</span></>}
+            {a.total > 0 && <span>{a.total === 1 ? "1 line" : `${n(a.total)} lines`}, newest first</span>}
+            {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} match</span></>}
           </PageHead>
           <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />
         </BesideSheet>

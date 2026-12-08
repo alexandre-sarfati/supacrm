@@ -17,7 +17,7 @@ const TALKING_DAYS = 30;
 
 /** What they did that is an answer: a conversation, not a silence. */
 export const ANSWERS: ReadonlySet<Outcome> = new Set(["talked", "replied", "booked"]);
-const sameDay = (a: Date, b: Date): boolean => a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
+const sameDay = (a: Date, b: Date): boolean => Math.floor(a.getTime() / 86_400_000) === Math.floor(b.getTime() / 86_400_000);
 
 type Row = { key: string; stage: Stage; priority: Priority; score: Pick<Score, "total"> };
 

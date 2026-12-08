@@ -43,7 +43,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
     if (days.at(-1)?.day === day) days.at(-1)!.lines.push(l);
     else days.push({ day, lines: [l] });
   }
-  if (!a.total) return <FirstRun icon={Pulse} title="Everything that happens lands here, by itself" setup={setup}>Every call, email and message becomes one dated line, the moment your AI or a channel logs it. Nothing to type: it starts with one paste.</FirstRun>;
+  if (!a.total) return <FirstRun icon={Pulse} title="Nothing has happened yet" setup={setup}>Every call, email and message becomes one dated line here, the moment your assistant or a channel logs it.</FirstRun>;
   const shown = a.ways.slice(0, WAYS_SHOWN);
   const picked = a.q.way && !shown.some((w) => w.way === a.q.way) ? a.ways.filter((w) => w.way === a.q.way) : [];
   return (
@@ -55,7 +55,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
           {[...shown, ...picked].map((w) => (
             <Segment key={w.way} href={filter({ way: a.q.way === w.way ? null : w.way })} on={a.q.way === w.way} count={w.count}><Mark way={w.way} className="size-3.5" />{markOf(w.way).name}</Segment>
           ))}
-          {a.ways.length > shown.length + picked.length && <span className="px-2 text-[12px] text-ink-3" title={a.ways.slice(WAYS_SHOWN).map((w) => `${markOf(w.way).name} ${w.count}`).join(", ")}>+{a.ways.length - shown.length - picked.length} tools</span>}
+          {a.ways.length > shown.length + picked.length && <span className="px-2 text-xs text-ink-3" title={a.ways.slice(WAYS_SHOWN).map((w) => `${markOf(w.way).name} ${w.count}`).join(", ")}>+{a.ways.length - shown.length - picked.length} tools</span>}
         </nav>
         {(a.members.length > 1 || a.q.by) && (
           <Segments label="By which member">
@@ -75,7 +75,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
         </form>
       </div>
       {!a.lines.length ? (
-        <Empty icon={Pulse} title="Nothing matches."><Link className="link" href="/activity">Show everything</Link></Empty>
+        <Empty icon={Pulse} title="Nothing matches these filters" action={<p><Link className="link" href="/activity">Show everything</Link></p>} />
       ) : (
         <div className="act">
           {days.map((d) => (
@@ -85,7 +85,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
             </section>
           ))}
           {a.found > a.lines.length && (
-            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-[13px] text-ink-3">
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-sm text-ink-3">
               <Link className="link font-medium text-ink" href={filter({ shown: a.lines.length + ACTIVITY_PAGE })} scroll={false}>Show {n(Math.min(ACTIVITY_PAGE, a.found - a.lines.length))} older</Link>
               <span>{n(a.found - a.lines.length)} not shown.</span>
             </p>

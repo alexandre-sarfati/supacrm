@@ -93,13 +93,12 @@ function group<T extends { person: string }>(rows: T[]): Map<string, T[]> {
  */
 export async function loadPeople(store: Store, now: Date, only?: string): Promise<People> {
   const since = new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString();
-  // One after the other: inside `store.tx` they share one connection.
-  const records = group(await store.records(only));
-  const signals = group(await store.signals(since, only));
-  const lines = await store.touches(only);
+  const [recordRows, signalRows, lines, factRows] = await store.together(() => store.records(only), () => store.signals(since, only), () => store.touches(only), () => store.facts(only));
+  const records = group(recordRows);
+  const signals = group(signalRows);
   const touches = group(lines.filter((t) => t.play !== MERGE_PLAY));
   const merges = group(lines.filter((t) => t.play === MERGE_PLAY));
-  const corrections = group(await store.facts(only));
+  const corrections = group(factRows);
   const people: People = { facts: [], extra: new Map(), support: new Map(), leftOut: 0 };
 
   for (const [key, mine] of records) {
@@ -173,8 +172,8 @@ export function supportOf(rulebook: Rulebook, people: People, now: Date): { case
 /** The whole book read and ranked at one instant. */
 export async function readBook(store: Store, cfg: Config, now: Date): Promise<Book> {
   const rulebook = rulebookFor(cfg);
-  const people = await loadPeople(store, now);
-  const briefed = new Set((await store.briefs()).map((b) => b.person));
+  const [people, briefs] = await store.together(() => loadPeople(store, now), () => store.briefs());
+  const briefed = new Set(briefs.map((b) => b.person));
   const { cases: support, churn } = supportOf(rulebook, people, now);
   // Off the short list: whoever has a request open (one person, one place). Closed after their last
   // word (`closedOf`, sales and support lines together): on it only with a next action planned.

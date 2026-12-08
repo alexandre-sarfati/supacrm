@@ -29,6 +29,7 @@ import { BOOK, esc, PITCH, shell } from "./pages.ts";
 import { allowed } from "./redis.ts";
 import { cookieOf, noCookie, opened, sessionCookie, signed } from "./session.ts";
 import { measure } from "./measure.ts";
+import { nameInEmail } from "../view/board.ts";
 
 /** Calls a minute one address may make on a door that takes a secret. */
 export const DOOR_CALLS = 20;
@@ -192,7 +193,8 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
     if (!join) return inviteGone({ "set-cookie": noNonce });
     if (join.members.length >= MAX_MEMBERS) return shell("This workspace is full", `<h1>This workspace is <em>full.</em></h1><p>A workspace holds ${MAX_MEMBERS} members. Ask the owner to free a seat.</p>`, 403, { "set-cookie": noNonce });
     const key = memberKey(email, join.members.map((m) => m.key));
-    await addMember(d, join.id, { key, name: name ?? key, emails: [email] });
+    // An email link brings no name: the address spells one ("ana.lima@" is Ana Lima, "joiner@" is Joiner), never the key.
+    await addMember(d, join.id, { key, name: name ?? nameInEmail(email) ?? key.replace(/^./, (c) => c.toUpperCase()), emails: [email] });
     measure("signup_completed", { method, via: "invite" });
     return seeOther(WELCOME, [sessionCookie({ workspace: join.id, member: key }, Date.now(), true), noNonce]);
   }

@@ -12,7 +12,7 @@ const hanken = Hanken_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600"
 const dmMono = DM_Mono({ subsets: ["latin"], weight: "400", variable: "--font-dm-mono", display: "swap" });
 
 export const metadata: Metadata = { title: PRODUCT.title, description: PRODUCT.promise, robots: { index: false, follow: false }, icons: { icon: "/icon.svg" } };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f5f2ec" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#fbfaf7" }, { media: "(prefers-color-scheme: dark)", color: "#111110" }] };
 
 // Measuring, only when the host turns it on (docs/analytics.md): page views in Vercel Web Analytics, and the session
 // recording masked whole, so it shows where people press and never a word of anybody's book.

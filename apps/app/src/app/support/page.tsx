@@ -19,23 +19,25 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
   if ("redirect" in s) redirect(s.redirect);
   if (s.tab !== "support") return null;
   const { support, person, p } = s;
+  const open = [...support.decide, ...support.list, ...support.unverified];
+  const onUs = open.filter((l) => l.waitingOn === "us").length;
   const to = (key: string | null) => (key ? `/support?p=${encodeURIComponent(key)}` : "/support");
   return (
     <AppShell tab="support">
       <OpenProvider>
         <BesideSheet open={Boolean(p)} room={besideSheet}>
           <PageHead title="Support">
-            {support.waitingOnUs + support.waitingOnThem > 0 && (
+            {open.length > 0 && (
               <>
-                <span className={support.waitingOnUs ? "font-medium text-ink" : undefined}>{n(support.waitingOnUs)} waiting on us</span>
+                <span className={onUs ? "font-medium text-ink" : undefined}>{n(onUs)} waiting on us</span>
                 <span aria-hidden="true">·</span>
-                <span>{n(support.waitingOnThem)} waiting on them</span>
+                <span>{n(open.length - onUs)} waiting on them</span>
               </>
             )}
           </PageHead>
           <Support support={support} cur={p} open={(key) => to(key)} setup={support.nobody ? await setupLineHere() : ""} />
         </BesideSheet>
-        <PersonSheet p={p} person={person} order={[...support.list, ...support.unverified].map((l) => l.key)} to={to} />
+        <PersonSheet p={p} person={person} order={open.map((l) => l.key)} to={to} />
       </OpenProvider>
     </AppShell>
   );

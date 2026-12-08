@@ -31,7 +31,7 @@ export function CopyLine({ text, label, className, ink = false }: { text: string
   return (
     <div className={className}>
       <div className={ink ? "ink-line" : "flex flex-wrap items-center gap-2 rounded-lg border border-row bg-surface py-1.5 pr-1.5 pl-3.5"}>
-        <code ref={line} className={cn("select-all", !ink && "min-w-0 flex-[1_1_14rem] font-mono text-[13px] leading-[19px] text-ink [overflow-wrap:anywhere]")}>{text}</code>
+        <code ref={line} className={cn("select-all", !ink && "min-w-0 flex-[1_1_14rem] font-mono text-sm leading-5 text-ink [overflow-wrap:anywhere]")}>{text}</code>
         <Button variant="outline" size={ink ? "default" : "md"} onClick={copy} aria-label={`Copy ${label}`} className={cn("ml-auto", ink && "border-transparent hover:bg-rule-soft max-sm:w-full")}>
           {copied ? <Check aria-hidden="true" className="size-4 text-ink" /> : <Copy aria-hidden="true" className="size-4" />}
           <span className="swap">
@@ -40,7 +40,7 @@ export function CopyLine({ text, label, className, ink = false }: { text: string
           </span>
         </Button>
       </div>
-      <p role="status" className={cn("mt-1.5 text-[13px] text-ink-2", !manual && "sr-only")}>{manual ? "Copying is blocked here. The line is selected: copy it with your keyboard." : copied ? `${label} copied` : ""}</p>
+      <p role="status" className={cn("mt-1.5 text-sm text-ink-2", !manual && "sr-only")}>{manual ? "Copying is blocked here. The line is selected: copy it with your keyboard." : copied ? `${label} copied` : ""}</p>
     </div>
   );
 }

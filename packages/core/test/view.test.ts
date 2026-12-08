@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { askTodo } from "../src/book/ask.ts";
 import { log } from "../src/book/log.ts";
 import type { LogArgs } from "../src/book/log.ts";
 import { testStore } from "@gtmsync/db/testing";
@@ -12,7 +13,7 @@ import type { BoardView } from "../src/view/board.ts";
 import { personView } from "../src/view/person.ts";
 import { supportView } from "../src/view/support.ts";
 import { nameOf } from "../src/view/board.ts";
-import { firstSentence, gistOf, voiceOf, waitedWords, withoutChannel } from "../src/view/words.ts";
+import { firstSentence, gistOf, textWithoutIds, voiceOf, waitedWords, withoutChannel } from "../src/view/words.ts";
 import { agoShort, boardOrder, dueWords, headOf, href, plannedWords, waitingWords, whoseFilter } from "../src/web/page.ts";
 import { productLines } from "../src/http/app.ts";
 import type { Store } from "@gtmsync/db";
@@ -97,6 +98,23 @@ describe("a mail an assistant sent", () => {
   });
 });
 
+describe("a line as a page says it", () => {
+  it("keeps the words of a quote without its marks, an hour whole, and a decision as a fact", () => {
+    assert.equal(voiceOf({ channel: "linkedin", outcome: "sent", note: "\"Bonjour Ada, une question…\"" }, "Ada", "us").quote, "Bonjour Ada, une question…");
+    assert.equal(voiceOf({ channel: "email", outcome: "replied", note: "\"Sure\"; his whole answer to the cold mail." }, "Ada", "them").quote, "Sure");
+    const met = voiceOf({ channel: "meeting", outcome: "talked", note: "Held 2026-12-08 11:30 Europe/Paris with Alex (Google Meet)." }, "Ada", "us");
+    assert.equal(textWithoutIds(met.quote!), "Held 8 Dec, 11:30 with Alex (Google Meet).");
+    assert.equal(voiceOf({ channel: "whatsapp", outcome: "let_be", note: "Second account of Ada; all follow-up live on u:cmab12cd34ef56gh78ij. Nothing sent." }, "Ada", "us").quoted, false);
+  });
+
+  it("drops a tool's account key and says a rule's code word in words", () => {
+    assert.equal(textWithoutIds("Duplicate lead: this is Ada Lark, u:cmab12cd34ef56gh78ij. Nothing sent."), "Duplicate lead: this is Ada Lark. Nothing sent.");
+    assert.equal(textWithoutIds("Owner's decision is LET_BE: nothing is owed (let_be, owner 3 Dec)"), "Owner's decision is let be: nothing is owed (let be, owner 3 Dec)");
+    assert.equal(textWithoutIds("to_contact"), "to_contact", "a value alone is left as it is");
+    assert.equal(textWithoutIds("Write to ada_lark@mail.example at https://x.example/a_b today"), "Write to ada_lark@mail.example at https://x.example/a_b today");
+  });
+});
+
 describe("the board's view", () => {
   it("puts each person in their column as a finished card", async () => {
     const b = await boardView(await book(), cfg, boardQuery(new URLSearchParams()), NOW);
@@ -123,6 +141,16 @@ describe("the board's view", () => {
     assert.deepEqual(b.owners.map((o) => o.key), ["alexandre", "ben"]);
     assert.deepEqual(b.entrances.map((e) => [e.id, e.count]), [["signup", 3], ["customer", 0], ["cold", 0]]);
     assert.equal(b.found, null);
+  });
+
+  it("counts today and late as the to-do does: past a member's daily cap is later", async () => {
+    const store = await book();
+    for (const [capped, late] of [[cfg, 1], [{ ...cfg, dailyCap: { ben: 0 } }, 0]] as const) {
+      const b = await boardView(store, capped, boardQuery(new URLSearchParams()), NOW);
+      const todo = (await askTodo(store, capped, NOW)).counts as Record<string, number>;
+      assert.deepEqual([b.counts.overdue, b.counts.dueToday], [todo.overdue, todo["due today"]]);
+      assert.equal(b.counts.overdue, late);
+    }
   });
 
   it("filters by owner, next action and who moved, and finds anybody in the book by a word", async () => {

@@ -2,15 +2,15 @@ import { cn } from "@/lib/utils";
 
 // THE SETTINGS PAGES' PARTS: a section under a hairline (title, its state on the right, one line
 // about it), lists in a white card, the small print in ink-2.
-export const list = "divide-y divide-line rounded-[10px] bg-surface shadow-[0_0_0_1px_var(--color-line)]";
-export const fine = "text-[13px] leading-[19px] text-ink-2";
-export const fieldLabel = "grid min-w-0 gap-1.5 text-[12.5px] font-medium text-ink-2";
-export const field = "h-8 rounded-[7px] bg-surface text-[13px] pointer-coarse:h-11";
+export const list = "divide-y divide-line rounded-lg bg-surface shadow-[0_0_0_1px_var(--color-line)]";
+export const fine = "text-sm leading-5 text-ink-2";
+export const fieldLabel = "grid min-w-0 gap-1.5 text-xs font-medium text-ink-2";
+export const field = "h-9 bg-surface text-sm pointer-coarse:h-11";
 
 /** A state in a few quiet words, a dot before it while it is so. */
 export function StatePill({ on, children }: { on: boolean; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-1.5 text-[12.5px] whitespace-nowrap", on ? "text-ink-2" : "text-ink-3")}>
+    <span className={cn("inline-flex max-w-full items-center gap-1.5 text-xs whitespace-nowrap", on ? "text-ink-2" : "text-ink-3")}>
       {on && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-ink-3" />}
       <span className="min-w-0 truncate">{children}</span>
     </span>
@@ -22,10 +22,10 @@ export function Section({ id, title, about, state, children }: { id: string; tit
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="prefs-section">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-title`} className="text-[14px] leading-5 font-semibold text-ink">{title}</h2>
+        <h2 id={`${id}-title`} className="text-base leading-5 font-semibold text-ink">{title}</h2>
         {state}
       </div>
-      <p className="mt-1 max-w-[76ch] text-[13px] leading-[19px] text-ink-2">{about}</p>
+      <p className="mt-1 max-w-[76ch] text-sm leading-5 text-ink-2">{about}</p>
       {children && <div className="mt-[var(--s-4)] space-y-[var(--s-4)]">{children}</div>}
     </section>
   );
@@ -35,7 +35,7 @@ export function Section({ id, title, about, state, children }: { id: string; tit
 export function Part({ title, children, about }: { title: string; about?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {about && <p className={cn(fine, "mt-0.5 max-w-[76ch]")}>{about}</p>}
       <div className="mt-2">{children}</div>
     </div>

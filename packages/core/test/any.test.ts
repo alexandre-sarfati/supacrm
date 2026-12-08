@@ -35,7 +35,8 @@ async function book() {
   const maya = (await store.findPerson(MAYA.email))!;
   const post = async (channel: string, body: unknown, init: { key?: string; headers?: Record<string, string> } = {}) => {
     const key = init.key ?? doorKey((await doorsSecret(d, id, true))!, channel);
-    return handle(new Request(`https://book.example.com/in/${slug}/any/${channel}${init.headers ? "" : `?key=${key}`}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: JSON.stringify(body) }), d);
+    // A string is sent as the raw body: a deeply nested one cannot go through JSON.stringify on a small stack.
+    return handle(new Request(`https://book.example.com/in/${slug}/any/${channel}${init.headers ? "" : `?key=${key}`}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: typeof body === "string" ? body : JSON.stringify(body) }), d);
   };
   const lines = async () => (await store.touches(maya)).filter((t) => t.outcome !== "planned");
   return { d, id, slug, cfg, store, maya, post, lines };
@@ -178,7 +179,7 @@ describe("the door", () => {
     await logSource(store, cfg, { channel: "tally" }, undefined, "alexandre", NOW);
     // 300,000 three-byte characters: 900 KB on the wire, though only 300,000 UTF-16 units.
     assert.equal((await post("tally", { note: "€".repeat(300_000) })).status, 413);
-    const deep = await post("tally", JSON.parse("[".repeat(20_000) + "]".repeat(20_000)));
+    const deep = await post("tally", "[".repeat(20_000) + "]".repeat(20_000));
     assert.equal(deep.status, 400);
     assert.equal(((await deep.json()) as { error: string }).error, "invalid_body");
   });

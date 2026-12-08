@@ -36,9 +36,14 @@ export type BoardTouch = Pick<Touch, "playId" | "channel" | "outcome" | "note" |
 /** What an answer moves the conversation to. A call nobody picked up or a message sent moves nothing back. */
 const ANSWERED: Partial<Record<Outcome, BoardColumn>> = { talked: "talking", replied: "talking", booked: "meeting", declined: "lost", accepted: "won" };
 
+/** One formatter a time zone: making one is most of what a date's local day costs, and a board asks for thousands. */
+const DAY_FORMAT = new Map<string, Intl.DateTimeFormat>();
+
 /** The calendar day in the team's time zone, as days since the epoch: two instants on the same local day are equal. */
 export function localDay(d: Date, timeZone: string): number {
-  const [y, m, day] = d.toLocaleDateString("en-CA", { timeZone }).split("-").map(Number);
+  let f = DAY_FORMAT.get(timeZone);
+  if (!f) DAY_FORMAT.set(timeZone, (f = new Intl.DateTimeFormat("en-CA", { timeZone })));
+  const [y, m, day] = f.format(d).split("-").map(Number);
   return Date.UTC(y!, m! - 1, day) / 86_400_000;
 }
 
@@ -141,9 +146,6 @@ export const isEnd = (c: BoardColumn) => c === "won" || c === "lost";
 
 export type Board = {
   columns: Record<BoardColumn, { shown: BoardCard[]; rest: BoardCard[]; count: number }>;
-  /** Next actions of the people still in play due today, and due before today. */
-  dueToday: number;
-  overdue: number;
   /** Due and nothing done yet, but not on the short list: out of the "To contact" column, the best score first. */
   queue: BoardCard[];
 };
@@ -155,10 +157,9 @@ const time = (d: Date | null | undefined, missing: number) => d?.getTime() ?? mi
  * pipeline's own order last); an end: the newest first. "To contact" holds the short list only: the others
  * due are the queue.
  */
-export function boardOf(cards: readonly BoardCard[], now: Date, timeZone: string): Board {
+export function boardOf(cards: readonly BoardCard[]): Board {
   const columns = Object.fromEntries(BOARD_COLUMNS.map((c) => [c, { shown: [], rest: [], count: 0 }])) as unknown as Board["columns"];
-  const board: Board = { columns, dueToday: 0, overdue: 0, queue: [] };
-  const today = localDay(now, timeZone);
+  const board: Board = { columns, queue: [] };
   const by = Object.fromEntries(BOARD_COLUMNS.map((c) => [c, [] as BoardCard[]])) as Record<BoardColumn, BoardCard[]>;
   for (const card of cards) {
     if (card.column === "to_contact" && !card.row.inFocus) {
@@ -166,9 +167,6 @@ export function boardOf(cards: readonly BoardCard[], now: Date, timeZone: string
       continue;
     }
     by[card.column].push(card);
-    if (isEnd(card.column) || !card.next) continue;
-    if (localDay(card.next.at, timeZone) === today) board.dueToday += 1;
-    if (isOverdue(card.next, now, timeZone)) board.overdue += 1;
   }
   for (const c of BOARD_COLUMNS) {
     const end = isEnd(c);

@@ -39,7 +39,7 @@ export async function welcomeScreen(cookie: string | null, d: Db = db()): Promis
 
 type Row = { name?: string; email?: string; company?: string; role?: string; linkedinUrl?: string; phone?: string };
 export type WelcomeAction = { do: "person"; name: string; email: string; company: string; linkedin: string; next: string } | { do: "import"; csv: string };
-export type WelcomeResult = { ok: true; added: number; known: number; skipped: number; from?: string } | { ok: false; message: string };
+export type WelcomeResult = { ok: true; added: number; known: number; skipped: number; from?: string; /** The person added (or found) by hand. */ person?: string } | { ok: false; message: string };
 
 /** One line of CSV: commas, or semicolons or tabs when the line has no comma; a quoted cell may hold the separator. */
 function cells(line: string, sep: string): string[] {
@@ -144,10 +144,10 @@ export async function welcomeAct(cookie: string | null, a: WelcomeAction, d: Db 
     if (!lead) return { ok: false, message: "Add their email or their LinkedIn profile (https://www.linkedin.com/in/…). That is how they are recognised next time." };
     const { id: _id, ...whoTheyAre } = lead;
     const what = a.next.trim().slice(0, 300) || "Write them a first message.";
-    const res = (await log(c.store, c.cfg, { lead: whoTheyAre, next: { channel: lead.email ? "email" : "linkedin", due: now.toLocaleDateString("en-CA", { timeZone: c.cfg.timezone }), what } } as LogArgs, me, now)) as { ok: boolean; message?: string; alreadyInBook?: string };
+    const res = (await log(c.store, c.cfg, { lead: whoTheyAre, next: { channel: lead.email ? "email" : "linkedin", due: now.toLocaleDateString("en-CA", { timeZone: c.cfg.timezone }), what } } as LogArgs, me, now)) as { ok: boolean; message?: string; person?: string; alreadyInBook?: string };
     if (!res.ok) return { ok: false, message: res.message ?? "That didn\u2019t save. Try again." };
     await touched(c.w.id);
-    return { ok: true, added: res.alreadyInBook ? 0 : 1, known: res.alreadyInBook ? 1 : 0, skipped: 0 };
+    return { ok: true, added: res.alreadyInBook ? 0 : 1, known: res.alreadyInBook ? 1 : 0, skipped: 0, ...(res.person ? { person: res.person } : {}) };
   }
   const sheet = sheetOf(a.csv.slice(0, 2_000_000));
   if (typeof sheet === "string") return { ok: false, message: sheet };

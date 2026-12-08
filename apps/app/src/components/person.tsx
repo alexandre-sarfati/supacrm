@@ -229,6 +229,13 @@ function Panel({ p }: { p: PersonView }) {
   const byWay = new Map<string, number>();
   for (const l of p.timeline) byWay.set(markOfLine(l), (byWay.get(markOfLine(l)) ?? 0) + 1);
   const storyWays = [...byWay].map(([way, count]) => ({ way, name: markOf(way).name, count })).sort((a, b) => b.count - a.count);
+  // A fact the book holds; none at all, and the panel shows no empty frame.
+  const facts: [string, React.ReactNode][] = [
+    ...(about.length ? [["about", about.join(" · ")] as [string, React.ReactNode]] : []),
+    ...(p.readsProduct ? [["priority", <span key="s"><b className="font-mono">{p.score.total}</b><span className="text-ink-3"> of {p.score.max}</span></span>] as [string, React.ReactNode]] : []),
+    ...(p.readsProduct ? p.score.parts : []).map((x): [string, React.ReactNode] => [x.label, <span key={x.label} className="font-mono">{x.points > 0 ? `+${x.points}` : String(x.points)}</span>]),
+    ...(s ? s.proofs.map((x): [string, React.ReactNode] => { const [k, ...v] = x.split(": "); return [`${k} proof`, v.join(": ")]; }) : []),
+  ];
   return (
     <>
       <div className="px-5 pt-1 pb-4">
@@ -240,7 +247,7 @@ function Panel({ p }: { p: PersonView }) {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <Badge>{h.about[0]}</Badge>
+          {h.about[0] && <Badge>{h.about[0]}</Badge>}
           {s?.churnRisk && <Badge title={s.churnRisk.join("; ")}>Churn risk</Badge>}
           {s && (s.inLane ? <Badge>In support</Badge> : !s.verified ? <Badge title={s.proofs.join("; ")}>Customer unverified</Badge> : null)}
           {p.personal && <Badge title="Nothing is read, written or planned from it. Take it back from the menu.">{p.personal.whole ? "Personal" : `${p.personal.channels.join(", ")}: personal`}</Badge>}
@@ -359,16 +366,11 @@ function Panel({ p }: { p: PersonView }) {
         ) : muted(`Ask your AI about ${p.header.name.split(" ")[0]}. What it knows shows up here.`)}
       </Block>
 
-      <Block label="Facts">
-        <Facts
-          rows={[
-            ...(about.length ? [["about", about.join(" · ")] as [string, React.ReactNode]] : []),
-            ...(p.readsProduct ? [["priority", <span key="s"><b className="font-mono">{p.score.total}</b><span className="text-ink-3"> of {p.score.max}</span></span>] as [string, React.ReactNode]] : []),
-            ...(p.readsProduct ? p.score.parts : []).map((x): [string, React.ReactNode] => [x.label, <span key={x.label} className="font-mono">{x.points > 0 ? `+${x.points}` : String(x.points)}</span>]),
-            ...(s ? s.proofs.map((x): [string, React.ReactNode] => { const [k, ...v] = x.split(": "); return [`${k} proof`, v.join(": ")]; }) : []),
-          ]}
-        />
-      </Block>
+      {facts.length > 0 && (
+        <Block label="Facts">
+          <Facts rows={facts} />
+        </Block>
+      )}
     </>
   );
 }

@@ -28,6 +28,19 @@ const text = z.string().trim().min(1);
 // A moment, checked as zod checks it, listed with its `format` only (like `day`): zod would also list its own
 // 200-character pattern beside each, a sixth of the tool's whole schema, and it tells an assistant nothing more.
 const moment = z.iso.datetime({ offset: true }).meta({ pattern: undefined });
+/**
+ * One line or a list of them. A wrong field inside is said by its own name: zod's union alone says only "Invalid input",
+ * so an assistant could not tell which value to change (`done.channel: "fax"`).
+ */
+function oneOrMany<T extends z.ZodRawShape>(shape: T) {
+  return z.union([z.object(shape), z.array(z.object(shape)).min(1).max(DONE_MAX)], {
+    error: (issue) => {
+      if (issue.code !== "invalid_union") return undefined;
+      const errors = issue.errors[Array.isArray(issue.input) ? 1 : 0] ?? [];
+      return errors.map((e) => `${e.path.length ? `${e.path.join(".")}: ` : ""}${e.message}`).join("; ") || undefined;
+    },
+  });
+}
 /** How many people one call may add. */
 export const PEOPLE_MAX = 500;
 /** A person's photo is a small copy: 128 px a side is a few kB. */
@@ -132,8 +145,8 @@ export const logInput = {
       owner,
     })
     .optional(),
-  done: z.union([z.object(doneShape), z.array(z.object(doneShape)).min(1).max(DONE_MAX)]).optional().describe("One thing done, or several in one call."),
-  correct: z.union([z.object(correctShape), z.array(z.object(correctShape)).min(1).max(DONE_MAX)]).optional().describe("One past line put right, or several."),
+  done: oneOrMany(doneShape).optional().describe("One thing done, or several in one call."),
+  correct: oneOrMany(correctShape).optional().describe("One past line put right, or several."),
   support: z
     .object({
       asked: text.regex(/^[^\n]+$/).max(300).describe("What they asked, in one line."),
@@ -576,12 +589,15 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     const play = (facts ? rank(book, facts, now).playId : null) ?? NO_PLAY;
     const rows = new Map((await store.touches(key)).map((t) => [String(t.seq), t]));
     const removed = new Set<string>();
+    // A corrected line is a new row, with its own id: the answer names it, so a second correction needs no new read.
+    const corrected: Record<string, string> = {};
     for (const c of corrections) {
       // A line is named by the id the read tool gives; the stored row number still names it for what was read before.
       const old = rows.get(c.line) ?? [...rows.values()].find((t) => store.lineOf(t.seq) === c.line)!;
       // The line keeps its day, its channel, its owner and the moment it was first written: only the note changes, or the line goes.
-      await store.appendTouch({ ...old, key: `${old.key}#${c.remove ? "removed" : "corrected"}:${nowIso}`, note: c.note ?? old.note, external_id: c.externalId ?? old.external_id, actor, by: c.collected || old.by === COLLECTOR ? COLLECTOR : by, supersedes: old.seq, removed: c.remove === true }, nowIso);
+      const seq = await store.appendTouch({ ...old, key: `${old.key}#${c.remove ? "removed" : "corrected"}:${nowIso}`, note: c.note ?? old.note, external_id: c.externalId ?? old.external_id, actor, by: c.collected || old.by === COLLECTOR ? COLLECTOR : by, supersedes: old.seq, removed: c.remove === true }, nowIso);
       if (c.remove) removed.add(String(old.seq));
+      else if (seq !== null) corrected[c.line] = store.lineOf(seq);
     }
     const kept = [...rows.values()].filter((t) => !removed.has(String(t.seq)));
     const moment = (d: (typeof done)[number]) => (d.at ? new Date(d.at).getTime() : now.getTime());
@@ -662,6 +678,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       ...(args.history ? { history: { given: args.history.length, new: historyNew } } : {}),
       ...(leftPersonal ? { personal: { leftOut: leftPersonal, why: `Personal, not business (${decidedSo}): what was read there is not written.` } } : {}),
       ...(args.lead && !alreadyIn ? { added: true } : {}),
+      ...(Object.keys(corrected).length ? { lines: corrected } : {}),
       ...(skipped ? { alreadyLogged: skipped } : {}),
       ...(alreadyIn ? { alreadyInBook: "Somebody in the book already has this email or LinkedIn address: written to that person, no second row. The `lead` fields were not saved; correct who they are with `facts`." } : {}),
       ...(args.next ? { next: args.next } : args.done ? { next: "none" } : {}),

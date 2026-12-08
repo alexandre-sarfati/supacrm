@@ -4,6 +4,7 @@
  * remembers, the assistant decides. Pure over the store's reads; a page words the dates in its reader's day.
  */
 import { readBook } from "../book/people.ts";
+import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { BOARD_COLUMNS, localDay, namedBy } from "@gtmsync/rules";
@@ -19,7 +20,7 @@ export function lastOf(t: Touch, id: { name: string | null; email: string | null
   return { at: t.at.toISOString(), words: gistOf(t.note) ?? lineWords(t), ...voiceOf(t, id.name?.trim().split(/\s+/)[0] || id.email?.split("@")[0] || "They", theirs ? "them" : "us"), channel: t.channel, tool: toolOf(t, doors), theirs };
 }
 
-type People = Awaited<ReturnType<typeof readBook>>["people"];
+type People = Book["people"];
 /** Everything done with one person, sales and support alike, newest first: a plan is not a thing done. */
 export const doneOf = (people: People, f: People["facts"][number]) => [...f.touches, ...(people.support.get(f.key) ?? [])].filter((t) => t.outcome !== "planned").sort((a, b) => b.at.getTime() - a.at.getTime());
 /** Role and company, else the email of somebody who has a name. */
@@ -127,19 +128,19 @@ export function bookHref(q: BookQuery, patch: Partial<BookQuery> & { p?: string 
   return text ? `${path}?${text}` : path;
 }
 
-/** The view as a page reads it: no tool's own id in any text. */
-export const bookView = async (store: Store, cfg: Config, q: BookQuery | string, now: Date, /** Every row found, not the first `shown`: an export. */ whole = false) => withoutIds(await bookViewOf(store, cfg, typeof q === "string" ? bookQuery(q) : q, now, whole));
-async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date, whole: boolean): Promise<BookView> {
-  const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
-  const book = await readBook(store, cfg, now);
+/** What a row holds before it is drawn: its last line is worded only for the rows a page shows. */
+type Held = Omit<BookRow, "last"> & { t: number; top: Touch | undefined; id: { name: string | null; email: string | null }; who: { name: string; company: string | null; email: string | null } };
+
+/** Everybody (or the people of `only`) as rows. */
+async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<string>, read: Promise<Book> = readBook(store, cfg, now)) {
+  const book = await read;
   const people = book.people;
-  const doors = await doorsOf(store);
+  const [doors, board] = await Promise.all([doorsOf(store), cardsOf(store, book, now)]);
   // Where each person is: the board's own rule, read the board's own way (`cardsOf`); a request open is Support.
-  const cards = new Map((await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key)).map((c) => [c.row.key, c]));
+  const cards = new Map(board.filter((c) => !book.support.has(c.row.key)).map((c) => [c.row.key, c]));
   const words = vocabularyOf(cfg, book.pipeline.rows.some((r) => r.stage !== "cold"));
   const today = localDay(now, cfg.timezone);
-  type Held = BookRow & { t: number; who: { name: string; company: string | null; email: string | null } };
-  const all = people.facts.map((f): Held => {
+  const held = (only ? people.facts.filter((f) => only.has(f.key)) : people.facts).map((f): Held => {
     const id = f.identity;
     const lines = doneOf(people, f);
     const ways = [...new Set(lines.map((t) => toolOf(t, doors) ?? t.channel))];
@@ -147,15 +148,15 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
     const top = lines[0];
     const card = cards.get(f.key);
     const column: BookStage | null = book.support.has(f.key) ? "support" : (card?.column ?? null);
+    const name = nameOf(id);
     return {
       key: f.key,
-      name: nameOf(id),
+      name,
       sub: subOf(id),
       email: id.email,
       company: id.company,
       role: id.role,
       ways,
-      last: top ? lastOf(top, id, doors) : null,
       lines: lines.length,
       column,
       stage: column === "support" ? "Support" : column ? words.columns[column].title : null,
@@ -163,16 +164,35 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
       owner: ownerView(cfg.owners, card?.owner ?? top?.by),
       avatar: people.extra.get(f.key)?.avatar ?? null,
       t: top?.at.getTime() ?? 0,
-      who: { name: nameOf(id), company: id.company, email: id.email },
+      top,
+      id,
+      who: { name, company: id.company, email: id.email },
     };
   });
+  return { held, words, rowOf: ({ t: _t, top, id, who: _w, ...row }: Held): BookRow => ({ ...row, last: top ? lastOf(top, id, doors) : null }) };
+}
+
+/** The view as a page reads it: no tool's own id in any text. */
+export const bookView = async (store: Store, cfg: Config, q: BookQuery | string, now: Date, /** Every row found, not the first `shown`: an export. */ whole = false) => withoutIds(await bookViewOf(store, cfg, typeof q === "string" ? bookQuery(q) : q, now, whole));
+
+/** The rows of these people only, by key: what the pipeline's cards wear (their ways, their last line, their photo), from the book the board was drawn from. */
+export async function bookRows(store: Store, cfg: Config, now: Date, keys: ReadonlySet<string>, book: Promise<Book>): Promise<Record<string, BookRow>> {
+  const { held, rowOf } = await heldOf(store, cfg, now, keys, book);
+  return withoutIds(Object.fromEntries(held.map((h) => [h.key, rowOf(h)])));
+}
+
+const BY_TEXT = new Intl.Collator("en", { sensitivity: "base" });
+
+async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date, whole: boolean): Promise<BookView> {
+  const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
+  const { held: all, words, rowOf } = await heldOf(store, cfg, now);
   const named = q.q ? namedBy(q.q) : null;
   const nextIs = (r: Held, state: NonNullable<BookQuery["next"]>) => (state === "missing" ? r.column !== null && r.column !== "support" && r.column !== "won" && r.column !== "lost" && !r.next : state === "late" ? r.next?.late === true : r.next?.today === true);
   // Every filter but the stage's: what the stage pills count.
   const base = all.filter((r) => (!named || named(r.who)) && (!q.owner || r.owner?.key === q.owner) && (!q.next || nextIs(r, q.next)) && (!q.way || r.ways.includes(q.way)));
   const found = base.filter((r) => !q.stage || (r.column ?? "none") === q.stage);
   const at = (c: BookStage | null) => (c === null ? STAGES.length : STAGES.indexOf(c));
-  const text = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").localeCompare(b ?? "", "en", { sensitivity: "base" });
+  const text = (a: string | null | undefined, b: string | null | undefined) => BY_TEXT.compare(a ?? "", b ?? "");
   const order: Record<BookSort, (a: Held, b: Held) => number> = {
     last: (a, b) => b.t - a.t,
     name: (a, b) => text(a.name, b.name),
@@ -197,7 +217,7 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
     owners: cfg.owners.flatMap((o) => (owning.has(o.key) ? [ownerView(cfg.owners, o.key)!] : [])),
     members: cfg.owners.map((o) => ownerView(cfg.owners, o.key)!),
     counts: { missing: all.filter((r) => nextIs(r, "missing")).length, late: all.filter((r) => nextIs(r, "late")).length, today: all.filter((r) => nextIs(r, "today")).length },
-    rows: (whole ? found : found.slice(0, q.shown)).map(({ t: _t, who: _w, ...row }) => row),
+    rows: (whole ? found : found.slice(0, q.shown)).map(rowOf),
   };
 }
 

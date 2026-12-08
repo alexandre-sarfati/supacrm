@@ -119,6 +119,14 @@ export class Store {
     return (await (this.client ?? this.db.pool).query(text, params)).rows as T[];
   }
 
+  /** Reads at once, each on its own connection of the pool; inside `tx`, where they share one, one after the other. */
+  async together<T extends readonly unknown[]>(...reads: { [K in keyof T]: () => Promise<T[K]> }): Promise<T> {
+    if (!this.client) return (await Promise.all(reads.map((read) => read()))) as unknown as T;
+    const out: unknown[] = [];
+    for (const read of reads) out.push(await read());
+    return out as unknown as T;
+  }
+
   async meta(key: string): Promise<string | null> {
     return (await this.q<{ value: string }>`SELECT value FROM meta WHERE workspace_id=${this.workspace} AND key=${key}`)[0]?.value ?? null;
   }

@@ -49,7 +49,8 @@ import { notify, webhookPost } from "../notify/notify.ts";
 import { failed } from "./errors.ts";
 import { digest, up, watch } from "./watch.ts";
 import { boardQuery, boardView } from "../view/board.ts";
-import { bookCsv, bookQuery, bookView } from "../view/book.ts";
+import { readBook } from "../book/people.ts";
+import { bookCsv, bookQuery, bookRows, bookView } from "../view/book.ts";
 import { activityQuery, activityView } from "../view/activity.ts";
 import type { ActivityQuery, ActivityView } from "../view/activity.ts";
 import type { BookQuery, BookRow, BookView } from "../view/book.ts";
@@ -142,6 +143,16 @@ const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
   return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
 };
+/** The board, and beside each person on it what the list knows of them (their ways, their last line, their photo): one read of the book. */
+const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
+  const q = boardQuery(params);
+  return lastGood(c.store.workspace, `pipeline:1:${JSON.stringify(q)}`, BOARD_FRESH_S, async () => {
+    const book = readBook(c.store, c.cfg, now);
+    const board = await boardView(c.store, c.cfg, q, now, book);
+    const lines = [...board.columns.flatMap((col) => [...col.shown, ...col.rest]), ...board.queue, ...[board.won, board.lost].flatMap((end) => [...end.shown, ...end.rest]), ...(board.found ?? [])];
+    return { board, rows: await bookRows(c.store, c.cfg, now, new Set(lines.map((l) => l.key)), book) };
+  });
+};
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
 const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
@@ -181,8 +192,8 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
   }
   const q = { ...boardQuery(params), p };
   // The board by stage, and beside each card what the list knows of that person (their ways, their last line).
-  const [board, book, open] = await Promise.all([readBoard(c, params, now), readBookList(c, bookQuery(""), now), person]);
-  return { tab, board, rows: Object.fromEntries(book.rows.map((r) => [r.key, r])), person: open, q, me: c.who.member };
+  const [{ board, rows }, open] = await Promise.all([readPipeline(c, params, now), person]);
+  return { tab, board, rows, person: open, q, me: c.who.member };
 }
 
 async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
@@ -206,12 +217,13 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
 }
 
 async function mcp(c: Ctx, req: Request): Promise<Response> {
-  const [mine, ours] = await Promise.all([allowed("mcp", `${c.who.workspace}:${c.who.member}`, TOOL_CALLS), allowed("mcp", c.who.workspace, WORKSPACE_CALLS)]);
+  // The workspace's secrets are read while the counters are: an allowed call waits for one round trip, not two.
+  const [mine, ours, env] = await Promise.all([allowed("mcp", `${c.who.workspace}:${c.who.member}`, TOOL_CALLS), allowed("mcp", c.who.workspace, WORKSPACE_CALLS), c.env()]);
   if (!mine || !ours) return json({ jsonrpc: "2.0", error: { code: -32029, message: `more than ${mine ? `${WORKSPACE_CALLS} calls a minute for the workspace` : `${TOOL_CALLS} calls a minute`}: wait a minute` }, id: null }, 429, { ...CORS, "retry-after": String(61 - new Date().getSeconds()) });
   // Stateless: a server and a transport per request, the answer as JSON, no session and no stream (only POST reaches here).
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   // Settings says when each member's assistant last called (at most one write a minute).
-  const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), await c.env()).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
+  const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), env).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
   const sent = await req.text();
   if (first) measure("first_mcp_call", { client: mcpClientOf(sent) });
   const res = await transport.handleRequest(new Request(req.url, { method: "POST", headers: req.headers, body: sent }));

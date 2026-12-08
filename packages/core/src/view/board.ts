@@ -2,10 +2,12 @@
  * THE BOARD AS A PAGE DRAWS IT (docs/architecture.md, "The views and the pages"): everything computed, every word chosen, the filters applied. A page
  * (the product's own, or a customer's admin) lays it out and words the dates ("2 days ago") in its reader's day.
  */
+import { dayList } from "../book/ask.ts";
 import { readBook, supportSideOf, whollyPersonal } from "../book/people.ts";
+import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
-import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, PLAIN_BROKEN, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
+import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, PLAIN_BROKEN, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, namedBy, proposalAmount } from "@gtmsync/rules";
 import type { BoardCard, BoardColumn, BoardTouch, Channel, Entrance, Invariant, PipelineRow } from "@gtmsync/rules";
 import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel, withoutIds } from "./words.ts";
 
@@ -122,7 +124,7 @@ function nameInLinkedin(url: string | null | undefined): string | null {
   return parts.map((p) => p[0]!.toUpperCase() + p.slice(1).toLowerCase()).join(" ");
 }
 /** A name an address spells out ("marie.dupont@…" is Marie Dupont); a mailbox ("hello@", "j.smith42@") names nobody. */
-function nameInEmail(email: string | null): string | null {
+export function nameInEmail(email: string | null): string | null {
   const parts = email?.split("@")[0]?.split(/[._-]/) ?? [];
   if (parts.length < 2 || parts.length > 3 || !parts.every((p) => /^\p{L}{2,}$/u.test(p)) || parts.some((p) => MAILBOX.has(p.toLowerCase()))) return null;
   return parts.map((p) => p[0]!.toUpperCase() + p.slice(1).toLowerCase()).join(" ");
@@ -156,35 +158,36 @@ function sumOf(amounts: readonly { currency: string; amount: number }[], per: st
 const amountOf = (c: BoardCard) => (c.proposal ? { currency: c.proposal.currency, amount: c.proposal.amount, per: c.proposal.per } : { currency: "EUR", amount: c.row.charge?.amountEur || c.row.mrrEur });
 const line = ({ row }: BoardCard): LineView => ({ key: row.key, name: nameOf(row), score: Math.round(row.score.total) });
 
-/** The board's cards. It reads what was done or briefed since its own horizon (`boardSince`): an older line neither places a card nor is its last word. */
-export async function cardsOf(store: Store, book: Awaited<ReturnType<typeof readBook>>, now: Date): Promise<BoardCard[]> {
-  const since = boardSince(now).getTime();
-  const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
-  const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= since ? [[b.person, new Date(b.at)] as const] : [])));
-  return boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
+const CARDS = new WeakMap<Book, Promise<BoardCard[]>>();
+/** The board's cards, once a book. It reads what was done or briefed since its own horizon (`boardSince`): an older line neither places a card nor is its last word. */
+export function cardsOf(store: Store, book: Book, now: Date): Promise<BoardCard[]> {
+  const held = CARDS.get(book);
+  if (held) return held;
+  const cards = (async () => {
+    const since = boardSince(now).getTime();
+    const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
+    const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= since ? [[b.person, new Date(b.at)] as const] : [])));
+    return boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
+  })();
+  CARDS.set(book, cards);
+  return cards;
 }
 
-/** The view as a page reads it: no tool's own id in any text. */
+/** The view as a page reads it: no tool's own id in any text. A page that draws more than the board from the book hands it the book it read. */
 export const boardView = async (...asked: Parameters<typeof boardViewOf>) => withoutIds(await boardViewOf(...asked));
-async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Date): Promise<BoardView> {
+async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Date, read: Promise<Book> = readBook(store, cfg, now)): Promise<BoardView> {
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
-  const book = await readBook(store, cfg, now);
+  const book = await read;
   const { rows } = book.pipeline;
   const everyTouch = new Map(book.people.facts.map((p) => [p.key, p.touches]));
   // Support is not sales: whoever has a request open is under the Support tab (`view/support.ts`), not on the board, however long it has waited.
   const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
-  const board = boardOf(keep(all, q), now, cfg.timezone);
-  // A day holds what its owner can do (`ask.ts`, the to-do's own rule): what is due the longest first, each owner's cap of them is for today, the rest later.
-  const today = localDay(now, cfg.timezone);
-  const later = new Set<string>();
-  const taken = new Map<string, number>();
-  const planned = BOARD_COLUMNS.filter((c) => !isEnd(c)).flatMap((c) => board.columns[c].shown).filter((c) => c.next);
-  for (const c of planned.sort((a, b) => a.next!.at.getTime() - b.next!.at.getTime() || b.row.score.total - a.row.score.total)) {
-    const owner = c.owner ?? "";
-    const count = (taken.get(owner) ?? 0) + 1;
-    if (localDay(c.next!.at, cfg.timezone) > today || count > (cfg.dailyCap?.[owner] ?? Infinity)) later.add(c.row.key);
-    else taken.set(owner, count);
-  }
+  const kept = keep(all, q);
+  const board = boardOf(kept);
+  // "Today" and "late" are the to-do's own (`dayList`): what is past an owner's daily cap, or due another day, is later.
+  const day = new Map(dayList(book, cfg, now, cfg.actor).people.map((p) => [p.r.key, p.group]));
+  const isDue = (c: BoardCard, group: number) => !isEnd(c.column) && c.next !== null && day.get(c.row.key) === group;
+  const later = new Set(kept.filter((c) => c.next && !isDue(c, 0) && !isDue(c, 1)).map((c) => c.row.key));
 
   const words = vocabularyOf(cfg, rows.some((r) => r.stage !== "cold"));
   const topOf = (parts: readonly { label: string; points: number }[]) => {
@@ -236,8 +239,8 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     lost: end("lost"),
     counts: {
       everybody: all.length,
-      dueToday: board.dueToday,
-      overdue: board.overdue,
+      dueToday: kept.filter((c) => isDue(c, 1)).length,
+      overdue: kept.filter((c) => isDue(c, 0)).length,
       // Each count is what its own filter would show, the other filters kept.
       noNext: keep(all, { ...q, next: null }).filter((c) => !isEnd(c.column) && c.row.inFocus && !c.next).length,
       moved: keep(all, { ...q, moved: false }).filter((c) => c.movedFrom !== null).length,

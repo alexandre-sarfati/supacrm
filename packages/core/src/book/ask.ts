@@ -4,9 +4,10 @@ import { dealOf } from "./deal.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, isCurrentBrief, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
+import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, isCurrentBrief, localDay, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
+import type { Book } from "./people.ts";
 import { readContacts } from "./contacts.ts";
 import type { ContactPoint } from "./contacts.ts";
 import { linkedinSlug } from "@gtmsync/db";
@@ -56,25 +57,28 @@ function playOut(book: Rulebook, id: string | null) {
 
 export type AskArgs = { person?: string; sql?: string; lane?: "later" | "support" | "repair" | "channels" | "payments"; after?: string };
 
-/** Everybody on the to-do, in its order, each in its group, and how to say a row. */
-async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
-  const book = await readBook(store, cfg, now);
-  const { rows } = book.pipeline;
-  const today = dayOf(now);
+/**
+ * THE DAY'S LIST, one rule for the to-do and the board's "today" and "late": everybody on the list (`focus`), but a
+ * followed member's people; a reminder groups them by the team's day (`config.timezone`): before it overdue, on it
+ * due today, after it later. A day holds what its owner can do: past their cap (`config.dailyCap`), what is due
+ * waits as later, the longest due first. `asker` owns the rows with nothing planned.
+ */
+export function dayList(book: Book, cfg: Config, now: Date, asker: string) {
+  const today = localDay(now, cfg.timezone);
   const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
   const follow = new Set(Object.keys(cfg.follow ?? {}));
-  const people = rows.flatMap((r) => {
+  const people = book.pipeline.rows.flatMap((r) => {
     if (!r.focus) return [];
     const mine = touchesOf.get(r.key) ?? [];
     const next = nextActionOf(mine);
     // A followed member's people are on nobody's to-do: he works outside the book.
     if (follow.has(sideOf(next, mine.find((t) => !isNext(t))) ?? "")) return [];
-    const group = !next ? 2 : dayOf(next.at) < today ? 0 : dayOf(next.at) === today ? 1 : 3;
-    return [{ r, why: r.focus, next, last: mine.find((t) => !isNext(t)), group }];
+    const day = next ? localDay(next.at, cfg.timezone) : 0;
+    const group = !next ? 2 : day < today ? 0 : day === today ? 1 : 3;
+    return [{ r, why: r.focus, next, last: mine.find((t) => !isNext(t)), group, day }];
   });
   // What is due first; among equals, and with nothing planned, the highest score.
-  people.sort((a, b) => a.group - b.group || (a.next && b.next ? dayOf(a.next.at).localeCompare(dayOf(b.next.at)) : 0) || b.r.score.total - a.r.score.total);
-  // A day holds what its owner can do: past their cap (`config.dailyCap`), what is due waits as "later", in the same order.
+  people.sort((a, b) => a.group - b.group || a.day - b.day || b.r.score.total - a.r.score.total);
   const taken = new Map<string, number>();
   const over: Record<string, number> = {};
   for (const p of people) {
@@ -85,6 +89,15 @@ async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
     if (taken.get(owner)! > cap) (p.group = 3), (over[owner] = (over[owner] ?? 0) + 1);
   }
   people.sort((a, b) => Number(a.group === 3) - Number(b.group === 3));
+  return { touchesOf, follow, people, over };
+}
+
+/** Everybody on the to-do, in its order, each in its group, and how to say a row. */
+async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
+  const book = await readBook(store, cfg, now);
+  const { rows } = book.pipeline;
+  const today = now.toLocaleDateString("en-CA", { timeZone: cfg.timezone });
+  const { touchesOf, follow, people, over } = dayList(book, cfg, now, asker);
   const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
   const rowOut = ({ r, why, next, last, group }: (typeof people)[number]) => {
     const row = {

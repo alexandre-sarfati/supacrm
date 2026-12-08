@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { describe, it } from "node:test";
-import { createKey, createWorkspace, membersOfEmail, reader, setSecret, Store, workspace } from "@gtmsync/db";
+import { createKey, createWorkspace, issueLoginLink, membersOfEmail, reader, setSecret, Store, workspace } from "@gtmsync/db";
 import type { Db } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -169,7 +169,9 @@ describe("tenants", () => {
       const welcome = await welcomeScreen(cookie, d);
       assert.ok("welcome" in welcome && welcome.welcome.people === 0 && welcome.welcome.me.owner && welcome.welcome.mcpAt === null);
       assert.equal((await welcomeAct(cookie, { do: "person", name: "Jane Roe", email: "", company: "", linkedin: "", next: "" }, d)).ok, false, "a person is found again by an email or a profile");
-      assert.deepEqual(await welcomeAct(cookie, { do: "person", name: "Jane Roe", email: `jane-${tag}@roe.example`, company: "Roe", linkedin: "", next: "" }, d), { ok: true, added: 1, known: 0, skipped: 0 });
+      const jane = await welcomeAct(cookie, { do: "person", name: "Jane Roe", email: `jane-${tag}@roe.example`, company: "Roe", linkedin: "", next: "" }, d);
+      assert.ok(jane.ok && jane.person, "the person added is named, for the page to open them");
+      assert.deepEqual({ ...jane, person: undefined }, { ok: true, added: 1, known: 0, skipped: 0, person: undefined });
       assert.deepEqual(await welcomeAct(cookie, { do: "import", csv: `First Name;Last Name;Email;Company\nAda;Lovelace;ada-${tag}@engine.example;Engine\nNo;Address;;\nJane;Roe;jane-${tag}@roe.example;Roe` }, d), { ok: true, added: 1, known: 1, skipped: 1 });
       for (const [ref, status] of [[`jane-${tag}@roe.example`, 200], [`ada-${tag}@engine.example`, 200], [other.email, 404]] as const)
         assert.equal((await call(`/view/person?p=${encodeURIComponent(ref)}`, { cookie })).status, status, `Sam's book: ${ref}`);
@@ -184,6 +186,11 @@ describe("tenants", () => {
       assert.deepEqual([joined.status, joined.headers.get("location")], [303, "/welcome"]);
       assert.deepEqual((await membersOfEmail(d, kim)).map((m) => m.workspace), [w.id]);
       assert.equal(((await workspace(d, w.id))!.members.find((m) => m.emails.includes(kim)))!.role, "member");
+      // Through an email link: no name comes with it, so the address spells it ("ana.lima@" is Ana Lima, not "ana-lima").
+      const ana = `ana.lima@${tag}.example`;
+      const byMail = await call(`/login/email/${await issueLoginLink(d, ana, link.link!)}`, { method: "POST" });
+      assert.equal(byMail.headers.get("location"), "/welcome");
+      assert.equal(((await workspace(d, w.id))!.members.find((m) => m.emails.includes(ana)))!.name, "Ana Lima");
       await settingsAct(cookie, { do: "inviteLink" }, d);
       assert.equal((await call(link.link!)).status, 410, "a new link ends the one before");
       assert.equal((await call(`/join/${other.slug}/${link.link!.split("/").at(-1)}`)).status, 410, "a link opens its own workspace only");

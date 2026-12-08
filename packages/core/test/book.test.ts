@@ -698,7 +698,19 @@ describe("what the night's assistants could not do (owner, 8 Dec)", () => {
     assert.match(done[1]!, /^2026-12-02T09:05Z whatsapp replied/);
     const id = /\[line (l[0-9a-f]{10})\]$/.exec(done[0]!)![1]!;
     assert.notEqual(id, (await testStore()).lineOf((await store.touches())[0]!.seq), "the same row number reads differently in another workspace");
-    assert.equal((await write({ person: who.email, correct: { line: id, note: "second, put right" } })).ok, true, "a correction names the line by that id");
+    const put = await write({ person: who.email, correct: { line: id, note: "second, put right" } });
+    assert.equal(put.ok, true, "a correction names the line by that id");
+    const next = (put.lines as Record<string, string>)[id]!;
+    assert.match((await ask(store, cfg, { person: who.email }, "alexandre", NOW) as { done: string[] }).done[0]!, new RegExp(`\\[line ${next}\\]$`), "the answer names the corrected line's id as the read gives it");
+    assert.equal((await write({ person: who.email, correct: { line: next, remove: true } })).ok, true, "that id is the one to correct again, with no new read");
+  });
+
+  it("a wrong value inside `done` or `correct` is named by its field, one line or several", () => {
+    const input = z.object(logInput);
+    const said = (args: unknown) => input.safeParse(args).error?.issues.map((i) => i.message).join(" ") ?? "";
+    assert.match(said({ done: { channel: "fax", outcome: "sent" } }), /^channel: Invalid option: expected one of "email"/);
+    assert.match(said({ done: [{ channel: "email", outcome: "sent" }, { channel: "email", outcome: "planned" }] }), /^1\.outcome: /);
+    assert.match(said({ correct: { note: "x" } }), /^line: /);
   });
 });
 
