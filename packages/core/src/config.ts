@@ -17,7 +17,7 @@ export const publicOrigins = (): string[] => (process.env.PUBLIC_URL ?? "").spli
 export const fileUrl = (path: string): string => (path.startsWith("/") ? `${publicOrigins()[0] ?? ""}${path}` : path);
 
 /** Somebody who works the book: lines are signed with their key, and the board shows them. */
-export type Owner = { key: string; name: string; emails: string[]; /** Their photo on the board: an address the page can load. A file of the workspace is `/static/<slug>/…`, given whole (`PUBLIC_URL` first) when the deployment knows its address, so a customer's admin on another origin loads it too. */ avatar?: string };
+export type Owner = { key: string; name: string; emails: string[]; /** Their photo on the board: an address the page can load. A file of the workspace is `/static/<slug>/…`, given whole (`PUBLIC_URL` first) when the deployment knows its address, so a customer's admin on another origin loads it too. */ avatar?: string; /** `owner`: runs the workspace (its team, its settings, and who is forgotten). */ role?: "owner" | "member" };
 
 /** What a workspace is run with: its members (`owners`) and what its `workspace.config` holds (docs/architecture.md, "A workspace"). */
 export interface Config {
@@ -82,7 +82,7 @@ export function configOf(w: Pick<Workspace, "config" | "members">): Config {
   const c = w.config as WorkspaceConfig;
   return {
     actor: c.actor ?? w.members[0]?.key ?? "me",
-    owners: w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, ...(m.avatar ? { avatar: fileUrl(m.avatar) } : {}) })),
+    owners: w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, ...(m.role === "owner" ? { role: "owner" as const } : {}), ...(m.avatar ? { avatar: fileUrl(m.avatar) } : {}) })),
     timezone: c.timezone ?? "UTC",
     // A workspace made by a sign-up names no address of its own: its links open this site, never a laptop (found live, 8 Dec).
     boardUrl: c.boardUrl ?? publicOrigins()[0] ?? "http://localhost:3000",

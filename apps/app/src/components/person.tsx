@@ -12,6 +12,7 @@ import { Mark, Ringed, Tile, lineMark, markOf } from "./ring";
 import { CopyButton } from "./copy";
 import { OpenLink, PanelKeys, SheetSlot } from "./open";
 import { StoryFilter } from "./story-filter";
+import { PersonMenu } from "./forget";
 
 const more = "text-[13.5px] text-ink-2 hover:text-ink [&[open]>summary]:mb-3";
 
@@ -415,7 +416,8 @@ export function PersonSheet({ p, person, order, to }: { p: string | null; person
               <span className="ml-1 font-mono text-[13px] text-ink-3 tabular-nums">{at + 1} / {order.length}</span>
             </>
           )}
-          <OpenLink href={close} className={cn(icon, "ml-auto")} label="Close (Esc)"><X aria-hidden="true" /></OpenLink>
+          {person ? <PersonMenu person={person.key} name={person.header.name} close={close} /> : <span className="ml-auto" />}
+          <OpenLink href={close} className={icon} label="Close (Esc)"><X aria-hidden="true" /></OpenLink>
         </div>
         {person ? <Panel p={person} /> : <div className="px-5 py-4"><h2 className="text-[18px] leading-6 font-semibold text-ink">Nobody here</h2><p className="mt-1 text-[13.5px] text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}
       </Sheet>

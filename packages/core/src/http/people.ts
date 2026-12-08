@@ -34,7 +34,9 @@ export type Move = keyof typeof MOVES;
 export type PeopleAction =
   | { do: "remind"; keys: string[]; channel: string; due: string; what: string; owner: string | null }
   | { do: "assign"; keys: string[]; owner: string }
-  | { do: "move"; keys: string[]; to: string; channel: string };
+  | { do: "move"; keys: string[]; to: string; channel: string }
+  /** One person erased for good, from their panel: the door's own `forget`, the owner's alone. */
+  | { do: "forget"; keys: string[] };
 export type PeopleResult = { ok: true; said: string } | { ok: false; message: string };
 
 const people = (count: number) => (count === 1 ? "1 person" : `${count} people`);
@@ -48,6 +50,13 @@ export async function peopleAct(cookie: string | null, a: PeopleAction, d: Db = 
   const keys = [...new Set(a.keys.filter((k) => typeof k === "string" && k))];
   if (!keys.length) return { ok: false, message: "Select somebody first." };
   if (keys.length > BULK_MAX) return { ok: false, message: `${BULK_MAX} people at most at once.` };
+  if (a.do === "forget") {
+    if (keys.length !== 1) return { ok: false, message: "One person at a time." };
+    const res = (await log(c.store, c.cfg, { person: keys[0]!, forget: true, by: "human" }, me, now)) as { ok?: boolean; error?: string; stillAt?: { sources: string[] } };
+    if (res.ok === false) return { ok: false, message: res.error === "owner_only" ? "Only the workspace\u2019s owner deletes a person." : res.error === "nobody" ? "They are no longer in the book." : "Not deleted. Try again." };
+    await touched(c.w.id);
+    return { ok: true, said: res.stillAt ? `Deleted. Still in ${res.stillAt.sources.join(", ")}: remove them there too, or they come back.` : "Deleted for good." };
+  }
   const owners = c.cfg.owners;
   const ownerName = (key: string) => owners.find((o) => o.key === key)?.name.split(/\s+/)[0] ?? key;
   let args: (key: string) => Promise<LogArgs | null>;

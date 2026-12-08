@@ -252,6 +252,32 @@ export class Store {
     await this.tx(() => this.mergePeople(from, into));
   }
 
+  /**
+   * A PERSON FORGOTTEN, for good, on a member's own word (`core/book/log.ts`, `forget`): the person, every row any table
+   * holds under them (their records, lines, reminder, signals, facts, briefs, ways to reach them, checkpoints, what a
+   * channel pushed about them, every key that answered to them: each table with a `person` column, so a table added
+   * later is emptied too), their photo, and the recorded calls only their lines name. One row is kept in `meta`:
+   * when, which member, how many rows went. It names nobody. Answers the sources that still held them (a source
+   * read again brings back what it still holds), or null when nobody is under that key.
+   */
+  async forget(person: string, actor: string, nowIso: string): Promise<{ rows: number; sources: string[] } | null> {
+    const w = this.workspace;
+    return this.tx(async () => {
+      if (!(await this.q`SELECT 1 FROM person WHERE workspace_id=${w} AND id=${person}`).length) return null;
+      const sources = (await this.q<{ source: string }>`SELECT DISTINCT source FROM record WHERE workspace_id=${w} AND person=${person} ORDER BY source`).map((r) => r.source);
+      await this.savePhoto(person, null);
+      await this.q`DELETE FROM call c WHERE c.workspace_id=${w} AND c.external_id IN (SELECT external_id FROM touch WHERE workspace_id=${w} AND person=${person} AND external_id <> '')
+        AND NOT EXISTS (SELECT 1 FROM touch t WHERE t.workspace_id=${w} AND t.external_id=c.external_id AND t.person<>${person})`;
+      const tables = await this.q<{ table_name: string }>`SELECT a.table_name FROM information_schema.columns a JOIN information_schema.columns b ON b.table_schema=a.table_schema AND b.table_name=a.table_name AND b.column_name='workspace_id'
+        JOIN information_schema.tables t ON t.table_schema=a.table_schema AND t.table_name=a.table_name AND t.table_type='BASE TABLE' WHERE a.table_schema=current_schema() AND a.column_name='person' ORDER BY a.table_name`;
+      let rows = 0;
+      for (const { table_name } of tables) rows += (await this.q<{ n: number }>`WITH gone AS (DELETE FROM ${raw(`"${table_name.replace(/"/g, "")}"`)} WHERE workspace_id=${w} AND person=${person} RETURNING 1) SELECT count(*)::int AS n FROM gone`)[0]!.n;
+      await this.q`DELETE FROM person WHERE workspace_id=${w} AND id=${person}`;
+      await this.q`INSERT INTO meta(workspace_id,key,value) VALUES(${w},${`forgotten:${nowIso}:${randomBytes(4).toString("hex")}`},${JSON.stringify({ at: nowIso, by: actor, rows })})`;
+      return { rows, sources };
+    });
+  }
+
   private async upsertRecord(r: { source: string; sourceId: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; phone: string | null; accountRef: string | null; data: unknown; hash?: string; key?: string; firstSeenAt?: string; updatedAt?: string }, nowIso: string): Promise<string> {
     const w = this.workspace;
     const held = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND source=${r.source} AND source_id=${r.sourceId}`)[0];

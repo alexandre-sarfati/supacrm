@@ -4,7 +4,7 @@ import { dealOf } from "./deal.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, isCurrentBrief, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
+import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, isCurrentBrief, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { loadPeople, readBook, supportSideOf } from "./people.ts";
 import { readContacts } from "./contacts.ts";
@@ -21,8 +21,6 @@ export const NAMESAKES_SHOWN = 10;
 const TODO_GROUPS = ["overdue", "due today", "no next action", "later"] as const;
 /** The same groups as a workspace with no ranking of its own reads them. */
 const PLAIN_GROUPS = ["overdue", "due today", "no reminder", "later"] as const;
-/** What `broken` names in a workspace with no ranking of its own: what needs a hand whatever the trade. */
-const PLAIN_BROKEN = new Set(["overdue", "deal_no_next_step", "request_no_owner", "debt_unsettled"]);
 
 /** A moment to the minute, UTC. */
 export const iso = (d: Date | string) => `${new Date(d).toISOString().slice(0, 16)}Z`;

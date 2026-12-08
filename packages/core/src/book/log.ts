@@ -73,7 +73,7 @@ const correctShape = {
 const doneShape = {
   channel: z.enum(CHANNELS),
   outcome: DONE_OUTCOME,
-  note: text.optional().describe("What was said or what came back, in a line or two. Not for `proposed`: its line is written from `proposal`."),
+  note: text.optional().describe("What was said or what came back, in a line or two, the thing that matters first: the board shows its first sentence. Not for `proposed`: its line is written from `proposal`."),
   at: z.iso.datetime({ offset: true }).optional().describe("When it happened; now when left out."),
   owner,
   settled: z.literal(true).optional().describe("With outcome `resolved`, when the request carried a debt (`support.owed`): the refund is paid or the promise kept, or the user told them it will not be."),
@@ -210,6 +210,7 @@ export const logInput = {
     })
     .optional()
     .describe("Two rows of the book are one human: `from` becomes `person`. Alone in its call."),
+  forget: z.literal(true).optional().describe("Erase `person` from the book for good: who they are, everything said and done with them, their reminder, every email, number and profile. Only on the user's own explicit request to delete or forget that person, with `by: \"human\"`; alone in its call. It cannot be undone."),
   source: z
     .object({
       channel: text.describe("The channel's name, lower case with dashes (`typeform`, `crisp`): its address is `/in/<workspace>/any/<channel>`."),
@@ -223,7 +224,7 @@ export const logInput = {
 };
 export type LogArgs = z.infer<z.ZodObject<typeof logInput>>;
 
-const PARTS = ["signal", "facts", "brief", "correct", "support", "decision", "done", "next", "contact", "history", "merge", "quote", "offer"] as const;
+const PARTS = ["signal", "facts", "brief", "correct", "support", "decision", "done", "next", "contact", "history", "merge", "quote", "offer", "forget"] as const;
 export const refuse = (error: string, message: string, fix?: unknown): Refusal => ({ ok: false, error, message, ...(fix === undefined ? {} : { fix }) });
 /** A moment or a day; a day alone is its noon UTC. */
 const askedMoment = (s: string) => new Date(s.length === 10 ? `${s}T12:00:00Z` : s).getTime();
@@ -318,7 +319,7 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
 
 /**
  * WRITES ABOUT ONE PERSON. Everything is checked before anything is written, and what is written is one
- * transaction: a refused call leaves the book as it was. Nothing is ever updated or deleted: a next action is
+ * transaction: a refused call leaves the book as it was. Nothing is ever updated or deleted (but a person forgotten whole, `forget`): a next action is
  * replaced by planning another, a line is corrected by a line that supersedes it.
  */
 export async function log(store: Store, cfg: Config, args: LogArgs, actor: string, now: Date): Promise<unknown> {
@@ -337,7 +338,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   // A channel's past is written to somebody the book already holds: who a stranger is stays the founder's call.
   if (args.history && !args.person) return refuse("history_needs_person", "`history` is written to somebody already in the book: give `person`. Nothing was written.");
   // A lead alone is somebody added to the book: a name on a list is worth keeping before anything happened with them.
-  if (given.length === 0 && !args.lead) return refuse("nothing", "Nothing to write: give at least one of `next`, `done`, `support`, `decision`, `correct`, `brief`, `facts`, `signal`, `contact`, `history`, `merge`, `quote`, `offer`.");
+  if (given.length === 0 && !args.lead) return refuse("nothing", "Nothing to write: give at least one of `next`, `done`, `support`, `decision`, `correct`, `brief`, `facts`, `signal`, `contact`, `history`, `merge`, `quote`, `offer`, `forget`.");
   if (args.offer?.approvedBy !== undefined)
     return refuse("human_only", "`approvedBy` is the owner's alone: he approves an offer himself on the board, signed in with Google (`/approve?person=<key>`). Log the offer without it, as he said it; until he approves it, no brief says its amount. Nothing was written.");
   const offerWrong = args.offer ? offerFault(args.offer) : null;
@@ -393,6 +394,16 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       if (!named.length) return refuse("nobody", `Nobody in the book matches "${args.person}" (a key, an email, a LinkedIn address, a name or a company): nothing was written. Somebody new enters as a \`lead\`: the same call with \`lead\` (their name, and their email or company when known) instead of \`person\`.`);
       known = named[0]!.key;
     }
+  }
+  if (args.forget) {
+    if (!known || given.length > 1) return refuse("forget_alone", "`forget` comes with `person` (somebody already in the book) and nothing else. Nothing was written.");
+    if (by !== "human") return refuse("human_only", "A person is forgotten only on the user's own explicit request: ask them, then call again with `by: \"human\"`. Nothing was written.");
+    if (cfg.owners.find((o) => o.key === actor)?.role !== "owner") return refuse("owner_only", "Only the workspace's owner forgets a person: ask them to do it, from their assistant or from the person's panel. Nothing was written.");
+    const row = (await readBook(store, cfg, now)).pipeline.rows.find((r) => r.key === known);
+    const who = row ? whoOut(row) : known;
+    const gone = await store.forget(known, actor, nowIso);
+    if (!gone) return refuse("nobody", "Nobody in the book under this key any more. Nothing was written.");
+    return { ok: true, forgotten: who, rows: gone.rows, kept: "One line with no personal data: when, and which member asked.", ...(gone.sources.filter((s) => s !== BY_HAND).length ? { stillAt: { sources: gone.sources.filter((s) => s !== BY_HAND), why: "These connected sources held them: read again, a source brings back what it still holds. Remove them there too." } } : {}) };
   }
   if (args.merge) {
     if (!known || given.length > 1) return refuse("merge_alone", "`merge` comes with `person` (the row that stays) and nothing else. Nothing was written.");
@@ -589,7 +600,7 @@ export const LOG_DESCRIPTION = [
   // What an assistant reads first: when to call, and the everyday writes with their exact call.
   "Writes to the user's CRM (the book) about ONE person, signed with the user's name. Call it when the user says something happened with somebody (\"I talked to X\", \"X replied\", \"log that…\", \"note that…\") or sets a reminder about them. It contacts nobody: the call, the email or the message itself is made elsewhere, then logged here.",
   `"Log that I talked to X: <what was said>": \`{"person": "X", "done": {"channel": "call", "outcome": "talked", "note": "<what was said, a line or two>"}, "by": "human"}\`. \`person\` is what the user said: a name, a company, or both; an email address, a LinkedIn profile address or a key work too. No need to read them first: one person under that name is written to, and the answer's \`who\` says who it was; several, and the call is refused with the list to choose from.`,
-  "`channel` is where it happened (`call`, `meeting`, `email`, `whatsapp`, `linkedin`, `chat`); `outcome` what came of it: `talked` (a call or a meeting held), `sent` (we wrote, no answer yet), `replied` (they wrote), `no_answer`, `booked` (a meeting is set), `declined` (they said no), `accepted` (they said yes: won). Give `at` when it was not just now. Add `next` (`channel`, `due`, `what`) in the same call when the user sets a reminder: \"…and I send her the price on Friday\".",
+  "`channel` is where it happened (`call`, `meeting`, `email`, `whatsapp`, `linkedin`, `chat`); `outcome` what came of it: `talked` (a call or a meeting held), `sent` (we wrote, no answer yet), `replied` (they wrote), `no_answer`, `booked` (a meeting is set), `declined` (they said no), `accepted` (they said yes: won). Give `at` when it was not just now. Add `next` (`channel`, `due`, `what`) in the same call when the user sets a reminder (\"…and I send her the price on Friday\") or says something is expected by a time (they want it next week, call back in a month): pick the day and say which you picked. When the user does not say where it happened, the channel of their last line, else ask.",
   `Somebody not in the book yet ("I met Jane Doe from Example Ltd"): \`lead\` instead of \`person\`, with their \`name\` and whatever is known (\`email\`, \`company\`, \`linkedinUrl\`), and the same \`done\` or \`next\`.`,
   "THE REST IS REFERENCE. One call may carry several of the parts below. A refused call writes nothing and says why (`error`), with the next valid call when there is one (`fix`).",
   "Who: `person`, somebody already in the book, or `lead`, somebody new, alone (they are added) or with the `signal` that brought them or a `support` request they made themselves. A whole list at once: `people`, up to 500 a call, alone or with one `signal` for all of them. A lead not in the book yet is added; one whose email or LinkedIn address the book already holds is that person. Logging the same lead or signal again changes nothing.",
@@ -604,6 +615,7 @@ export const LOG_DESCRIPTION = [
   "`quote`: the deal's quote as it was sent: reference, currency, each priced part (`amounts`), the `options` after it, `validUntil` and where it was read (`source`). A new one replaces it. A call brief says no amount absent from it or from an approved offer.",
   "`offer`: a smaller step the owner said may be offered (name, amount, currency, `floor`, `validUntil`, `forObjections`), or `name: \"none\"` when he allows time with him only. Logged here it is a draft: the owner approves it himself on the board (`/approve?person=<key>`, signed in with Google) and only then may a brief say it. `approvedBy` is refused here, whoever calls (`human_only`). Never log an amount he did not say.",
   "`history`: how far one channel with somebody already in the book (a WhatsApp chat, a mailbox) was read, written by the kit's readers: the channel and its account (`<channel>:<our address or number>`), the last message read (`checkpoint`, its moment `through`), how many messages. What was said is never stored here: the brief reads the raw messages at use. The same checkpoint again writes nothing; a newer one stands in the person's answer under `channels`.",
+  "`forget`: the user asks, in so many words, to delete or forget somebody (their right to be erased, a test row, a wrong person): `{\"person\": \"X\", \"forget\": true, \"by\": \"human\"}`. The person and everything the book holds about them is erased for good; one line with no personal data stays (when, which member). Only the workspace's owner; alone in its call. Never to tidy the story (`correct` does that) and never on a guess: several people under the name, and it is refused with the list.",
   "`merge`: the book holds one human twice (two addresses, two accounts of the product). With `person`, the row that stays, `from` names the other and `because` the exact evidence (the same name and company, or a conversation that names both addresses; a name alike is not one). Everything `from` holds moves to `person`, its keys keep answering as `person`, and two product accounts stay two accounts on one person. `person`'s reminder stands; `from`'s only when `person` had none. Alone in its call; asked again, it changes nothing.",
   "`signal`: what they did outside the product, with its date. It may be given with `person` as well as with `lead`. Any `kind` is kept. A payment is `kind: \"payment\"` with `amount` and `currency`: it is what \"who paid\" reads.",
   "`contact`: ways to reach them a source saw (a phone, an email, a LinkedIn profile, a site), each with its source, its moment, the message it was read in and how sure the match is. A point read under their own identity is `sure`, from strong context `likely`; a match only by a name or a group is `suggested`, and waits for the user (he answers with the same point as `sure`, or `wrong`, and `by: \"human\"`). A point never merges two people; one somebody else holds is shown to the user. Never from a paid lookup.",

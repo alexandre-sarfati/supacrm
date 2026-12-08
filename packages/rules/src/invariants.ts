@@ -29,16 +29,19 @@ export type Invariant = (typeof INVARIANTS)[number];
 
 export const INVARIANT_WORDS: Record<Invariant, string> = {
   no_brief: "On the short list with no brief",
-  no_next_action: "On the short list with no next action",
+  no_next_action: "On the short list with no reminder",
   deal_no_next_step: "Proposal open with no next step",
-  overdue: "Next action more than 2 days late",
-  not_an_owner: "Next action signed by nobody we know",
+  overdue: "Reminder more than 2 days late",
+  not_an_owner: "Reminder signed by nobody we know",
   misfiled: "Customer's answer owed, filed under sales",
   inbound_unanswered: "Customer wrote over a working day ago, no request, no answer",
   request_no_owner: "Support request with no owner",
   both_lanes: "In support and in sales at once",
   debt_unsettled: "Request closed with a refund or promise not settled",
 };
+
+/** What is broken in a workspace with no ranking of its own (no short list, no brief): what needs a hand whatever the trade. The ask tool and the board both read it. */
+export const PLAIN_BROKEN: ReadonlySet<Invariant> = new Set(["overdue", "deal_no_next_step", "request_no_owner", "debt_unsettled"]);
 
 /**
  * A next line that reads as an answer, a fix, a new booking or money back OWED to them, not as a sale. Words, on

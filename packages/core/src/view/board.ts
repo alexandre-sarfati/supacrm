@@ -5,7 +5,7 @@
 import { readBook, supportSideOf } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
-import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
+import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, PLAIN_BROKEN, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
 import type { BoardCard, BoardColumn, BoardTouch, Channel, Entrance, Invariant, PipelineRow } from "@gtmsync/rules";
 import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel, withoutIds } from "./words.ts";
 
@@ -219,7 +219,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     const shown = col.shown.map(({ row, last, accepted }): EndLineView => ({ key: row.key, name: nameOf(row), stage: row.stage === "churned" || row.stage === "trial_ended" ? words.stage(row.stage) : null, last: last ? done(last) : null, amount: accepted ? proposalAmount(accepted) : row.mrrEur > 0 ? eur(row.mrrEur) : null }));
     return { title: words.columns[id].title, count: col.count, sum: sumWords(col.shown.map((c) => (c.accepted ? { currency: c.accepted.currency, amount: c.accepted.amount, per: c.accepted.per } : { currency: "EUR", amount: c.row.mrrEur }))), shown, rest: col.rest.map(line) };
   };
-  const broken = brokenInvariants({ rows, touchesOf: (key) => everyTouch.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), follow: new Set(Object.keys(cfg.follow ?? {})), support: supportSideOf(book, now), now, timeZone: cfg.timezone });
+  const broken = brokenInvariants({ rows, touchesOf: (key) => everyTouch.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), follow: new Set(Object.keys(cfg.follow ?? {})), support: supportSideOf(book, now), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
   const owning = new Set(all.map((c) => c.owner));
   const found = (row: PipelineRow): FoundView => ({ key: row.key, name: nameOf(row), detail: [row.company, words.why(row.why)].filter(Boolean).join(" · ") });
 
