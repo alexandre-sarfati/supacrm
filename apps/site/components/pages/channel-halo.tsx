@@ -3,7 +3,6 @@ import { Ringed, Tile, markOf, segmentAngle } from "@/components/brand/ring";
 import { Agent } from "@/components/brand/agent";
 import type { CastPerson } from "@/lib/channel-cast";
 import { PEOPLE, type PersonId } from "@/lib/people";
-import type { ChannelScene } from "@/lib/channel-moments";
 
 // THE PAGES' PICTURE: the home's halo for one page. An invented person wears a ring of her channels, each tile on its
 // segment, the page's subject big beside her (a channel's tile on its own segment, or the assistant a guide is about),
@@ -51,23 +50,6 @@ function Halo({ who, ring, color, big, tags }: { who: PersonId; ring: readonly s
         <span>{p.role} · {p.org}</span>
       </figcaption>
     </figure>
-  );
-}
-
-/** A channel page: the tool's tile big on the first segment, and two lines about the page's own person: their moment
- *  on this tool (the scene's first, lib/channel-moments.ts) and the other channels the same person is on. */
-export function ChannelHalo({ channel, scene }: { channel: string; scene: ChannelScene }) {
-  const ring = [channel, ...scene.ring.filter((c) => c !== channel)];
-  const first = PEOPLE[scene.hero].name.split(" ")[0]!;
-  const mine = scene.moments.find((m) => m.who === scene.hero) ?? scene.moments[0];
-  const others = ring.slice(1, 3).map((c) => markOf(c).name).join(" and ");
-  return (
-    <Halo
-      who={scene.hero}
-      ring={ring}
-      color={markOf(channel).color}
-      tags={[{ who: first, says: mine.says.charAt(0).toLowerCase() + mine.says.slice(1) }, { who: first, says: `is the same person on ${others}` }]}
-    />
   );
 }
 

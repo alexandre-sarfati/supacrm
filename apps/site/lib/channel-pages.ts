@@ -1,5 +1,5 @@
-// THE CHANNEL PAGES (/channels and /channels/<slug>), one record each: adding a record adds a page, a sitemap entry
-// (lib/pages.ts) and its words in llms.txt (lib/llms.ts). Every sentence says what the code does today:
+// THE CHANNELS PAGE (/channels), one record per tool: adding a record adds its part of that page (under /channels#<slug>)
+// and its words in llms.txt (lib/llms.ts). Every sentence says what the code does today:
 // packages/core/src/connectors/*.ts (the pushes and the read-only API), kit/collect.cjs and kit/INSTALL.md (what the
 // kit reads on a Mac), docs/architecture.md ("Connectors"). Change a record when that code changes, and bump `updated`.
 
@@ -11,7 +11,6 @@ export type ChannelPage = {
   /** the mark's id in public/channels.svg (lib/channels.ts) */
   channel: string;
   name: string;
-  title: string;
   description: string;
   h1: string;
   /** the direct answer, two or three sentences, under the H1 */
@@ -36,8 +35,6 @@ export type ChannelPage = {
   faq: { q: string; a: string }[];
   /** slugs of the pages to read next */
   related: string[];
-  /** the day the page first went live (2026-12-07 when not said) */
-  published?: string;
   updated: string;
 };
 
@@ -56,7 +53,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "gmail",
     channel: "gmail",
     name: "Gmail",
-    title: "Connect Gmail to your AI assistant's CRM · supacrm",
     description: "A small kit on your Mac reads your Gmail every five minutes and puts one line per message on the right person's row. The mail itself stays in your mailbox.",
     h1: "Connect Gmail to the CRM your AI assistant reads",
     answer:
@@ -102,7 +98,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "whatsapp",
     channel: "whatsapp",
     name: "WhatsApp",
-    title: "WhatsApp CRM without the Business API, for your AI · supacrm",
     description: "supacrm reads your WhatsApp chats on your own Mac and notes who wrote and when on each person's row, found by phone number. No text leaves your Mac.",
     h1: "Put your WhatsApp chats in your CRM, without the Business API",
     answer:
@@ -147,7 +142,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "linkedin",
     channel: "linkedin",
     name: "LinkedIn",
-    title: "LinkedIn replies and invitations in your AI's CRM · supacrm",
     description: "The outreach tool your LinkedIn account runs on pushes accepted invitations, replies and sent messages to supacrm. Each lands on the person's row.",
     h1: "Connect LinkedIn to your AI assistant's CRM",
     answer:
@@ -192,7 +186,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "bereach",
     channel: "bereach",
     name: "BeReach",
-    title: "BeReach to CRM: LinkedIn invitations and replies · supacrm",
     description: "Every LinkedIn invitation accepted, reply received and message sent with BeReach lands on the right person's row in supacrm, signed, and written once.",
     h1: "Connect BeReach: every LinkedIn reply on the right person",
     answer:
@@ -247,7 +240,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "cal-com",
     channel: "calcom",
     name: "Cal.com",
-    title: "Cal.com bookings in your AI assistant's CRM · supacrm",
     description: "A signed Cal.com webhook tells supacrm when a meeting is booked, moved or cancelled. The booking lands on your guest's row, found by their email address.",
     h1: "Connect Cal.com bookings to your AI assistant's CRM",
     answer:
@@ -292,7 +284,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "instantly",
     channel: "coldemail",
     name: "Instantly",
-    title: "Instantly replies in your AI assistant's CRM · supacrm",
     description: "supacrm reads your Instantly campaigns with a read-only API key and keeps who clicked, who answered and who was marked interested. It changes nothing there.",
     h1: "See who answered your Instantly campaigns, from your assistant",
     answer:
@@ -338,7 +329,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "calls",
     channel: "call",
     name: "Calls",
-    title: "Log recorded calls in your AI assistant's CRM · supacrm",
     description: "Your call recorder pushes each finished call to supacrm by webhook. The summary, the length and the transcript land on the row of the person you talked to.",
     h1: "Log every recorded call in your CRM, on the person you talked to",
     answer:
@@ -382,7 +372,6 @@ const LIVE_PAGES: readonly ChannelPage[] = [
     slug: "webhook",
     channel: "webhook",
     name: "Any webhook",
-    title: "CRM webhook: connect any tool to your AI's CRM · supacrm",
     description: `Any tool that can send a webhook plugs into supacrm. One address per tool, a ready mapping for ${MAPPED.length} tools, and your assistant writes the mapping for any other.`,
     h1: "Connect any tool to your CRM with a webhook",
     answer:
@@ -433,7 +422,8 @@ export { IMPORT_PAGE, READY_PAGES };
 /** Every channel page: adding a record, or a preset (lib/channel-presets.generated.ts), adds a page. */
 export const CHANNEL_PAGES: readonly ChannelPage[] = [...LIVE_PAGES, ...READY_PAGES, IMPORT_PAGE];
 
-export const channelPath = (slug: string) => `/channels/${slug}`;
+/** A tool's part of the one channels page (app/channels/page.tsx). */
+export const channelPath = (slug: string) => `/channels#${slug}`;
 
 export const channelPage = (slug: string) => CHANNEL_PAGES.find((c) => c.slug === slug);
 
@@ -469,7 +459,7 @@ export const STACK: readonly { group: string; tools: readonly StackTool[] }[] = 
 ];
 export const STACK_VIA: Record<NonNullable<StackTool["via"]>, string> = { webhook: "by webhook", mcp: "through its MCP" };
 /** A short roll call for a description: the names a buyer looks for first. */
-export const STACK_ROLL = "Gmail, Outlook, WhatsApp, Slack, HubSpot, Salesforce, Stripe, Shopify, Zapier, n8n";
+const STACK_ROLL = "Gmail, Outlook, WhatsApp, Slack, HubSpot, Salesforce, Stripe, Shopify, Zapier, n8n";
 
 /** The hub's words (/channels). */
 export const CHANNELS_HUB = {
@@ -486,6 +476,10 @@ export const CHANNELS_HUB = {
   stackText: "Yes. A name with a link has its own guide. Any tool that sends a webhook plugs in with one address. Any tool your assistant reaches through its own MCP server, it reads there and notes what matters here, on the right person.",
   gridTitle: "Guides, tool by tool",
   elseTitle: "What about a tool that is not here?",
+  faq: [
+    { q: "Which tools connect to supacrm?", a: `Anything with an MCP or a webhook. ${CHANNEL_PAGES.length} tools have a ready guide on this page, from Gmail and WhatsApp to Stripe, HubSpot and a CRM import. Any other tool sends its own webhook to one address, or your assistant reads it through that tool's MCP server.` },
+    ...LIVE_PAGES.find((c) => c.slug === "webhook")!.faq,
+  ],
   elseText:
     "It plugs in the same way. Point its webhook at a new channel, let it send one event, and ask your assistant to map it. Coming from another CRM? Import your people from a CSV or an export file. And your assistant can always note what happened, in your own words.",
 } as const;

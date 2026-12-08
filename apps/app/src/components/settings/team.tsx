@@ -35,7 +35,7 @@ function MemberRow({ m, me, owner }: { m: TeamMember; me: boolean; owner: boolea
     <li className="px-3.5 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar name={m.name} src={m.avatar} className="size-7 text-[13px]" />
+          <Avatar name={m.name} src={m.avatar} size={28} />
           <span className="truncate text-[13.5px] font-semibold text-ink">{m.name}</span>
           {m.owner ? <Badge tone="outline">Owner</Badge> : <Badge>Member</Badge>}
           {me && <span className="text-[13px] text-ink-3">you</span>}

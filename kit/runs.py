@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The run ledger of run.sh (runs.jsonl) and the digest of a run, from its files. No model cost is counted anywhere.
-  runs.py report <state folder> <log prefix> <mode> <exit> <session: none | its seconds> <run seconds> <sessions root> <local time>
+  runs.py report <state folder> <log prefix> <mode> <exit> <session: none | its seconds> <run seconds> <omp --session-dir> <local time>
       the run's report: a digest of 6 short lines at most (new, prepared, broken), whether or not a session ran; the
       detail is in today.md. Broken names each MCP server that failed the session. A session that died: in live mode each person whose subagent did not finish is one attempt
       (attempts.json) and a `failed` ledger line
@@ -33,7 +33,7 @@ def lost(stream, sessions, state, day, mode):
     sid = next((e.get("id") for e in lines(stream) if e.get("type") == "session"), None)
     findings = load(os.path.join(state, "findings-before.json"), {}).get("findings", [])
     out = []
-    for f in sorted(glob.glob(os.path.join(sessions, "*", "*_" + sid, "*.jsonl"))) if sid else []:
+    for f in sorted(glob.glob(os.path.join(sessions, "*_" + sid, "*.jsonl"))) if sid else []:
         msgs = [e["message"] for e in lines(f) if e.get("type") == "message"]
         if msgs and msgs[-1].get("role") == "assistant" and msgs[-1].get("stopReason") == "stop":
             continue

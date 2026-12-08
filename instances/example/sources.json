@@ -49,6 +49,7 @@
     {
       "type": "calls",
       "name": "phone",
+      "provider": "earline",
       "location": "https://calls.acme.example/api/calls/recorded",
       "tokenEnv": "CALLS_API_KEY",
       "owner": "alexandre"

@@ -15,7 +15,7 @@ fs.writeFileSync(process.env.KIT_LOCAL, "{}");
 fs.writeFileSync(process.env.KIT_INSTANCE, JSON.stringify({ timezone: "Europe/Paris", inside_domains: ["ours.io"],
 	members: { ada: { founder: "Ada Founder", mailbox: "ada@ours.io" }, ben: { founder: "Benjamin Second", alsoSigns: ["Ben"], follow: true, campaignMailboxes: "^ben" } } }));
 const gmail = require("./mcp/gmail.cjs"), crm = require("./mcp/book.cjs");
-const { meetings, campaignsSince, whatsappGist, gist } = require("./collect.cjs");
+const { meetings, meetNotes, reopen, unlisted, campaignsSince, whatsappGist, gist } = require("./collect.cjs");
 const b64 = s => Buffer.from(s).toString("base64url");
 const mail = (headers, text) => ({ payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })), mimeType: "text/plain", body: { data: b64(text) } } });
 
@@ -67,4 +67,46 @@ test("a mail line says its subject and the first words written, ours or theirs, 
 	assert.equal(gist("gmail", { out: true, subject: "Re: your trial", preview: "Hello Ada,\n\nYour trial ends on Friday and nothing is charged before you say so.\n\nOn Mon, 3 Mar 2025 at 10:00, Ada <ada@acme.example> wrote:\n> When does it end?" }), 'Subject "Re: your trial": "Hello Ada, Your trial ends on Friday and nothing is charged before…"');
 	assert.equal(gist("campaigns", { out: false, subject: "Re: the guide", mailbox: "max@ours.example", preview: "Let's do Tuesday On Sat, 1 Mar 2025 at 11:20 PM Max wrote: bet you did not" }), 'Subject "Re: the guide": "Let\'s do Tuesday"; mailbox max@ours.example');
 	assert.equal(gist("gmail", { out: true, subject: "Re: your trial" }), 'Subject "Re: your trial"');
+});
+
+test("the notes Google Meet mails after a meeting are the line of the meeting held, on the booking's guest", async () => {
+	const str = (n, s) => Buffer.concat([Buffer.from([(n << 3) | 2, s.length]), Buffer.from(s)]);
+	const artifact = Buffer.concat([str(1, "event1"), str(2, "heldA"), str(3, "ABCDEFGHIJ"), str(4, "doc1")]).toString("base64");
+	const body = ["Notes from \"Intro\"", "These notes were sent to the guests.", "Open meeting notes", "Generated automatically, may contain errors.",
+		"Summary", "Jane wants a pilot in\nJanuary.", "Meeting records Document", "Is this email useful?", "Google LLC, 1600 Amphitheatre Parkway"].join("\n\n");
+	gmail.api = async () => mail({ From: "Gemini <gemini-notes@google.com>", To: "ada@ours.io", "X-Meet-Artifact-Email-Metadata": artifact }, body);
+	const asked = [];
+	crm.callTool = async (server, tool, args) => { asked.push([server, tool]); return { data: [
+		{ uid: "b0", status: "cancelled", start: "2026-12-08T10:30:00.000Z", meetingUrl: "https://meet.google.com/abc-defg-hij", hosts: [{ name: "Ada Founder", email: "ada@host.example" }], attendees: [{ email: "old@acme.example" }] },
+		{ uid: "b1", status: "accepted", start: "2026-12-08T10:30:00.000Z", meetingUrl: "https://meet.google.com/abc-defg-hij", hosts: [{ name: "Ada Founder", email: "ada@host.example" }], attendees: [{ name: "Jane", email: "Jane@acme.example" }, { email: "colleague@ours.io" }] },
+		{ uid: "b2", status: "accepted", start: "2026-12-08T09:00:00.000Z", meetingUrl: "https://meet.google.com/zzz-zzzz-zzz", hosts: [], attendees: [{ email: "sam@acme.example" }] }] }; };
+	const at = "2026-12-08T11:58:00.000Z";
+	const notes = { handles: [{ kind: "email", value: "gemini-notes@google.com" }], events: [{ externalId: "gmail:g1", gmailId: "g1", at, out: false, subject: "Notes: Intro" }, { externalId: "gmail:g0", gmailId: "g0", at, out: false }] };
+	const got = await meetNotes([notes], "ada@ours.io", 0, new Set(["gmail:g0"]));
+	assert.equal(notes.events.length, 0, "the notes' sender is nobody to confirm");
+	assert.deepEqual(got.map(c => c.handles[0].value), ["jane@acme.example"], "the guest of the booking with this Meet link, never the team or another booking's guest");
+	assert.deepEqual(got[0].events, [{ externalId: "gmail:g1", at, skip: true }, { externalId: "meet:heldA", at, channel: "meeting", outcome: "talked",
+		note: "Held 2026-12-08 11:30 Europe/Paris with Ada (Google Meet, cal.com booking b1). Notes by Gemini, read in ada@ours.io: Summary Jane wants a pilot in January. Document: https://docs.google.com/document/d/doc1" }]);
+	assert.equal(asked.length, 1, "a mail read already is not looked up again");
+});
+
+test("nobody our outreach wrote to is judged before they answer, and a verdict made while they were silent falls at their first answer", () => {
+	const history = path.join(process.env.KIT_STATE, "history");
+	fs.mkdirSync(history, { recursive: true });
+	const li = n => `https://www.linkedin.com/in/person-${n}`;
+	fs.writeFileSync(path.join(history, "discarded.json"), JSON.stringify({ [li(1)]: "not a buyer", [li(2)]: "not a buyer", [li(3)]: "a vendor", "old@acme.example": "a robot" }));
+	fs.writeFileSync(path.join(history, "reconcile.json"), JSON.stringify({ [li(1)]: { decision: "discard" }, "old@acme.example": { decision: "discard" } }));
+	const thread = (n, events) => ({ channel: "linkedin", conversation: { channel: "linkedin", handles: [{ kind: "linkedin", value: li(n) }], events }, events: events.filter(e => e.fresh) });
+	const e = (id, out, fresh = false) => ({ externalId: id, out, fresh });
+	assert.equal(unlisted({ channel: "linkedin", events: [e("a", true)] }), true);
+	assert.equal(unlisted({ channel: "linkedin", events: [e("a", true), e("b", false)] }), false);
+	assert.equal(unlisted({ channel: "gmail", events: [e("a", true)] }), false, "a mail the founder wrote himself is his own conversation");
+	const lifted = reopen([
+		thread(1, [e("m1", true), e("m2", false, true)]), // we opened, their first answer: decided again
+		thread(2, [e("m3", true), e("m4", false), e("m5", false, true)]), // they had answered before the verdict: it stands
+		thread(3, [e("m6", false), e("m7", true), e("m8", false, true)]), // they wrote first: not our outreach
+	]);
+	assert.deepEqual(lifted, [li(1)]);
+	assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(history, "discarded.json"), "utf8"))), [li(2), li(3), "old@acme.example"]);
+	assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(history, "reconcile.json"), "utf8"))), ["old@acme.example"]);
 });

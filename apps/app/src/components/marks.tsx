@@ -1,10 +1,9 @@
 import type { CSSProperties } from "react";
 import { CalendarDays, FileText, Globe, Mail, MessagesSquare, Radio, Sparkles, Zap, type LucideIcon } from "lucide-react";
 
-// THE RING, the landing's one visual idea (apps/site/components/brand/ring.tsx), in the app: a person wears the ways
-// you talk to them as the segments of a ring, each in its tool's colour. A real person has no painted portrait here:
-// their initials sit on a warm disc of their own. The marks are the site's sprite (public/channels.svg, copied from
-// apps/site/public): the names and logos belong to their owners, shown for compatibility only.
+// THE MARKS: each tool and channel by its logo, in its colour. The ring of colours is the landing's art, never the
+// app's. The marks are the site's sprite (public/channels.svg, copied from apps/site/public): the names and logos
+// belong to their owners, shown for compatibility only.
 
 type Mark = { name: string; color: string; sprite?: string; glyph?: LucideIcon };
 
@@ -76,60 +75,6 @@ export const markOf = (way: string | null | undefined): Mark => (way ? (TOOLS[wa
 /** The mark of a line: its tool when the sprite has it, else its channel. */
 export const lineMark = (tool: string | null | undefined, channel: string | null | undefined): string => (tool && TOOLS[tool] ? tool : (channel ?? "chat"));
 
-const arc = (c: number, r: number, a0: number, a1: number) => {
-  const p = (a: number) => [c + r * Math.cos((a * Math.PI) / 180), c + r * Math.sin((a * Math.PI) / 180)].map((n) => n.toFixed(2)).join(" ");
-  return `M${p(a0)}A${r} ${r} 0 ${(a1 - a0) % 360 > 180 ? 1 : 0} 1 ${p(a1)}`;
-};
-
-/** A ring draws this many ways at most, the newest: the landing's rings carry three to six. */
-const RING_MAX = 6;
-
-/** The ring: one segment per way, in its colour, six at most. Nobody reached yet: a grey dashed circle. */
-export function Ring({ ways, size, className = "" }: { ways: readonly string[]; size: number; className?: string }) {
-  const sw = Math.max(2.5, size * 0.065);
-  const r = size / 2 - sw / 2;
-  const colors = [...new Set(ways.map((w) => markOf(w).color))].slice(0, RING_MAX);
-  const n = colors.length;
-  const gap = n === 1 ? 0 : Math.max(9, 1100 / size);
-  return (
-    <svg className={`rg ${className}`} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" fill="none">
-      {n === 0 ? (
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="currentColor" strokeOpacity={0.25} strokeWidth={sw * 0.6} strokeDasharray={`${sw} ${sw * 1.2}`} />
-      ) : n === 1 ? (
-        <circle cx={size / 2} cy={size / 2} r={r} stroke={colors[0]} strokeWidth={sw} pathLength={1} style={{ "--i": 0 } as CSSProperties} />
-      ) : (
-        colors.map((color, i) => <path key={color} pathLength={1} d={arc(size / 2, r, -90 + (i * 360) / n + gap / 2, -90 + ((i + 1) * 360) / n - gap / 2)} stroke={color} strokeWidth={sw} strokeLinecap="round" style={{ "--i": i } as CSSProperties} />)
-      )}
-    </svg>
-  );
-}
-
-// The warm discs of the site's cast (apps/site/lib/people.ts `bg`): a name always gets the same one.
-const DISCS = ["#F7D9C4", "#CFE4DA", "#E3DAF3", "#F4E4B0", "#D7E6F5", "#F5D3D8", "#DDEBC8", "#D5ECEC", "#F2DCEB", "#E8E0D0"];
-const discOf = (name: string) => DISCS[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % DISCS.length]!;
-const initialsOf = (name: string) => {
-  const words = name.replace(/[^\p{L}\p{N}\s'-]/gu, " ").trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? "?") + (words.length > 1 ? words[words.length - 1]![0] : "")).toUpperCase();
-};
-
-/** A person in their ring: a painted portrait (`src`) when there is one, else their initials on their own disc. */
-export function Ringed({ name, ways, size, src, ring = false, className = "" }: { name: string; ways: readonly string[]; size: number; /** Their photo, or a painted portrait. */ src?: string | null; /** Drawn in their ring: the brand's mark of a person, once (their panel's head, a first-run screen). Everywhere else a plain face. */ ring?: boolean; className?: string }) {
-  const face = ring ? Math.round(size * 0.76) : size;
-  return (
-    <span className={`ringed ${ring ? "" : "is-plain"} ${className}`} style={{ width: size, height: size }}>
-      {ring && <Ring ways={ways} size={size} />}
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="av" src={src} alt="" width={face} height={face} loading="lazy" decoding="async" />
-      ) : (
-        <span className="av av-initials" aria-hidden="true" style={{ width: face, height: face, background: ring ? discOf(name) : undefined, fontSize: Math.max(9, Math.round(face * 0.38)) }}>
-          {initialsOf(name)}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** A mark drawn in near-black (Notion, X, Cal.com): on a dark page it is drawn in the page's ink instead. */
 const INKY = /^#(141311|292929|262627|03363D|003087|4A154B)$/i;
 
@@ -151,22 +96,6 @@ export function Tile({ way, size = 32, className = "" }: { way: string; size?: n
   return (
     <span className={`tile ${className}`} title={markOf(way).name} style={{ "--s": `${size}px` } as CSSProperties}>
       <Mark way={way} />
-    </span>
-  );
-}
-
-const SPARK = "M12 3.2c.7 4.6 3.6 7.5 8.8 8.8-5.2 1.3-8.1 4.2-8.8 8.8-.7-4.6-3.6-7.5-8.8-8.8 5.2-1.3 8.1-4.2 8.8-8.8z";
-
-/** THE AGENT (the site's `Agent`): the reader's own AI, an ink disc with a spark, wearing the ring of what it reads. */
-export function Agent({ size, ways = [] }: { size: number; ways?: readonly string[] }) {
-  const core = Math.round(size * 0.76);
-  return (
-    <span className="ringed agent" style={{ width: size, height: size }} aria-hidden="true">
-      <Ring ways={ways} size={size} />
-      <svg className="agent-core" width={core} height={core} viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="12" />
-        <path d={SPARK} />
-      </svg>
     </span>
   );
 }

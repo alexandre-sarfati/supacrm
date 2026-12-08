@@ -4,7 +4,7 @@
  * and usage. Read-only. The product's own lines of the timeline (its steps, the emails it sent) are its feed's
  * (`detail`, docs/architecture.md, "The feed"): without them the panel still stands.
  */
-import { loadPeople, supportOf } from "../book/people.ts";
+import { loadPeople, supportOf, whollyPersonal } from "../book/people.ts";
 import { readContacts } from "../book/contacts.ts";
 import type { ContactKind } from "../book/contacts.ts";
 import type { Store } from "@gtmsync/db";
@@ -62,6 +62,8 @@ export type PersonView = {
   at: string;
   timezone: string;
   header: { name: string; /** Their photo, when the book keeps one. */ avatar: string | null; sub: string | null; about: string[]; /** The best phone, E.164 (`contact`). */ phone: string | null; country: string | null; email: string | null; linkedinUrl: string | null; site: string | null };
+  /** What a member said is personal with them (`book/people.ts`): the channels in words, or the whole person; who said so and when. Null when nothing is. */
+  personal: { whole: boolean; /** The channels as the book names them (`all` for the whole person). */ ids: string[]; channels: string[]; by: OwnerView | null; at: string } | null;
   /** The workspace reads a product: the page shows the priority and what it is made of. */
   readsProduct: boolean;
   /**
@@ -156,7 +158,9 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const assistant = (owner: string) => `${who(owner)}'s ${words.assistant ?? "assistant"}`;
 
   // A brief of an older shape is read as no brief, in the timeline too.
-  const briefs = (await store.briefHistory(key)).filter((b) => isCurrentBrief(JSON.parse(b.blocks)));
+  // A brief written before something was said personal may quote it: it is no longer shown.
+  const since = one!.extra.get(key)?.personal?.at ?? "";
+  const briefs = (await store.briefHistory(key)).filter((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
   const brief = briefs[0];
   const blocks = brief ? blocksOf(JSON.parse(brief.blocks)) : [];
   const said = (b: BlockView) => b.id === "opener" || b.id === "message";
@@ -234,6 +238,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
     : reasons
       ? reasonWords(reasons, now, tz)
       : bookingWhy(vocab.why(r.why));
+  const mark = one!.extra.get(key)?.personal ?? null;
   return {
     key,
     at: now.toISOString(),
@@ -249,6 +254,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
       linkedinUrl: reach.best.linkedin?.href ?? id.linkedinUrl,
       site: reach.best.site?.value ?? (id.companySite?.replace(/^https?:\/\//, "").replace(/\/$/, "") || null),
     },
+    personal: mark ? { whole: whollyPersonal(mark), ids: mark.channels, channels: mark.channels.map((c) => CHANNEL_WORDS[c as Channel] ?? c), by: ownerView(cfg.owners, mark.by), at: mark.at } : null,
     contact: { points: reach.points.map(contactView), suggestions: reach.suggestions.map(contactView) },
     readsProduct: vocab.product,
     // The deal in ten seconds: what was done, oldest first, a line each; the notes are in the timeline.

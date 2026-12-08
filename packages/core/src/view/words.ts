@@ -45,7 +45,7 @@ const OUTCOME_WORDS: Record<Outcome, string> = {
 
 const STAGE_WORDS: Record<string, string> = { trial: "In trial", trial_ended: "Trial ended", card_failed: "Card failed", paying: "Paying", churned: "Left", cold: "Not signed up" };
 /** Where a person is with the product, in two words: every activation stage of a free account is "Never paid". */
-export const stageWords = (stage: Stage): string => STAGE_WORDS[stage] ?? "Never paid";
+const stageWords = (stage: Stage): string => STAGE_WORDS[stage] ?? "Never paid";
 
 /** The board's columns, left to right: the name, and the fact that puts a person there. */
 export const COLUMN_WORDS: Record<BoardColumn, { title: string; rule: string }> = {
@@ -58,7 +58,7 @@ export const COLUMN_WORDS: Record<BoardColumn, { title: string; rule: string }> 
   lost: { title: "Lost", rule: "Said no, or left" },
 };
 
-export const ENTRANCE_WORDS: Record<Entrance, string> = { signup: "Product signups", customer: "Customers at risk", cold: "Cold" };
+const ENTRANCE_WORDS: Record<Entrance, string> = { signup: "Product signups", customer: "Customers at risk", cold: "Cold" };
 
 /**
  * A WORKSPACE'S OWN WORDS for its board. One that reads a product (a source in its config, or an account in its book: sign-ups, trials, payments)

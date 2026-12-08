@@ -18,7 +18,8 @@ export const OFFER_FIELD = "offer:";
 export const NO_OFFER = "none";
 
 const text = z.string().trim().min(1);
-const day = z.iso.date();
+/** A day, listed with its `format` only: zod would also list its 200-character leap-year pattern, which tells an assistant nothing more. */
+export const day = z.iso.date().meta({ pattern: undefined });
 const money = z.number().nonnegative();
 const currency = z.string().regex(/^[A-Z]{3}$/).describe("ISO 4217.");
 const per = text.max(40).describe("What the amount buys: `once`, `month`, `meeting`, `3 months`…");

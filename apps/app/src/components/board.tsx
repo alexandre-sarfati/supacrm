@@ -10,11 +10,10 @@ import { Avatar } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { Segment, Segments } from "./ui/segment";
 import { ChannelIcon } from "./channel";
-import { Mark, Ringed, lineMark, markOf } from "./ring";
+import { Mark, lineMark, markOf } from "./marks";
 import { cardAmount, shortAmount, tidyLine, tidySub } from "@/lib/tidy";
 import { OpenLink } from "./open";
-import { Empty } from "./shell";
-import { FirstBook } from "./book";
+import { Empty, FirstRun } from "./shell";
 
 const TONE = { late: "is-late", today: "is-today", soon: "" } as const;
 /** A stage's dot: grey until somebody answered, then the stage's own colour; the won green, the lost grey. */
@@ -24,7 +23,7 @@ export const STAGE_DOT: Record<string, string> = { to_contact: "#a8a29a", contac
 type Ctx = { now: Date; tz: string; cur: string | null; open: (key: string) => string; rows: Record<string, BookRow>; product: boolean; /** The first column's title: coming from it is arriving, not moving. */ first: string };
 const WAYS_SHOWN = 4;
 
-const owner = (o: { name: string; avatar: string | null } | null) => o && <Avatar name={o.name} src={o.avatar && safeHref(o.avatar)} className="size-5 text-[9px]" />;
+const owner = (o: { name: string; avatar: string | null } | null) => o && <Avatar name={o.name} src={o.avatar && safeHref(o.avatar)} size={20} labelled />;
 
 function Due({ at, c }: { at: string; c: Ctx }) {
   const d = dueWords(new Date(at), c.now, c.tz);
@@ -32,7 +31,7 @@ function Due({ at, c }: { at: string; c: Ctx }) {
 }
 
 /**
- * A card answers, in this order: who (their ring is the ways you talk) and what is on the table, what was said last,
+ * A card answers, in this order: who and what is on the table, what was said last,
  * by whom and through which tool, the reminder, then where they stand. Everything longer is in the panel.
  */
 function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
@@ -44,7 +43,7 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
   return (
     <OpenLink href={c.open(x.key)} current={c.cur === x.key} className="deal">
       <span className="deal-head">
-        <Ringed name={x.name} ways={ways} size={30} src={x.avatar && safeHref(x.avatar)} />
+        <Avatar name={x.name} size={30} src={x.avatar && safeHref(x.avatar)} />
         <span className="min-w-0 flex-1">
           <b className="deal-name">{x.name}</b>
           <span className="deal-subline">
@@ -91,7 +90,7 @@ function Line({ k, name, detail, right, c, children }: { k: string; name: string
   const r = c.rows[k];
   return (
     <OpenLink href={c.open(k)} current={c.cur === k} className="lane-row">
-      {r && <Ringed name={name} ways={r.ways} size={20} src={r.avatar && safeHref(r.avatar)} />}
+      {r && <Avatar name={name} size={20} src={r.avatar && safeHref(r.avatar)} />}
       <span className={cn("truncate font-medium text-ink", detail ? "max-w-[45%] shrink-0" : "min-w-0 flex-1")}>{name}</span>
       {detail && <span className="min-w-0 flex-1 truncate text-ink-3">{detail}</span>}
       {children}
@@ -161,7 +160,7 @@ function EndLines({ e, c }: { e: BoardView["lost"]; c: Ctx }) {
     <>
       {e.shown.map((l) => (
         <OpenLink key={l.key} href={c.open(l.key)} current={c.cur === l.key} className="end-row">
-          <Ringed name={l.name} ways={c.rows[l.key]?.ways ?? []} size={22} src={c.rows[l.key]?.avatar && safeHref(c.rows[l.key]!.avatar!)} />
+          <Avatar name={l.name} size={22} src={c.rows[l.key]?.avatar && safeHref(c.rows[l.key]!.avatar!)} />
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2"><b className="min-w-0 flex-1 truncate font-medium text-ink">{l.name}</b>{l.amount && <span className="shrink-0 text-[12px] text-ink-2 tabular-nums">{shortAmount(l.amount)}</span>}</span>
             {endDetail(l, c) && <span className="block truncate text-[12px] text-ink-3">{endDetail(l, c)}</span>}
@@ -199,7 +198,7 @@ function Lost({ e, c }: { e: BoardView["lost"]; c: Ctx }) {
 function FirstBoard({ board, setup }: { board: BoardView; setup: string }) {
   return (
     <div className="overflow-y-auto">
-      <FirstBook setup={setup} />
+      <FirstRun icon={Users} title="Your pipeline fills itself from what you say" setup={setup}>Everyone you talk to lands on the board, in the stage the conversation says. Nothing to type: it starts with one paste.</FirstRun>
       <div className="px-[var(--page-x)] pb-[var(--s-8)]">
         <p className="label-mono">Your pipeline, once they are in</p>
         <ol aria-label="The board's columns" className="thin-scroll mt-3 flex items-stretch gap-2.5 overflow-x-auto pb-2">
@@ -240,7 +239,7 @@ export function Board({ board, q, me, c, setup = "" }: { board: BoardView; q: Pa
         <nav aria-label="More filters" className="flex items-center gap-0.5">
           <Segment href={href(q, { next: q.next === "missing" ? null : "missing" })} on={q.next === "missing"} count={k.noNext}>No reminder</Segment>
           <Segment href={href(q, { moved: !q.moved })} on={q.moved} count={k.moved}>Moved this week</Segment>
-          {(k.toRepair > 0 || q.repair) && <span data-tip="People the book holds in a way it cannot place: a reminder with no owner, somebody twice, a line with no person. Each says what to fix."><Segment href={href(q, { repair: !q.repair })} on={q.repair} count={k.toRepair}>To repair</Segment></span>}
+          {(k.toRepair > 0 || q.repair) && <span data-tip="Things the book cannot place on its own, counted one by one (a person can have several): a reminder with no owner, somebody twice, a line with no person. Each says what to fix."><Segment href={href(q, { repair: !q.repair })} on={q.repair} count={k.toRepair}>To repair</Segment></span>}
         </nav>
         <form method="get" action="/pipeline" role="search" className="find">
           <Search aria-hidden="true" />

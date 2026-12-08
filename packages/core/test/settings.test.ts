@@ -144,8 +144,7 @@ describe("Settings", () => {
 
   it("switches adding new people, the owner only", async () => {
     const t = await team();
-    const s = await settingsScreen(t.owner, t.d);
-    assert.ok("settings" in s && s.settings.workspace.autoAdd === false, "off for a workspace that never set it");
+    assert.equal((await workspace(t.d, t.id))!.config.autoAdd, undefined, "off for a workspace that never set it");
     assert.equal((await settingsAct(t.member, { do: "autoAdd", on: true }, t.d)).ok, false);
     assert.deepEqual(await settingsAct(t.owner, { do: "autoAdd", on: true }, t.d), { ok: true });
     assert.equal((await workspace(t.d, t.id))!.config.autoAdd, true);

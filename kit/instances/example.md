@@ -8,11 +8,11 @@ Copy to `~/.gtmsync/instances/<workspace>.md` (and `example.json` to `<workspace
 |---|---|---|---|
 | Ada Founder | `ada` (a key of the book's `owners`) | ada@acme.example | `cal.com/ada/intro` |
 
-Inside mail (never a sales conversation): `@acme.example`. Time zone: Europe/London. Where the team is told what matters (the book's notifier): Slack #sales.
+Inside mail (never a sales conversation): `@acme.example`. Each member's own numbers (`members.<member>.phones` in `instance.json`): a chat with a teammate is never read. Time zone: Europe/London. Where the team is told what matters (the book's notifier): Slack #sales.
 
 ## Signatures
 
-One row a signature of `instance.json`: when it is used, and what it reads.
+One row a signature of `instance.json`: when it is used, and what it reads. Its optional `spoken` (`{"fr": …, "en": …}`) is where the founder is from in a few words a voice can say ("acme.example, the invoicing tool for agencies"): a call brief introduces the voice with his full name (`founder`) and the `spoken` of the signature the person's lines show (`seen`), else the product's name.
 
 ## Offers and rules of this company
 

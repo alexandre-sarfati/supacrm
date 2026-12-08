@@ -49,9 +49,10 @@ async function heroCollisions(page: Page) {
     const hit = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const out: string[] = [];
     for (const p of parts) for (const w of words) if (hit(p, w)) out.push(`${p.name} on ${w.name}`);
-    // The orbit's two circles: a circle's line crosses a box when the box's nearest point is inside and its farthest outside.
+    // The orbit's two circles (a wide screen's: a phone's picture has no orbit): a circle's line crosses a box when the
+    // box's nearest point is inside and its farthest outside.
     const orbit = hero.querySelector(".halo-orbit");
-    if (orbit && vis(hero.querySelector(".halo-wrap")!)) {
+    if (orbit && getComputedStyle(orbit).display !== "none" && vis(hero.querySelector(".halo-wrap")!)) {
       const o = orbit.getBoundingClientRect();
       for (const pseudo of ["::before", "::after"]) {
         const s = getComputedStyle(orbit, pseudo);

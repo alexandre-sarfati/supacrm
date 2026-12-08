@@ -7,7 +7,7 @@ import { loadPeople } from "../src/book/people.ts";
 import { testStore } from "@gtmsync/db/testing";
 import type { Config } from "../src/config.ts";
 import type { FeedPerson } from "@gtmsync/rules/feed";
-import { nameKey, sameHuman } from "@gtmsync/rules";
+import { nameKey, sameHuman } from "@gtmsync/rules/twin";
 
 const NOW = new Date("2026-12-03T10:00:00Z");
 const cfg: Config = { actor: "ana", owners: [{ key: "ana", name: "Ana", emails: [] }], timezone: "Europe/Paris", boardUrl: "https://book.example.com", catalogue: {}, sources: [], staleAfterMinutes: 60, ranks: false, autoAdd: false };

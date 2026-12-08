@@ -34,7 +34,6 @@ const MAX = { who: 320, open: 900, why_now: 280, goal: 400, hypothesis: 400 }; /
 const day = at => at.slice(0, 10);
 const clip = (s, n) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const norm = s => String(s ?? "").normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const deep = v => typeof v === "string" ? crm.unfence(v) : Array.isArray(v) ? v.map(deep) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, deep(w)])) : v;
 
 // ---- the one call
 
@@ -44,7 +43,7 @@ const SYSTEM = today => `You write the facts of a founder's one-screen brief on 
  "open": [{"kind": "ask or promise", "by": "them or founder", "id": "<message id>", "what": "<at most 100 characters>", "quote": "<their or his words for it, copied exactly from that message, at most 100 characters, no ellipsis>"}],
  "why_now": "<at most 200 characters: the one dated event that makes today the day, and who owes the next word>",
  "goal": "<at most 300 characters: what they want from us, in their own quoted words; leave out when they never said>",
- "hypothesis": "<at most 300 characters: starts 'Hypothesis:', what holds them back, the two facts it rests on, the one question that tests it>",
+ "hypothesis": "<at most 300 characters: starts 'Hypothesis:', what holds them back, the two facts it rests on, the one question that tests it, on what they already did, never on what they would do>",
  "evidence": [{"block": "<who, holds, open, why_now, goal or hypothesis>", "claim": "<the statement>", "id": "<the id of the ONE message it rests on>", "quote": "<words copied exactly from that message, at most 120 characters, no ellipsis>"}]}
 Rules:
 - Every statement about a conversation ends with the id of the message it rests on, in square brackets, as given: [m12]. A statement that rests on the book's facts ends with [book]. Never write a channel name and a day as a source yourself: code prints them from the id.
@@ -52,6 +51,9 @@ Rules:
 - "holds" has one entry for each conversation channel given, and no other. Code already writes before it how many messages, the first and last day and whose word is last: never count again in "holds" (no "twice", "two bookings", "three mails"); say what they are about.
 - "open": every ask nobody answered and every promise nobody kept by the end of the record, whoever made it: the founder's own last question, offer or proposal that they did not answer is open (by "founder") even when "holds" or "why_now" says it too, unless he wrote that no answer is needed. Read on to the end of every conversation before calling one open: a later answer, call, payment or thanks that settles it closes it, a question that got its answer is closed even when no next step was set, and their no, stop or "I cancelled" closes everything asked before it on both sides. Their yes to an offer or a question of the founder's, with nothing after it, is open (kind "ask", by "them": the founder owes the next step); so is a meeting or a call both agreed to and nobody set. None: [].
 - State only what the material says; what it does not say is "not known". Never invent a date, a number or a quote. Dates as YYYY-MM-DD.
+- With no conversation, the BOOK alone carries why_now and the hypothesis: its newest dated line or signal (a cancellation and its reason, an access that ends, a booking, a missed call, a post) is the dated event, cited [book]. "not known" only when the book holds nothing dated either.
+- A book fact whose source says hypothesis, guess or to confirm is not known: write it as "may", never as fact ("the CEO may decide [book]", not "the CEO decides").
+- "open" holds only what is between the person and the founder's selling: a teammate's ask for a review, a referral or a favour is not open. A call report or a note in the book is the founder's account, never their words: no quote from it as theirs.
 - Code checks every number and date: each one you write must stand, as digits, in the message the statement cites (its text or its own day and time) or in the BOOK. A number spelled out ("two months", "the third reminder") is checked the same way, against the digits or the words of that message. So never compute one (no "3 days ago", no "two months later", no sums, no counts you made yourself, no "about 500" for 490): say it without a number ("a few days", "several", "again") or leave it out. Before citing, find the message that really holds each figure: in a chat an exchange runs over several short messages, and the price is often not in the message you first thought of. A statement whose figures stand in several messages ends with all their ids side by side: [m3][m4]. An evidence item still names ONE message: put in its claim only the figures of that message.
 - Do not say how they are written to (language, tu or vous, greeting): code measures it. Do not propose a message, a channel or a next step: you hand over facts.
 - English, except quoted words, which stay as written.
@@ -78,13 +80,15 @@ function transcripts(units) {
 
 /** The book's answer as the model reads it: no stored brief, register, summary or plan (each would be copied instead of the messages). */
 function bookFacts(found) {
-	const { note, brief, register: _r, next, channels, key, ...facts } = deep(found);
+	const { note, brief, register: _r, next, channels, key, ...facts } = crm.unfenceAll(found);
 	return facts;
 }
 
 // ---- the gate
 
 const QUOTED = /["“«]\s?([^"“”«»\n]{1,300}?)\s?["”»]/g; // every pair, so a short one never opens a span that runs to the next
+const FUTURE = /\b(would|will|could|wouldn't|won't|serait|ferait|pourrait|voudrait|aimerait|accepterait|reviendrait)\b|'d\b/i;
+const PAST = /\b(did|didn't|has|have|had|was|were|a-t-il|a-t-elle|as-tu|avez-vous|avait|était)\b/i; // a question on a past fact may quote a "would"
 
 /** What code can check of the model's answer: ids that exist, quotes that are in the message they name, quoted spans that are somewhere in the record. */
 function gate(out, byId, haystack, bookText) {
@@ -132,6 +136,9 @@ function gate(out, byId, haystack, bookText) {
 	}
 	for (const o of out.open ?? []) check("open", o.what, [String(o.id ?? "").replace(/[[\]]/g, "")]);
 	for (const ev of out.evidence ?? []) check(`evidence (${ev.block})`, ev.claim, [String(ev.id ?? "").replace(/[[\]]/g, "")].filter(id => id !== "book"));
+	// The test of a hypothesis is a question on what they already did (brief.md): "would", "will", "could" ask for an opinion on the future, which costs them nothing to give.
+	const test = String(out.hypothesis ?? "").match(/[^.?!]*\?/g)?.find(s => FUTURE.test(s) && !PAST.test(s));
+	if (test) failures.push(`the hypothesis tests with a question on the future: "${clip(test.trim(), 90)}"; ask what they already did instead`);
 	return { passed: failures.length === 0, verified, book, spans, figures, failures };
 }
 
@@ -304,9 +311,10 @@ async function compose(found, got, today = new Date().toISOString().slice(0, 10)
 	const haystack = norm(`${units.flatMap(u => u.events.map(e => e.text)).join(" ")} ${bookText}`);
 	const check = () => gate(out, byId, haystack, bookText);
 	let calls = 0;
-	if (units.length || !stored) {
+	// Always one call: with no conversation, the book's dated lines and signals still give why_now and the hypothesis.
+	{
 		const prompt = `BOOK (who they are, product use, money, what was done, signals):\n${JSON.stringify(facts)}\n\n${stored ? `WHO, as an earlier reading of their site and profile gave it (kept as it is; do not write "who"):\n${stored}\n\n` : ""}CONVERSATIONS, raw, read now:\n${text || "none on any channel read: every block rests on the book alone."}`;
-		const answer = async p => { calls++; const json = String((await x.claude(p, SYSTEM(today), MODEL)).result ?? "").replace(/^```(?:json)?\s*|\s*```$/g, ""); return JSON.parse(json.slice(json.indexOf("{"), json.lastIndexOf("}") + 1)); };
+		const answer = async p => { calls++; return x.jsonOf((await x.claude(p, SYSTEM(today), MODEL)).result); };
 		out = await answer(prompt);
 		repoint(out, byId);
 		// What the gate refused is given back once: the same answer with each refused statement put right or taken out.
@@ -318,7 +326,8 @@ async function compose(found, got, today = new Date().toISOString().slice(0, 10)
 	const cut = [];
 	// What is open, the newest first, as many whole lines as the block holds.
 	const open = (out.open ?? []).map(o => ({ ...o, id: String(o.id ?? "").replace(/[[\]]/g, "") })).sort((a, b) => (byId.get(b.id)?.at ?? "").localeCompare(byId.get(a.id)?.at ?? ""))
-		.map(o => ({ ...o, line: `- ${o.kind} by ${o.by}: ${cite(`${String(o.what).replace(/\s*\[(m\d+|book)\]/g, "")}: "${clip(o.quote, 110)}" [${o.id}]`, byId)}` }));
+		// A call's text is the report written after it, never their words: the line says so before the quote.
+		.map(o => ({ ...o, line: `- ${o.kind} by ${o.by}: ${cite(`${String(o.what).replace(/\s*\[(m\d+|book)\]/g, "")}: ${byId.get(o.id)?.channel === "calls" ? "the call report: " : ""}"${clip(o.quote, 110)}" [${o.id}]`, byId)}` }));
 	let openText = "";
 	for (const o of open) { if (openText.length + o.line.length + 1 > MAX.open) { cut.push(`open holds its ${openText.split("\n").length} newest lines of ${open.length}`); break; } openText += `${openText ? "\n" : ""}${o.line}`; }
 	const blocks = {
@@ -353,6 +362,8 @@ async function main() {
 	const notSales = (fs.existsSync(path.join(crm.STATE(), "not-sales.json")) ? JSON.parse(fs.readFileSync(path.join(crm.STATE(), "not-sales.json"), "utf8")) : [])
 		.find(n => got.handles.some(h => h.startsWith("email:") && (h.slice(6) === n.ref || (n.ref.startsWith("@") && h.endsWith(n.ref)))));
 	if (notSales) { console.log(`${found.key} is not a sales conversation (${notSales.ref}: ${notSales.why}): no brief.`); process.exit(5); }
+	// A friend, family: what a member said is wholly personal gets no brief (the book's `personal`).
+	if (got.personal?.channels.includes("all")) { console.log(`${found.key} is personal, not business (${got.personal.by} said so on ${got.personal.on}): no brief.`); process.exit(5); }
 	for (const [name, c] of Object.entries(got.channels)) if (c.failed || c.notRead) console.error(`NOT READ ${name}: ${c.failed ? `FAILED, ${c.failed}` : c.notRead}`);
 	const units = READERS.flatMap(c => got.units.filter(u => u.channel === c));
 	// The text of the messages a reader gives without it (a mailbox, a call), the newest that the cap can hold.

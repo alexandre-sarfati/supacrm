@@ -6,15 +6,19 @@ import { ScrollReveal } from "@/components/home/scroll-reveal";
 import { SeoPage } from "@/components/landing/seo-page";
 import { InstallButton } from "@/components/landing/site-bar";
 import { Container } from "@/components/primitives/layout";
+import { CodeBlock } from "@/components/pages/code-block";
 import { Head } from "@/components/pages/parts";
 import { CHANNELS_HUB, CHANNEL_PAGES, GUIDE_PAGES, HOW_WORDS, IMPORT_PAGE, READY_PAGES, STACK, STACK_VIA, channelPage, channelPath, updatedLine, type ChannelPage } from "@/lib/channel-pages";
 import { CAST, ringOf } from "@/lib/channel-cast";
 import { LOGOS } from "@/lib/channel-wall";
-import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, channelSitePage, pageMetadata } from "@/lib/pages";
+import { SETUP_LINE } from "@/lib/install";
+import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, pageMetadata } from "@/lib/pages";
 
-// THE CHANNELS HUB: the promise, the wall of every tool drifting towards one person, the whole stack by kind (a tool
-// with a guide is its mark in colour and links it; any other names how it plugs in), a tile for each guide
-// (lib/channel-pages.ts), what to do for the rest, and the close.
+// THE CHANNELS PAGE, the one page for every tool (owner, 2026-12-08: one page per provider was thin and alike, so they
+// folded into this one and /channels/<slug> sends to its part here, next.config.ts): the promise, the wall of every tool
+// drifting towards one person, the whole stack by kind, a tile per tool that jumps to its part, then each tool's part
+// (lib/channel-pages.ts: what lands, the steps behind one press, what to ask, what it does not do), the rest, the
+// questions and the close.
 export const metadata: Metadata = pageMetadata(CHANNELS_PAGE);
 
 // the short word on a chip, the full one in its title
@@ -35,11 +39,86 @@ function Cards({ pages }: { pages: readonly ChannelPage[] }) {
               </span>
             </span>
             <span className="pg-body">{c.description}</span>
-            <span className="pg-card-go">Read the guide →</span>
+            <span className="pg-card-go">See the steps ↓</span>
           </a>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One tool's part of the page: its answer, what lands and what to ask, then the steps, its limits and its questions
+ *  behind one press, so the page reads as a list of tools. */
+function Guide({ c }: { c: ChannelPage }) {
+  const related = c.related.flatMap((slug) => channelPage(slug) ?? []);
+  return (
+    <article id={c.slug} className="ch-guide" aria-labelledby={`${c.slug}-h`}>
+      <header className="ch-guide-head">
+        <Tile id={c.channel} size={48} />
+        <span className="grid">
+          <h3 id={`${c.slug}-h`} className="headline pg-h3">{c.h1}</h3>
+          <span className="font-mono t-small text-ink-3">{HOW_WORDS[c.how]}</span>
+        </span>
+      </header>
+      <p className="pg-body t-lead">{c.answer}</p>
+      {c.why ? <p className="pg-body">{c.why}</p> : null}
+      <div className="ch-guide-cols">
+        <div>
+          <h4>What lands on the person</h4>
+          <ul className="pg-checks">
+            {c.whatLands.map((x) => <li key={x}>{x}</li>)}
+          </ul>
+        </div>
+        <div>
+          <h4>Then ask</h4>
+          <ul className="ch-asks">
+            {c.asks.map((x) => <li key={x}>{x}</li>)}
+          </ul>
+        </div>
+      </div>
+      <details className="ch-guide-more">
+        <summary>Connect {c.name} in {c.steps.length} steps<i aria-hidden="true">+</i></summary>
+        <ol className="pg-steps">
+          {c.steps.map((s, i) => (
+            <li key={i}>
+              {s.h ? <h4>{s.h}</h4> : null}
+              <p>{s.p}</p>
+              {i === 0 ? <CodeBlock code={SETUP_LINE} label="The setup line" /> : null}
+            </li>
+          ))}
+        </ol>
+        {c.paste ? <CodeBlock code={c.paste.text} label={c.paste.title} /> : null}
+        {c.source ? (
+          <p className="pg-body">
+            The mapping reads the shape <a href={c.source} rel="nofollow noopener" className="pg-a">{c.name}&apos;s own documentation</a> shows.
+          </p>
+        ) : null}
+        <h4>What it does not do</h4>
+        <ul className="pg-checks" data-x="">
+          {c.limits.map((x) => <li key={x}>{x}</li>)}
+        </ul>
+        <h4>Questions about {c.name}</h4>
+        <dl className="ch-faq">
+          {c.faq.map((f) => (
+            <div key={f.q}>
+              <dt>{f.q}</dt>
+              <dd>{f.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+      {related.length ? (
+        <p className="pg-body t-small">
+          Connect next:{" "}
+          {related.map((r, i) => (
+            <span key={r.slug}>
+              {i ? ", " : ""}
+              <a href={channelPath(r.slug)} className="pg-a">{r.name}</a>
+            </span>
+          ))}
+        </p>
+      ) : null}
+    </article>
   );
 }
 
@@ -60,7 +139,7 @@ export default function Channels() {
           <a href="#guides" className="pg-a">Find your tool</a>
         </div>
       }
-      collection={CHANNEL_PAGES.map(channelSitePage)}
+      faq={CHANNELS_HUB.faq}
       close={{ who: CAST.aiko.who, channels: ringOf(CAST.aiko) }}
     >
       <section id="wall" className="band-y2 pg-wash overflow-hidden" aria-label="Every tool">
@@ -112,12 +191,20 @@ export default function Channels() {
 
       <section id="guides" className="band-y2 pg-wash">
         <Container>
-          <Head title={CHANNELS_HUB.gridTitle} accent="step by step." line={`${guides.length} tools with a guide of their own: what lands, the exact steps, what to ask after.`} />
+          <Head title={CHANNELS_HUB.gridTitle} accent="step by step." line={`${guides.length} tools with a ready guide: what lands, the exact steps, what to ask after. Pick yours.`} />
           <Cards pages={guides} />
         </Container>
       </section>
 
-      <section id="else" className="band-y">
+      <section id="tools" className="band-y" aria-label="Every tool, step by step">
+        <Container>
+          <div className="ch-guides">
+            {CHANNEL_PAGES.map((c) => <Guide key={c.slug} c={c} />)}
+          </div>
+        </Container>
+      </section>
+
+      <section id="else" className="band-y2 pg-wash">
         <Container>
           <Head title={CHANNELS_HUB.elseTitle} accent="It still plugs in." line={CHANNELS_HUB.elseText} />
           <Cards pages={[channelPage("webhook")!, IMPORT_PAGE]} />

@@ -18,8 +18,9 @@ const TABS = [
 /**
  * The shell: one bar on top (the tabs, the box that asks, settings), so a board has the whole width; on a phone the
  * tabs are a bar at the foot, under the thumb.
+ * `tab` is the page's own tab, lit in the bars; null for a page outside them (the welcome).
  */
-export async function AppShell({ tab, children }: { tab: (typeof TABS)[number]["id"] | "settings"; children: React.ReactNode }) {
+export async function AppShell({ tab, children }: { tab: (typeof TABS)[number]["id"] | "settings" | null; children: React.ReactNode }) {
   const here = tab === "settings";
   const cookie = (await cookies()).toString();
   const readOnly = readOnlySession(cookie) && (

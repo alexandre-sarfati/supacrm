@@ -4,6 +4,7 @@
  * is taken as written. Nothing is guessed: a rule only takes away what is not the name (a mark, a title after a
  * comma, a tagline) or puts the capitals where a name has them. Pure.
  */
+import { isEmail } from "@gtmsync/rules";
 
 /** Words a name keeps in lower case between its parts ("Hugo de Thiersant"). */
 const PARTICLES = new Set(["de", "du", "des", "la", "le", "van", "von", "der", "den", "di", "da", "dos", "el", "al", "bin", "ben", "y", "e"]);
@@ -50,7 +51,6 @@ export function properName(given: string | null): string | null {
 
 /** What opens a job title, not a company's name. */
 const ROLE = /^(managing director|director|founder|co-?founder|owner|ceo|cto|cmo|coo|cfo|head of|vp|vice president|president|partner|consultant|freelance|manager|fondat(eur|rice)|g[ée]rant|directeur|directrice|dirigeant)\b/i;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 /**
  * A company's name, not the line of a profile: "Hoogly | Replacing static surveys…" is Hoogly, "Digital Dodo - GTM
@@ -59,7 +59,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
  */
 export function properCompany(given: string | null): string | null {
   const whole = (given ?? "").replace(MARKS, "").replace(/\s+/g, " ").trim();
-  if (!whole || EMAIL.test(whole)) return null;
+  if (!whole || isEmail(whole)) return null;
   const cut = whole.split(/\s[|·•–—]\s/);
   let name = cut[0]!;
   // A plain hyphen is a tagline's only when what follows runs long ("Acme - Lyon" is a name).

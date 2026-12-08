@@ -1,5 +1,5 @@
-/** Slack, Events API `message` (`message.channels`) in the `event_callback` envelope. Shape from https://docs.slack.dev/reference/events/message.channels; the person is invented. */
-export const source = "https://docs.slack.dev/reference/events/message.channels";
+/** Slack, Events API `message` (`message.channels`) in the `event_callback` envelope. Shape from https://docs.slack.dev/reference/events/message.channels/; the person is invented. */
+export const source = "https://docs.slack.dev/reference/events/message.channels/";
 export const sample = {
   token: "tok_example",
   team_id: "T123ABC456",

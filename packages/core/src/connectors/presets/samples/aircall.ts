@@ -1,5 +1,5 @@
-/** Aircall, `call.ended`. Shape from https://developer.aircall.io/api-references/ (webhook envelope of `call.ended` + the documented Call, User, Contact and Number objects it embeds in `data`); the person is invented. */
-export const source = "https://developer.aircall.io/api-references/";
+/** Aircall, `call.ended`. Shape from https://developers.aircall.io/api-references (webhook envelope of `call.ended` + the documented Call, User, Contact and Number objects it embeds in `data`); the person is invented. */
+export const source = "https://developers.aircall.io/api-references";
 export const sample = {
   resource: "call",
   event: "call.ended",

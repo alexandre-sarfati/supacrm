@@ -565,7 +565,7 @@ export const PRESETS: Preset[] = [
 ];
 
 /** The day every preset's sample was last read against its vendor's public page. */
-export const DOCS_CHECKED = "2026-12-07";
+const DOCS_CHECKED = "2026-12-07";
 
 export const presetOf = (slug: string): Preset | undefined => PRESETS.find((p) => p.slug === slug);
 

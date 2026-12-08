@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { CHANNEL_PAGES, CHANNELS_HUB, channelPath, type ChannelPage } from "@/lib/channel-pages";
+import { CHANNEL_PAGES, CHANNELS_HUB } from "@/lib/channel-pages";
 import { CONTACT_LABEL, LICENSE, PRODUCT_NAME, SITE_URL } from "@/lib/site";
-import { sceneOf } from "@/lib/channel-moments";
 import { GUIDES, guideSitePage } from "@/lib/guides";
-import { RIVALS, rivalSitePage } from "@/lib/rivals";
+import { RIVAL_LIST, RIVAL_NAMES } from "@/lib/rivals";
 import { PEOPLE, type PersonId } from "@/lib/people";
-import { CHANNEL } from "@/lib/channels";
 
 // THE SITE'S PAGES, one record each: the address, what a results page shows (title under ~60 characters, description
 // under ~160), the share card's words, the breadcrumb name, and the day its words last changed (the sitemap's lastmod:
@@ -21,7 +19,7 @@ export type SitePage = {
   updated: string;
   /** the share card (components/landing/share-card.tsx): its pill, its headline lines, the accent line; on a channel
    *  page, the channel whose tile the ring features and the person wearing it */
-  card: { pill: string; lines: readonly string[]; accent: string; alt: string; feature?: string; /** the featured channel's ring companions, in order (lib/channel-moments.ts) */ ring?: readonly string[]; who?: PersonId };
+  card: { pill: string; lines: readonly string[]; accent: string; alt: string; who?: PersonId };
   /** where the share image is served, when not at `<path>/opengraph-image` (a channel page's carries its own alt) */
   image?: string;
   changeFrequency: "weekly" | "monthly" | "yearly";
@@ -161,7 +159,7 @@ export const TERMS_PAGE: Legal = {
   },
 };
 
-// /channels: the hub of the channel pages (lib/channel-pages.ts holds each page's words, and the hub's).
+// /channels: the one page for every channel (lib/channel-pages.ts holds each tool's part, and the page's words).
 export const CHANNELS_PAGE: SitePage = {
   path: "/channels",
   title: `CRM integrations: anything with an MCP or a webhook`,
@@ -174,45 +172,33 @@ export const CHANNELS_PAGE: SitePage = {
   priority: 0.7,
 };
 
-/** A channel page's record as a site page: its metadata, share card, breadcrumb name and sitemap entry. */
-export const channelSitePage = (c: ChannelPage): SitePage => {
-  const { hero: who, ring } = sceneOf(c.slug);
-  return {
-    path: channelPath(c.slug),
-    title: c.title,
-    description: c.description,
-    name: c.name,
-    published: c.published ?? "2026-12-07",
-    updated: c.updated,
-    card: {
-      pill: c.slug === "import" ? "Import" : `${c.name} guide`,
-      lines: [`${c.h1}.`],
-      accent: "Just ask your AI.",
-      alt: `"${c.h1}", beside a painted portrait of ${PEOPLE[who].name.split(" ")[0]} in a ring of channel colours carrying the ${CHANNEL[c.channel]?.name ?? c.name} tile.`,
-      feature: c.channel,
-      ring,
-      who,
-    },
-    image: `${channelPath(c.slug)}/opengraph-image/card`,
-    changeFrequency: "monthly",
-    priority: 0.6,
-  };
-};
-
-// /compare/classic-crm: where a classic CRM is the better pick, said plainly. The pipeline row is the app's Pipeline
-// tab (apps/app/src/app/pipeline); the file import is the app's Channels page (docs/channels/README.md "Files").
+// /compare: the one compare page (owner, 2026-12-08: one page, not one per CRM). It opens on the glance (lib/rivals.ts
+// GLANCE), then a part for a classic CRM (these words) and one for each named CRM (lib/rivals.ts RIVALS), each under its
+// own anchor. The pipeline row is the app's Pipeline tab (apps/app/src/app/pipeline); the file import is the app's
+// Channels page (docs/channels/README.md "Files").
 export const COMPARE_PAGE = {
   page: {
-    path: "/compare/classic-crm",
-    title: "AI CRM vs traditional CRM. You don't open a CRM. You ask.",
-    description: `A traditional CRM waits for your team to type. ${PRODUCT_NAME} fills itself from every channel, and your AI answers from it. An honest table, row by row.`,
-    name: `${PRODUCT_NAME} vs a classic CRM`,
+    path: "/compare",
+    title: `${PRODUCT_NAME} vs ${RIVAL_NAMES}: AI CRMs compared`,
+    description: `How ${PRODUCT_NAME} compares with ${RIVAL_LIST} and a classic CRM, row by row: where each one wins, and when to use both. Facts read on their own pages.`,
+    name: `${PRODUCT_NAME} vs other CRMs`,
     published: "2026-12-07",
-    updated: "2026-12-07",
-    card: { pill: "Compare", lines: [`${PRODUCT_NAME} vs`], accent: "a classic CRM.", alt: `${PRODUCT_NAME} vs a classic CRM.` },
+    updated: "2026-12-08",
+    card: { pill: "Compare", lines: [`${PRODUCT_NAME} vs`], accent: "the other CRMs.", alt: `${PRODUCT_NAME} vs ${RIVAL_LIST} or a classic CRM.` },
     changeFrequency: "monthly",
-    priority: 0.6,
+    priority: 0.7,
   } satisfies SitePage,
+  hub: {
+    h1: `${PRODUCT_NAME} vs ${RIVAL_LIST} or a classic CRM: which one should your AI keep?`,
+    accent: "your AI keep",
+    answer: `${RIVAL_NAMES} are full CRMs with their own app, and each now has an MCP server your AI can use. A classic CRM is a place your team opens and types into. ${PRODUCT_NAME} is the first CRM built only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick one of them for reports, custom fields and sequences. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
+    tldr: [
+      "The CRMs you open still win on forecasts, custom reports, custom fields and workflow rules.",
+      `${PRODUCT_NAME} listens to mail, WhatsApp, LinkedIn, calls, bookings and any webhook, and keeps every email, number and profile of a person on one row.`,
+      `Any of them can run beside it: import your people once, and ${PRODUCT_NAME} never writes to the CRM you keep.`,
+    ],
+    glanceTitle: "Five CRMs, at a glance",
+  },
   words: {
     h1: `${PRODUCT_NAME} vs a traditional CRM: one your AI runs, or one you type into?`,
     answer: `A classic, traditional CRM is a place your team opens and types into, with pipelines, forecasts and reports. ${PRODUCT_NAME} is the first CRM built for your AI: it fills itself from every channel, keeps each person as one, and you ask instead of clicking. Pick a classic CRM for reporting and process. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
@@ -271,8 +257,8 @@ export const COMPARE_PAGE = {
   },
 } as const;
 
-/** Every indexed page, in the sitemap's order. A record in CHANNEL_PAGES adds its page here. */
-export const PAGES: readonly SitePage[] = [HOME, DOCS_PAGE, CHANNELS_PAGE, ...CHANNEL_PAGES.map(channelSitePage), COMPARE_PAGE.page, ...RIVALS.map(rivalSitePage), ...GUIDES.map(guideSitePage), PRIVACY_PAGE.page, TERMS_PAGE.page];
+/** Every indexed page, in the sitemap's order. A channel is a part of /channels, never a page of its own. */
+export const PAGES: readonly SitePage[] = [HOME, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), PRIVACY_PAGE.page, TERMS_PAGE.page];
 
 /** A page's metadata: its own title, description, canonical, and share card fields (the image is the segment's opengraph-image.tsx). */
 export function pageMetadata(p: SitePage): Metadata {

@@ -22,7 +22,7 @@ const CALL = names.callTool();
 const words = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
 const SERVERS: Record<string, { read: Set<string>; prepare: Set<string> }> = {
 	// The book: its server and its two tools are named by the product (names.cjs: KIT_SERVER, KIT_ASK, KIT_LOG).
-	[names.server.replace(/-/g, "_")]: { read: words(`${names.ask} ${names.was.ask}`), prepare: words(`${names.log} ${names.was.log}`) },
+	[names.server.replace(/-/g, "_")]: { read: words(names.ask), prepare: words(names.log) },
 	gmail: { read: words("search_threads get_thread list_drafts"), prepare: words("") },
 	// The founder's WhatsApp: the server only reads (it has no tool that sends, edits or deletes).
 	whatsapp: { read: words("last_interaction list_chats read_chat search_contacts search_messages"), prepare: words("") },

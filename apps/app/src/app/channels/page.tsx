@@ -7,7 +7,7 @@ import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { AppShell, PageHead } from "@/components/shell";
 import { DoorTest } from "@/components/door-test";
-import { Tile } from "@/components/ring";
+import { Tile } from "@/components/marks";
 import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
 import { CopyLine } from "@/components/settings/copy-line";
 import { AutoAdd } from "@/components/settings/workspace-admin";
@@ -28,7 +28,7 @@ const mono = "font-mono text-[13px] leading-relaxed text-ink [overflow-wrap:anyw
 /** A source of the workspace's setup, by its kind; and what a member's assistant collects, by channel. */
 const SOURCE_WORDS: Record<string, string> = { feed: "Product facts", instantly: "Instantly", calcom: "Cal.com", calls: "Calls", linkedin: "LinkedIn" };
 const SOURCE_MARK: Record<string, string> = { feed: "product", instantly: "instantly", calcom: "calcom", calls: "call", linkedin: "linkedin" };
-const COLLECTED_WORDS: Record<string, string> = { email: "Mailbox", whatsapp: "WhatsApp", call: "Calls", linkedin: "LinkedIn", meeting: "Meetings" };
+const COLLECTED_WORDS: Record<string, string> = { email: "Mailbox", whatsapp: "WhatsApp", call: "Calls", linkedin: "LinkedIn", meeting: "Meetings", chat: "Chats", event: "Events" };
 const REPO = "https://github.com/alexandre-sarfati/supacrm";
 
 /** What became of an event, as the page says it. */
@@ -92,6 +92,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                     <span className="min-w-0">
                       <span className="block text-[13.5px] font-medium text-ink">{SOURCE_WORDS[x.type] ?? x.type}{x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}</span>
                       <span className="block text-[13px] leading-[18px] text-ink-2">{x.how === "pushed" ? "Calls us at each event" : x.how === "both" ? "Calls us at each event, and read every 15 minutes" : "Read every 15 minutes"}{x.owner ? ` · ${x.owner}’s` : ""}{x.how !== "pushed" && x.readAt ? ` · read ${at(x.readAt)}` : ""}</span>
+                      {x.error && <span className="mt-0.5 block line-clamp-2 text-[13px] leading-[18px] text-destructive" title={x.error}>Last read failed: {x.error}</span>}
                     </span>
                   </span>
                   <StatePill on={!x.stale}>{x.lastEventAt ? `Last event ${at(x.lastEventAt)}` : x.stale ? "Late" : "No event yet"}</StatePill>

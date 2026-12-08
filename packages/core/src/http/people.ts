@@ -17,9 +17,9 @@ import { touched } from "./redis.ts";
 import { sessionOfCookie } from "./session.ts";
 
 /** People one press may change. */
-export const BULK_MAX = 200;
+const BULK_MAX = 200;
 /** The channels a reminder is planned on (the door's own). */
-export const REMIND_CHANNELS = ["email", "call", "linkedin", "whatsapp"] as const;
+const REMIND_CHANNELS = ["email", "call", "linkedin", "whatsapp"] as const;
 type RemindChannel = (typeof REMIND_CHANNELS)[number];
 /** What happened, said by a member for the people selected: the line written, and the stage the board reads from it. */
 export const MOVES = {
@@ -37,6 +37,8 @@ export type PeopleAction =
   | { do: "move"; keys: string[]; to: string; channel: string }
   /** One person erased for good, from their panel: the door's own `forget`, the owner's alone. */
   | { do: "forget"; keys: string[] }
+  /** One person, or one channel with them, said personal by a member (or taken back): the door's own `personal`. */
+  | { do: "personal"; key: string; channel: string; off: boolean }
   /** Two rows with one name, settled by a member: one person (`other` joins `key`), or two for good (`apart`). */
   | { do: "same"; key: string; other: string; apart: boolean };
 export type PeopleResult = { ok: true; said: string } | { ok: false; message: string };
@@ -55,6 +57,12 @@ export async function peopleAct(cookie: string | null, a: PeopleAction, d: Db = 
     if (res.ok === false) return { ok: false, message: res.message ?? "The book refused it. Reload the page." };
     await touched(c.w.id);
     return { ok: true, said: a.apart ? "Two people: the book will not ask again." : "One person now: the two rows are joined." };
+  }
+  if (a.do === "personal") {
+    const res = (await log(c.store, c.cfg, { person: a.key, personal: { channel: a.channel as "all", ...(a.off ? { off: true as const } : {}) }, by: "human" }, me, now)) as { ok?: boolean; message?: string; linesTakenOut?: number };
+    if (res.ok === false) return { ok: false, message: res.message ?? "The book refused it. Reload the page." };
+    await touched(c.w.id);
+    return { ok: true, said: a.off ? "Business again: read from now on." : `Personal: nothing is read from it again${res.linesTakenOut ? `, ${res.linesTakenOut === 1 ? "1 line" : `${res.linesTakenOut} lines`} left the story` : ""}.` };
   }
   const keys = [...new Set(a.keys.filter((k) => typeof k === "string" && k))];
   if (!keys.length) return { ok: false, message: "Select somebody first." };

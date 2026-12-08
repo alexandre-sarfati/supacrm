@@ -152,18 +152,18 @@ describe("tenants", () => {
       const page = await viaGoogle("/login", sam, "Sam Stranger");
       const html = await page.text();
       assert.equal(page.status, 200);
-      assert.ok(html.includes("Create your workspace") && html.includes("free") && !/pricing|upgrade|trial|plan\b/i.test(html), "a name, a slug, the fair-use line; no price");
+      assert.ok(html.includes("Create your workspace") && html.includes("free") && !/pricing|upgrade|trial|plan\b/i.test(html), "a team's name, the fair-use line; no price");
       const ticket = /name="ticket" value="([^"]+)"/.exec(html)![1]!;
-      const create = (team: string, slug: string) => call("/login/create", { method: "POST", body: new URLSearchParams({ ticket, team, slug, tz: "Europe/Paris" }) });
-      assert.equal((await create("Acme", other.slug)).status, 400, "a slug that is taken");
-      assert.equal((await create("Acme", "login")).status, 400, "a slug the product's addresses use");
-      assert.equal((await create("Acme", "-bad")).status, 400);
-      const made = await create("Acme test", `acme-${tag}`);
+      const create = (team: string) => call("/login/create", { method: "POST", body: new URLSearchParams({ ticket, team, tz: "Europe/Paris" }) });
+      assert.equal((await create(" ")).status, 400, "a team needs a name");
+      // Named like another team's short name: the new workspace gets a short name of its own.
+      const made = await create(other.slug);
       assert.deepEqual([made.status, made.headers.get("location")], [303, "/welcome"]);
       const cookie = jar(made)!;
-      const w = (await workspace(d, `acme-${tag}`))!;
-      assert.deepEqual([w.name, w.config, w.members.map((m) => [m.key, m.role])], ["Acme test", { actor: `sam-${tag}`, timezone: "Europe/Paris", autoAdd: true }, [[`sam-${tag}`, "owner"]]], "empty: no source, no catalogue, no channel, no wording");
-      assert.equal((await create("Again", `acme2-${tag}`)).headers.get("location"), "/welcome", "a second click signs in, makes nothing");
+      const w = (await workspace(d, (await membersOfEmail(d, sam))[0]!.workspace))!;
+      assert.ok(w.slug.startsWith(`${other.slug}-`) && w.slug !== other.slug, "a short name nobody else has");
+      assert.deepEqual([w.name, w.config, w.members.map((m) => [m.key, m.role])], [other.slug, { actor: `sam-${tag}`, timezone: "Europe/Paris", autoAdd: true }, [[`sam-${tag}`, "owner"]]], "empty: no source, no catalogue, no channel, no wording");
+      assert.equal((await create("Again")).headers.get("location"), "/welcome", "a second click signs in, makes nothing");
       assert.equal((await membersOfEmail(d, sam)).length, 1);
 
       const welcome = await welcomeScreen(cookie, d);
@@ -176,9 +176,9 @@ describe("tenants", () => {
 
       // A teammate by link: the link is shown once; whoever continues with Google through it is a member.
       const link = await settingsAct(cookie, { do: "inviteLink" }, d);
-      assert.ok(link.ok && link.link?.startsWith(`/join/acme-${tag}/bi_`));
+      assert.ok(link.ok && link.link?.startsWith(`/join/${w.slug}/bi_`));
       const joinPage = await call(link.link!);
-      assert.ok(joinPage.status === 200 && (await joinPage.text()).includes("Join Acme test"));
+      assert.ok(joinPage.status === 200 && (await joinPage.text()).includes(`Join ${other.slug}`));
       const kim = `kim-${tag}@elsewhere.example`;
       const joined = await viaGoogle(link.link!, kim, "Kim Mate");
       assert.deepEqual([joined.status, joined.headers.get("location")], [303, "/welcome"]);

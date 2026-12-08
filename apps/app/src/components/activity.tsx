@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Activity as Pulse, Search } from "lucide-react";
+import { ACTIVITY_PAGE } from "@gtmsync/core/view/activity";
 import type { ActivityLine, ActivityQuery, ActivityView } from "@gtmsync/core/view/activity";
 import { dayWords, n } from "@gtmsync/core/view/words";
 import { safeHref } from "@gtmsync/core/web/page";
 import { Avatar } from "./ui/avatar";
 import { Segment, Segments } from "./ui/segment";
-import { Mark, Ringed, lineMark, markOf } from "./ring";
+import { Mark, lineMark, markOf } from "./marks";
 import { OpenLink } from "./open";
 import { tidyLine, tidySub } from "@/lib/tidy";
 import { Empty, FirstRun } from "./shell";
@@ -20,13 +21,13 @@ function Row({ l, time, cur, open }: { l: ActivityLine; time: string; cur: strin
     <li>
       <OpenLink href={open(l.key)} current={cur === l.key} className="act-row">
         <time dateTime={l.at}>{time}</time>
-        <span className="act-who"><Ringed name={l.name} ways={l.ways} size={22} src={l.avatar && safeHref(l.avatar)} /><b className="truncate">{l.name}</b></span>
+        <span className="act-who"><Avatar name={l.name} size={22} src={l.avatar && safeHref(l.avatar)} /><b className="truncate">{l.name}</b></span>
         <span className="act-line">
           <Mark way={mark} />
           <span className="truncate"><span data-theirs={l.theirs ? "" : undefined}>{tidyLine(l.act)}</span>{(said ?? l.quote) && <span className="text-ink-2"> · {said ? <q>{tidyLine(said)}</q> : tidyLine(l.quote ?? "")}</span>}</span>
         </span>
         <span className="act-sub truncate">{tidySub(l.sub)}</span>
-        {l.owner ? <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} className="size-5 text-[9px]" /> : <span />}
+        {l.owner ? <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} size={20} labelled /> : <span />}
       </OpenLink>
     </li>
   );
@@ -60,7 +61,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
           <Segments label="By which member">
             <Segment href={filter({ by: null })} on={!a.q.by}>Everyone</Segment>
             {a.members.map((m) => (
-              <Segment key={m.key} href={filter({ by: a.q.by === m.key ? null : m.key })} on={a.q.by === m.key} count={m.count}><Avatar name={m.name} src={m.avatar && safeHref(m.avatar)} className="size-4 text-[8px]" />{m.name.split(/\s+/)[0]}</Segment>
+              <Segment key={m.key} href={filter({ by: a.q.by === m.key ? null : m.key })} on={a.q.by === m.key} count={m.count}><Avatar name={m.name} src={m.avatar && safeHref(m.avatar)} size={16} labelled />{m.name.split(/\s+/)[0]}</Segment>
             ))}
           </Segments>
         )}
@@ -83,7 +84,12 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
               <ol>{d.lines.map((l, i) => <Row key={`${l.key}-${l.at}-${i}`} l={l} time={clock.format(new Date(l.at))} cur={cur} open={open} />)}</ol>
             </section>
           ))}
-          {a.found > a.lines.length && <p className="px-3 py-3 text-[13px] text-ink-3">{n(a.found - a.lines.length)} older lines: filter by a tool, a member or a person to see them.</p>}
+          {a.found > a.lines.length && (
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-[13px] text-ink-3">
+              <Link className="link font-medium text-ink" href={filter({ shown: a.lines.length + ACTIVITY_PAGE })} scroll={false}>Show {n(Math.min(ACTIVITY_PAGE, a.found - a.lines.length))} older</Link>
+              <span>{n(a.found - a.lines.length)} not shown.</span>
+            </p>
+          )}
         </div>
       )}
     </div>

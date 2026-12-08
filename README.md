@@ -59,53 +59,16 @@ The server is remote: `https://mcp.supacrm.ai/mcp` (Streamable HTTP, OAuth 2.1 w
 registration). Add it, then sign in when your assistant opens the page. On your own machine the address is
 `http://localhost:3405/mcp`.
 
-**Claude (claude.ai and Claude Desktop).** Settings → Connectors → Add custom connector, paste the address:
+The exact steps for Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code and Windsurf are on
+[supacrm.ai/docs](https://supacrm.ai/docs), kept current in one place (`apps/site/lib/install.ts`). Or paste
+`set up supacrm - https://supacrm.ai/llms.txt` in a new chat and your assistant does it.
 
-```
-https://mcp.supacrm.ai/mcp
-```
-
-Claude Desktop by its config file instead (`claude_desktop_config.json`; it starts servers as commands, so the
-address goes through `mcp-remote`):
+Two clients the docs do not list. Claude Desktop by its config file (it starts servers as commands, so the address
+goes through `mcp-remote`), then OMP in `~/.omp/agent/mcp.json`:
 
 ```json
 { "mcpServers": { "supacrm": { "command": "npx", "args": ["-y", "mcp-remote", "https://mcp.supacrm.ai/mcp"] } } }
-```
-
-**Claude Code.** Then `/mcp` → supacrm → Authenticate:
-
-```bash
-claude mcp add --transport http supacrm https://mcp.supacrm.ai/mcp
-```
-
-**Cursor.** In `~/.cursor/mcp.json` (or Settings → MCP → Add a custom server):
-
-```json
-{ "mcpServers": { "supacrm": { "url": "https://mcp.supacrm.ai/mcp" } } }
-```
-
-**ChatGPT.** On chatgpt.com: Settings → Apps & Connectors → Developer mode on → create a connector with OAuth and
-this address:
-
-```
-https://mcp.supacrm.ai/mcp
-```
-
-**OMP (oh-my-pi).** In `~/.omp/agent/mcp.json`:
-
-```json
 { "mcpServers": { "supacrm": { "type": "http", "url": "https://mcp.supacrm.ai/mcp" } } }
-```
-
-**Codex, VS Code, Windsurf.**
-
-```bash
-codex mcp add supacrm --url https://mcp.supacrm.ai/mcp && codex mcp login supacrm
-code --add-mcp '{"name":"supacrm","type":"http","url":"https://mcp.supacrm.ai/mcp"}'
-```
-
-```json
-{ "mcpServers": { "supacrm": { "serverUrl": "https://mcp.supacrm.ai/mcp" } } }
 ```
 
 A local agent can use a personal key instead: `Authorization: Bearer bk_…` (`pnpm cli key <workspace> <member>`).

@@ -48,7 +48,7 @@ async function member() {
   return { d, mail };
 }
 
-/** NEW's page, its press to HOME, Google's answer posted on HOME: HOME's redirect back. */
+/** NEW's page, its press to HOME, HOME straight to Google's picker, Google's answer posted on HOME: HOME's redirect back. */
 async function signInThroughHome(d: Db, mail: string, next = "/view/board") {
   const page = await (await call(d, `${NEW}/login?next=${encodeURIComponent(next)}`)).text();
   const relay = /<form method="get" action="([^"]+)"><input type="hidden" name="to" value="([^"]+)"><input type="hidden" name="next" value="([^"]+)">/.exec(page);
@@ -56,10 +56,12 @@ async function signInThroughHome(d: Db, mail: string, next = "/view/board") {
   assert.deepEqual(relay.slice(1), [`${HOME}/login/google/relay`, NEW, next]);
   assert.ok(!page.includes("g_id_signin"), "no Google button Google would refuse");
   const at = await call(d, `${HOME}/login/google/relay?${new URLSearchParams({ to: NEW, next })}`);
-  const html = await at.text();
-  assert.ok(html.includes(`data-login_uri="${HOME}/login/google"`), "Google posts back to HOME");
-  const nonce = /data-nonce="([^"]+)"/.exec(html)![1];
-  return call(d, `${HOME}/login/google`, { method: "POST", cookie: cookieIn(at, NONCE)!, body: new URLSearchParams({ credential: googleToken({ nonce, email: mail, name: "Dana Reyes" }) }) });
+  const google = new URL(at.headers.get("location")!);
+  assert.equal(`${google.origin}${google.pathname}`, "https://accounts.google.com/o/oauth2/v2/auth", "no second press: Google's picker at once");
+  assert.equal(google.searchParams.get("redirect_uri"), `${HOME}/login/google`, "Google posts back to HOME");
+  assert.ok(at.headers.getSetCookie().some((c) => c.startsWith(`${NONCE}=`) && c.includes("SameSite=None")), "the nonce survives Google's cross-site post");
+  const nonce = google.searchParams.get("nonce")!;
+  return call(d, `${HOME}/login/google`, { method: "POST", cookie: cookieIn(at, NONCE)!, body: new URLSearchParams({ id_token: googleToken({ nonce, email: mail, name: "Dana Reyes" }) }) });
 }
 
 describe("Google handed back from another origin of the app", () => {

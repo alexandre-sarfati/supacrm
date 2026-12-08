@@ -153,7 +153,7 @@ async function main() {
 	// The book's own health: its sources, its last sync.
 	await check("book health", "WARN", "the book's host must serve GET /health (docs/architecture.md, Notifications and health); until then its sources and notifications are not checked", async () => {
 		const srv = await crm.server(names.server);
-		const url = process.env.KIT_HEALTH_URL || new URL("/health", srv.url).href;
+		const url = new URL("/health", srv.url).href;
 		const res = await fetch(url, { headers: srv.auth ? { authorization: srv.auth } : {}, signal: AbortSignal.timeout(20000) });
 		if (!res.ok) throw new Error(`${url} answers ${res.status}`);
 		const h = await res.json();

@@ -36,7 +36,7 @@ export function Halo() {
           ))}
         </div>
         {CORNERS.map(([id, channels], k) => (
-          <Ringed key={id} who={id} size={CORNER_AT[k]![2]} channels={channels} className={`halo-side halo-corner-${k}`} style={{ "--cx": CORNER_AT[k]![0], "--cy0": CORNER_AT[k]![1], "--sz": CORNER_AT[k]![2], "--k": k } as CSSProperties} />
+          <Ringed key={id} who={id} size={CORNER_AT[k]![2]} channels={channels} className="halo-side" style={{ "--cx": CORNER_AT[k]![0], "--cy0": CORNER_AT[k]![1], "--sz": CORNER_AT[k]![2], "--k": k } as CSSProperties} />
         ))}
         <HaloPerson p={HERO_CAST[0]} pi={0} />
         <HaloRest />

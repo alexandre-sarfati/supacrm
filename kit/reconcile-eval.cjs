@@ -88,24 +88,21 @@ async function main() {
 	rows.push(...kept.linkedin);
 	const held = split(rows, r => `${r.item.account.split(":")[0]} ${r.truth ? "link" : "none"}`);
 	const scope = rows.filter(r => part === "all" || (part === "held") === held.has(r.handle));
-	let next = 0, failed = 0, strangers = 0;
+	let failed = 0, strangers = 0;
 	const out = [];
-	await Promise.all(Array.from({ length: 4 }, async () => {
-		while (next < scope.length) {
-			const r = scope[next++];
-			try {
-				const ev = kept.read[r.handle] ??= await reconcile.read(r.item);
-				const { cands, proposal, prompt } = await reconcile.evidence(r.item, { blind: true, ev });
-				if (r.item.account.startsWith("linkedin:") && proposal?.evidence.some(w => w.fact === "handle")) { strangers++; continue; }
-				const key = sha(`${MODEL}\n${reconcile.system()}\n${prompt}`);
-				const d = { ...(kept.answers[key] ??= await reconcile.ask(prompt)) };
-				if (d.decision === "attach" && !cands.some(c => c.person === d.person)) d.decision = "ask";
-				const s = reconcile.settle(d, proposal);
-				out.push({ handle: r.handle, name: r.item.name, channel: r.item.account.split(":")[0], truth: r.truth, discarded: r.discarded, decision: s.decision, person: s.person ?? null, rule: proposal ? { rule: proposal.rule, person: proposal.person, evidence: proposal.evidence.map(w => w.text) } : null, model: s.model, why: d.why });
-				if (out.length % 20 === 0) { save(); console.error(`${out.length}/${scope.length}`); }
-			} catch (e) { failed++; console.error(`failed ${r.handle}: ${String(e.message).slice(0, 200)}`); }
-		}
-	}));
+	await x.mapLimited(scope, async r => {
+		try {
+			const ev = kept.read[r.handle] ??= await reconcile.read(r.item);
+			const { cands, proposal, prompt } = await reconcile.evidence(r.item, { blind: true, ev });
+			if (r.item.account.startsWith("linkedin:") && proposal?.evidence.some(w => w.fact === "handle")) { strangers++; return; }
+			const key = sha(`${MODEL}\n${reconcile.system()}\n${prompt}`);
+			const d = { ...(kept.answers[key] ??= await reconcile.ask(prompt)) };
+			if (d.decision === "attach" && !cands.some(c => c.person === d.person)) d.decision = "ask";
+			const s = reconcile.settle(d, proposal);
+			out.push({ handle: r.handle, name: r.item.name, channel: r.item.account.split(":")[0], truth: r.truth, discarded: r.discarded, decision: s.decision, person: s.person ?? null, rule: proposal ? { rule: proposal.rule, person: proposal.person, evidence: proposal.evidence.map(w => w.text) } : null, model: s.model, why: d.why });
+			if (out.length % 20 === 0) { save(); console.error(`${out.length}/${scope.length}`); }
+		} catch (e) { failed++; console.error(`failed ${r.handle}: ${String(e.message).slice(0, 200)}`); }
+	});
 	kept.scored = { ...kept.scored, [part]: out };
 	save();
 	const s = score(out);

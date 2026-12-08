@@ -44,11 +44,10 @@ green on a live Mac, and `supacrm_ask` answering for a known person.
    authorized origin, its Google press signs in on `gtmsync.vercel.app` and is handed back (`GOOGLE_ORIGIN`); it stops
    by itself once the origin is listed.
 3. **Tools and resource.** Done (8 Dec). The server names `supacrm_ask`, `supacrm_log` and `supacrm://how-to`
-   everywhere (`PRODUCT.tool`, `PRODUCT.howTo`), the kit calls them (`KIT_ASK`/`KIT_LOG` defaults), and a call over
-   HTTP or stdio under an old name is still answered, never listed (`PRODUCT.current`; the kit's guard allows both).
-   The kit names the book `supacrm` in the assistant's MCP config (`names.server`); a config that still lists it
-   as `gtmsync` is read as it stands. Remove
-   the old names once no live Mac's kit predates this step.
+   everywhere (`PRODUCT.tool`, `PRODUCT.howTo`) and the kit calls them (`KIT_ASK`/`KIT_LOG` defaults). The kit names
+   the book `supacrm` in the assistant's MCP config (`names.server`) and knows no other name. Its bridge (the old tools
+   in its guard, a config listing the book as `gtmsync`) and the server's (a call under an old name answered) were
+   removed on 8 Dec, no client calling the old names any more.
 4. **Environment.** `envValue` reads `SUPACRM_<key>`, else `GTMSYNC_<key>`. Set the new ones on Vercel, then change
    `tokenEnv` in the stored source configs, then drop the fallback.
 5. **Cookies and realm.** Read `supacrm_session` else `gtmsync_session`, write the new one; same for the Google nonce.

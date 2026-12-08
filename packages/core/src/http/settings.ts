@@ -9,7 +9,7 @@
  */
 import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, renameMember, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
 import type { Db, KeyRow, Role } from "@gtmsync/db";
-import { sourceStates } from "../notify/health.ts";
+import { isEmail } from "@gtmsync/rules";
 import { notifyOn } from "../config.ts";
 import { ctxOfCookie } from "./app.ts";
 import type { Ctx } from "./app.ts";
@@ -22,15 +22,11 @@ type SettingsView = {
   at: string;
   /** The member looking (null: a browser signed in with the workspace's read key) and whether they own the workspace. */
   me: { key: string | null; name: string | null; owner: boolean };
-  workspace: { name: string; slug: string; timezone: string; autoAdd: boolean };
+  workspace: { name: string; slug: string; timezone: string };
   members: { key: string; name: string; emails: string[]; avatar: string | null; role: Role; cap: number | null; mcpAt: string | null }[];
   /** The looking member's own keys and the assistants they connected by OAuth. */
   keys: KeyRow[];
   assistants: { name: string; lastAt: string }[];
-  /** What a pass reads (the product's feed, campaigns…): when each was last read well, and its last error. */
-  sources: { name: string; type: string; location: string | null; lastAt: string | null; lastSuccessAt: string | null; lastError: string | null; stale: boolean }[];
-  /** What the assistants log by themselves (mailboxes, WhatsApp, calls…): lines by channel and the newest. */
-  channels: { channel: string; lines: number; lastAt: string }[];
   notify: { on: boolean; webhook: string | null; webhookSet: boolean };
   /** Until when the invitation link in force opens (the link itself is shown once, when made); null: none. */
   inviteUntil: string | null;
@@ -47,12 +43,10 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
   if (!c) return { redirect: loginAt("/settings") };
   const member = c.who.member;
   const caps = (c.w.config.dailyCap ?? {}) as Record<string, number>;
-  const [seen, keys, assistants, states, channels, env] = await Promise.all([
+  const [seen, keys, assistants, env] = await Promise.all([
     mcpSeen(d, c.w.id),
     member ? memberKeys(d, c.w.id, member) : [],
     member ? connectedClients(d, c.w.id, member) : [],
-    sourceStates(c.store, c.cfg, now),
-    c.store.channels(),
     c.env(),
   ]);
   const me = c.w.members.find((m) => m.key === member);
@@ -60,16 +54,10 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
     settings: {
       at: now.toISOString(),
       me: { key: member, name: me?.name ?? null, owner: isOwner(c) },
-      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone, autoAdd: c.cfg.autoAdd },
+      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone },
       members: c.w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: c.cfg.owners.find((o) => o.key === m.key)?.avatar ?? null, role: m.role ?? "member", cap: caps[m.key] ?? null, mcpAt: seen[m.key] ?? null })),
       keys,
       assistants,
-      sources: states.map((s) => {
-        const conf = c.cfg.sources.find((x) => (x.name ?? x.type) === s.name);
-        // A feed's address is shown (the product's facts); another source's location may be a file path or carry options.
-        return { ...s, type: conf?.type ?? s.name, location: conf?.type === "feed" && conf.location?.startsWith("https://") ? conf.location : null };
-      }),
-      channels,
       notify: { on: notifyOn(c.cfg), webhook: c.cfg.notify?.webhookEnv ?? null, webhookSet: Boolean(c.cfg.notify?.webhookEnv && env[c.cfg.notify.webhookEnv]) },
       inviteUntil: ((until) => (until && until > now.toISOString() ? until : null))((c.w.config.invite as Invite | undefined)?.until),
     },
@@ -92,7 +80,6 @@ export type SettingsAction =
   | { do: "deleteWorkspace"; confirm: string };
 export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string; /** The workspace is gone: the browser leaves. */ deleted?: true } | { ok: false; message: string };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CAP = 100;
 const no = (message: string): SettingsResult => ({ ok: false, message });
 
@@ -131,7 +118,7 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
     await updateWorkspace(d, ws, { config: { dailyCap: caps } });
   } else if (a.do === "addEmail") {
     const email = a.email.trim().toLowerCase();
-    if (!EMAIL.test(email)) return no("That doesn\u2019t look like an email address.");
+    if (!isEmail(email)) return no("That doesn\u2019t look like an email address.");
     if (taken(email)) return no("Someone in this workspace already signs in with that email.");
     await setMemberEmails(d, ws, member!.key, [...member!.emails, email]);
   } else if (a.do === "removeEmail") {
@@ -142,7 +129,7 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
   } else if (a.do === "invite") {
     const email = a.email.trim().toLowerCase();
     const name = a.name.trim();
-    if (!EMAIL.test(email)) return no("That doesn\u2019t look like an email address.");
+    if (!isEmail(email)) return no("That doesn\u2019t look like an email address.");
     if (!name || name.length > 80) return no("Who is it? Add their name.");
     if (taken(email)) return no("Someone in this workspace already signs in with that email.");
     if (c.w.members.length >= MAX_MEMBERS) return no(`A workspace holds ${MAX_MEMBERS} members.`);

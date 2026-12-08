@@ -7,7 +7,7 @@ import { HOME, type SitePage } from "@/lib/pages";
 import type { PersonId } from "@/lib/people";
 import { FOUNDER, FOUNDER_URL } from "@/lib/site";
 
-// A GUIDE PAGE (/channels, /channels/<slug>, /compare/<slug>, /docs): the home's shell for one question. The breadcrumb,
+// A GUIDE PAGE (/channels, /compare, /docs, a guide): the home's shell for one question. The breadcrumb,
 // the question as the H1 (its red italic phrase), who wrote it and the day its words last changed, the page in short
 // (three self-contained lines, each a fact the answer does not repeat), the answer first, beside its picture;
 // then the page's own sections (`children`, each a full-width band), its questions, and the close with the setup line.

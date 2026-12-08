@@ -33,6 +33,8 @@ KEPT=""; for v in KIT_NAME KIT_PROFILE KIT_STATE KIT_SERVER KIT_ASK KIT_LOG KIT_
 names="$(node "$KIT/names.cjs")" || { echo "names.cjs failed: $names"; exit 2; }
 eval "$names"
 STATE="$KIT_STATE"; LABEL="$KIT_LABEL"; PROFILE="${KIT_PROFILE:-}"
+# Keep headless transcripts out of the desktop's shared session index.
+SESSIONS="$STATE/omp-sessions"
 # The instance in words (ICP, offers, rules of this customer): beside the instance json, same name, .md.
 INSTANCE_MD="${KIT_INSTANCE%.json}.md"
 export KIT_PROFILE KIT_INSTANCE KIT_STATE KIT_NAME KIT_SERVER KIT_ASK KIT_LOG KIT_TOKENS KIT_TZ
@@ -100,9 +102,12 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
     cp "$STATE/findings.json" "$STATE/findings-before.json" 2>/dev/null
     # 3. By rule: what each new collected line calls for (a meeting's call, the check of a message sent by hand).
     node "$KIT/next.cjs" --plan > "$log.plan" 2>&1 || echo "next.cjs --plan failed" >> "$log.plan"
-    # 4. The briefs: whoever is on the short list without one, and whoever a new line is about. Three at a time.
+    # 4. The briefs: whoever is on the short list without one, whoever a new line is about, then whoever is due today or
+    #    late and the open deals, so the brief read before acting holds the newest line (brief.cjs skips an unchanged one
+    #    without a model call). Three at a time.
     { node -e 'for (const f of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).findings ?? []) if (f.kind === "no_brief") console.log(f.person)' "$STATE/findings.json" 2>/dev/null
-      grep -v '^FOLLOWED ' "$log.plan" | sed -n 's/^.*\[\([^] ]*\)\]: .*$/\1/p'; } | sort -u | head -20 > "$log.brief-keys"
+      grep -v '^FOLLOWED ' "$log.plan" | sed -n 's/^.*\[\([^] ]*\)\]: .*$/\1/p'
+      node -e 'require(process.argv[1]).ask().then(r => { for (const t of r.todo ?? []) if (t.status !== "later") console.log(t.key); for (const d of r.openDeals ?? []) console.log(d.key); process.exit(0); }, () => process.exit(0))' "$KIT/mcp/book.cjs"; } | awk 'NF && !seen[$0]++' | head -30 > "$log.brief-keys"
     if [ -s "$log.brief-keys" ]; then
       xargs -P 3 -I{} sh -c 'node "$0/brief.cjs" "$1" 2>&1 | tail -1 | sed "s|^|$1: |"' "$KIT" {} < "$log.brief-keys" > "$log.brief"
       # What the rules and the briefs settled is no finding any more: the session reads what is left.
@@ -116,7 +121,7 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
     if [ "${judge:-0}" -gt 0 ] || [ "${replied:-0}" -gt 0 ] || [ "$first" = yes ]; then
       session=ran
       KIT_SESSION_START="$(date +%s)"
-      omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --mode json -p --wait-async --no-title \
+      omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title \
         --model "$LEAD_MODEL" --hook "$KIT/guard.ts" --max-time "$RUN_TIME" \
         "Unattended run, mode: $mode. Local time ($KIT_TZ): $(TZ="$KIT_TZ" date '+%A %F %H:%M'). First run of the day: $first.${KIT_NOTE:+ Note for this run only: $KIT_NOTE} State folder: $STATE. The book's tools: 'ask' is $KIT_ASK and 'log' is $KIT_LOG, on the MCP server $KIT_SERVER.${KIT_CALL_SERVER:+ The call tool: 'prep' is $KIT_CALL_PREP, on the MCP server $KIT_CALL_SERVER; its calls are read from the book.} The instance file (who the founder sells to, his offers and signatures): '$INSTANCE_MD'. Read '$KIT/SKILL.md' and '$KIT/hourly.md' in full, then do exactly what hourly.md says for this mode, and nothing else: the doctor, REVIEW, the rules and the briefs already ran, and the cards are prepared after you. Yours this hour: $judge finding(s) of $STATE/findings.json with fixBy steward (its summary: $log.review); $replied repl(ies), the lines starting REPLIED in $log.plan; the day's sweep: $first. Write no report and no file for the founder: a question for him is 'node $KIT/next.cjs --ask', a fact he should know is 'node $KIT/next.cjs --info'. End with ONE line of at most 200 characters: what you settled." \
         > "$log.jsonl" 2> "$log.err"
@@ -128,7 +133,7 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
     node "$KIT/review.cjs" review > "$log.review-after" 2>&1
   fi
   # 7. The digest: what is new, what was prepared, what is broken, in 6 short lines at most. The detail is in today.md.
-  python3 "$RUNS" report "$STATE" "$log" "$mode" "$rc" "$session" "$(( $(date +%s) - t0 ))" "$HOME/.omp/${PROFILE:+profiles/$PROFILE/}agent/sessions" "$(TZ="$KIT_TZ" date '+%A %-d %B, %H:%M')" > "$STATE/reports/$ts-$mode.txt"
+  python3 "$RUNS" report "$STATE" "$log" "$mode" "$rc" "$session" "$(( $(date +%s) - t0 ))" "$SESSIONS" "$(TZ="$KIT_TZ" date '+%A %-d %B, %H:%M')" > "$STATE/reports/$ts-$mode.txt"
   cp "$STATE/reports/$ts-$mode.txt" "$STATE/report-latest.txt"
   python3 "$RUNS" record "$STATE/runs.jsonl" "$day" "$ts" "$mode" "$rc" "$STATE/reports/$ts-$mode.txt" "$STATE"
   # Told once on the desktop when a live run put something new in today.md.

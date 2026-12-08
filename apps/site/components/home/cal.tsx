@@ -6,9 +6,11 @@ import { BOOK_CALL_URL } from "@/lib/site";
 import { track } from "@/lib/track";
 
 // THE FOUNDER'S CALENDAR AT THE END OF THE PAGE, through cal.com's own React embed. Nothing of cal.com loads with the
-// page: the calendar mounts only when its box scrolls near the screen. Until then, and without script, the box holds a
-// plain link to the booking page. The box has the calendar's own height and shows a still month until cal.com's frame
-// is ready (it keeps the frame `visibility: hidden` until then), so nothing around it moves when it arrives.
+// page. From 1024px the calendar mounts when its box scrolls near the screen: the box has the calendar's own height
+// and shows a still month until cal.com's frame is ready (it keeps the frame `visibility: hidden` until then), so
+// nothing around it moves when it arrives. Under 1024px cal.com lists the day's times under the month, as tall as the
+// day is busy, so no box can hold its height in advance: there the calendar mounts on a press of its button, and the
+// page never grows by itself. Without script the button is a plain link to the booking page.
 const BOOK = new URL(BOOK_CALL_URL).pathname.slice(1);
 const NAMESPACE = BOOK.split("/").pop()!;
 const CONFIG = { layout: "month_view" as const };
@@ -21,7 +23,7 @@ export function CalFrame() {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || !window.matchMedia("(min-width: 1024px)").matches) return;
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e?.isIntersecting) return;
@@ -51,7 +53,7 @@ export function CalFrame() {
     return () => seen.disconnect();
   }, [near]);
   return (
-    <div ref={box} className="cal-box">
+    <div ref={box} className="cal-box" data-open={near ? "" : undefined}>
       <div aria-hidden className="cal-skeleton">
         <div className="cal-month">
           {Array.from({ length: 35 }, (_, i) => (
@@ -65,7 +67,11 @@ export function CalFrame() {
         </div>
       </div>
       <div className="cal-live">
-        {near ? null : <a href={BOOK_CALL_URL} className="cal-link link">Book a call on cal.com</a>}
+        {near ? null : (
+          <a href={BOOK_CALL_URL} className="cal-link link" onClick={(e) => { e.preventDefault(); setNear(true); }}>
+            Book a call
+          </a>
+        )}
         {near ? <Cal namespace={NAMESPACE} calLink={BOOK} config={CONFIG} style={{ width: "100%", minHeight: 600 }} /> : null}
       </div>
     </div>

@@ -8,7 +8,7 @@ import { Badge } from "./ui/badge";
 import { buttonVariants } from "./ui/button";
 import { Label } from "./ui/card";
 import { Sheet } from "./ui/sheet";
-import { Mark, Ringed, Tile, lineMark, markOf } from "./ring";
+import { Mark, Tile, lineMark, markOf } from "./marks";
 import { CopyButton } from "./copy";
 import { OpenLink, PanelKeys, SheetSlot } from "./open";
 import { StoryFilter } from "./story-filter";
@@ -223,9 +223,6 @@ function Panel({ p }: { p: PersonView }) {
   // WhatsApp's internal id of their chat is for a tool, not a person: with a phone number beside it, it is folded.
   const fold = (c: ContactView) => c.kind === "whatsapp" && ids.some((o) => o.kind === "phone");
   const [shownIds, foldedIds] = [ids.filter((c) => !fold(c)), ids.filter(fold)];
-  // Their ring: the ways you actually talk, newest first; nobody talked to yet wears the ways you could.
-  const talked = [...new Set(p.timeline.filter((l) => l.kind === "touch").map(markOfLine))];
-  const ways = talked.length ? talked : [...new Set(ids.map((c) => KIND_WAY[c.kind]).filter((w) => w !== "site"))];
   const last = p.timeline.find((l) => l.kind === "touch");
   const ask = `Brief me on ${h.name}: what did ${h.name.split(" ")[0]} say last, and what should I do next?`;
   // The story by tool: each way they were talked to, with how many lines came through it.
@@ -236,7 +233,7 @@ function Panel({ p }: { p: PersonView }) {
     <>
       <div className="px-5 pt-1 pb-4">
         <div className="flex items-center gap-3.5">
-          <Ringed name={h.name} ways={ways} size={52} src={h.avatar && safeHref(h.avatar)} />
+          <Avatar name={h.name} size={52} src={h.avatar && safeHref(h.avatar)} />
           <div className="min-w-0">
             <h2 className="text-[18px] leading-6 font-semibold tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{h.name}</h2>
             {h.sub && <p className="text-[13.5px] leading-5 text-ink-2">{h.sub}</p>}
@@ -246,8 +243,10 @@ function Panel({ p }: { p: PersonView }) {
           <Badge>{h.about[0]}</Badge>
           {s?.churnRisk && <Badge title={s.churnRisk.join("; ")}>Churn risk</Badge>}
           {s && (s.inLane ? <Badge>In support</Badge> : !s.verified ? <Badge title={s.proofs.join("; ")}>Customer unverified</Badge> : null)}
+          {p.personal && <Badge title="Nothing is read, written or planned from it. Take it back from the menu.">{p.personal.whole ? "Personal" : `${p.personal.channels.join(", ")}: personal`}</Badge>}
           {last && <span className="ml-1 text-[12.5px] text-ink-3">Last talked {agoShort(new Date(last.at), now, tz)}</span>}
         </div>
+        {p.personal && <p className="mt-2 text-[12.5px] leading-[18px] text-ink-3">{p.personal.whole ? "Personal, not business" : `${p.personal.channels.join(", ")} with them is personal`}: said by {p.personal.by?.name.split(/\s+/)[0] ?? "a member"} {day(p.personal.at)}. Off {p.personal.whole ? "the board and the to-do" : "their story"}; nothing is read from it.</p>}
         <p className="ask-line">
           <Sparkles aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">Ask your AI:</span> &ldquo;{ask}&rdquo;</span>
@@ -295,7 +294,7 @@ function Panel({ p }: { p: PersonView }) {
               <Tile way={p.next.channel} size={20} />
               <span className="font-medium text-ink">{p.next.channelWords}</span>
               <span className={p.next.late ? "font-medium text-rule-ink" : "text-ink"}>{due!.text.replace(/^./, (ch) => ch.toUpperCase())}</span>
-              {p.next.owner && <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} className="ml-auto" />}
+              {p.next.owner && <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} size={24} className="ml-auto" labelled />}
             </div>
             {p.next.note && <p className="mt-1.5 text-[13.5px] leading-5 whitespace-pre-wrap text-ink">{p.next.note}</p>}
           </div>
@@ -416,7 +415,7 @@ export function PersonSheet({ p, person, order, to }: { p: string | null; person
               <span className="ml-1 font-mono text-[13px] text-ink-3 tabular-nums">{at + 1} / {order.length}</span>
             </>
           )}
-          {person ? <PersonMenu person={person.key} name={person.header.name} close={close} /> : <span className="ml-auto" />}
+          {person ? <PersonMenu person={person.key} name={person.header.name} close={close} personal={person.personal ? (person.personal.whole ? "all" : person.personal.ids[0]!) : null} /> : <span className="ml-auto" />}
           <OpenLink href={close} className={icon} label="Close (Esc)"><X aria-hidden="true" /></OpenLink>
         </div>
         {person ? <Panel p={person} /> : <div className="px-5 py-4"><h2 className="text-[18px] leading-6 font-semibold text-ink">Nobody here</h2><p className="mt-1 text-[13.5px] text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}

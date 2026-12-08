@@ -23,13 +23,13 @@ function orgKey(given: string | null | undefined): string | null {
 }
 
 /** Every way a row names where they work: the company as written, and the host of a company address (never a personal mailbox). */
-export function orgKeysOf(o: { company?: string | null; email?: string | null }): string[] {
+function orgKeysOf(o: { company?: string | null; email?: string | null }): string[] {
   const host = o.email && emailKindOf(o.email) === "business" ? o.email.slice(o.email.lastIndexOf("@") + 1) : null;
   return [...new Set([orgKey(o.company), orgKey(host)].filter((k): k is string => k !== null))];
 }
 
 /** Two rows name one company: the same word, or one inside the other when both are long enough to mean it ("Komen", "Susan G. Komen"). */
-export const sameOrg = (a: readonly string[], b: readonly string[]) => a.some((x) => b.some((y) => x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x)))));
+const sameOrg = (a: readonly string[], b: readonly string[]) => a.some((x) => b.some((y) => x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x)))));
 
 type Twin = { name?: string | null; company?: string | null; email?: string | null; linkedin?: string | null };
 /** The same full name at the same company, and nothing that says two people (two different profiles). */

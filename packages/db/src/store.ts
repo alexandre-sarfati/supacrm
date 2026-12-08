@@ -1,9 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import pg from "pg";
 import type { PoolClient } from "pg";
 import { fence } from "@gtmsync/rules/fence";
 import type { Feed, FeedPerson } from "@gtmsync/rules/feed";
 import { nameKey, sameHuman } from "@gtmsync/rules/twin";
+import { hashKey as sha } from "./accounts.ts";
 import { reader } from "./pool.ts";
 import type { Db } from "./pool.ts";
 import { BOOK_TABLES } from "./schema.ts";
@@ -56,7 +57,6 @@ export type InboxRow = { seq: number; channel: string; external_id: string; rece
 export type LeadInput = { source: string; sourceId: string; email?: string | null; linkedinUrl?: string | null; facts?: unknown; accountRef?: string | null; firstSeenAt?: string; updatedAt?: string; [field: string]: unknown };
 
 const lower = (s: string | null | undefined) => s?.trim().toLowerCase() || null;
-/** The `/in/<slug>` of a LinkedIn profile address, lower case; null for anything else. */
 /** Countries whose national numbers start with a trunk 0 that E.164 drops: "06 12 34 56 78" in France is +33 6 12 34 56 78. */
 const TRUNK_ZERO: Record<string, string> = { FR: "33", BE: "32", CH: "41", GB: "44", DE: "49", NL: "31", AT: "43" };
 
@@ -77,6 +77,7 @@ export function phoneOf(ref: unknown, country?: string | null): string | null {
   return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
 }
 
+/** The `/in/<slug>` of a LinkedIn profile address, lower case; null for anything else. */
 export function linkedinSlug(ref: string | null | undefined): string | null {
   const m = /linkedin\.com\/in\/([^/?#\s]+)/i.exec(ref ?? "");
   return m ? decodeURIComponent(m[1]!).toLowerCase() : null;
@@ -91,7 +92,6 @@ const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && "
 const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at, read_at");
 const BRIEF = raw("seq, person, blocks::text AS blocks, actor, by, model, at");
 const TOUCH = raw("seq, key, person, play, channel, outcome, note, owner, actor, by, at, written_at, external_id, supersedes, removed, logged_at");
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 /** `json` and `jsonb` cells of the assistant's SELECT come as the text the source wrote, to be fenced whole. */
 const AS_TEXT = { getTypeParser: (oid: number, format?: string) => (oid === 114 || oid === 3802 ? (v: string) => v : pg.types.getTypeParser(oid, format as "text")) } as pg.CustomTypesConfig;
 
@@ -173,17 +173,11 @@ export class Store {
     if (known[0]) return known[0].person;
     const slug = linkedinSlug(r);
     const phone = !slug && !r.includes("@") && /^[+\d][\d .()-]{7,}$/.test(r) ? phoneOf(r.startsWith("+") || r.startsWith("00") ? r : `+${r}`) : null;
-    const hit = slug
-      ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND linkedin=${slug} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='linkedin' AND x.value=r.linkedin AND x.confidence='wrong') ORDER BY kind='account' DESC LIMIT 1`
-      : r.includes("@")
-        ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND email=${r.toLowerCase()} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='email' AND x.value=r.email AND x.confidence='wrong') ORDER BY kind='account' DESC LIMIT 1`
-        : phone
-          ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND phone=${phone} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='phone' AND x.value=r.phone AND x.confidence='wrong') ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`
-          : [];
-    if (hit[0]) return hit[0].person;
-    // Else a point a source saw on one person only (`contact`, sure or likely, not refused by a founder).
     const [kind, value] = slug ? ["linkedin", slug] : r.includes("@") ? ["email", r.toLowerCase()] : phone ? ["phone", phone] : [null, null];
     if (!kind) return null;
+    const hit = await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND ${raw(kind)}=${value} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind=${kind} AND x.value=r.${raw(kind)} AND x.confidence='wrong') ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`;
+    if (hit[0]) return hit[0].person;
+    // Else a point a source saw on one person only (`contact`, sure or likely, not refused by a founder).
     const seen = await this.q<{ person: string }>`SELECT DISTINCT person FROM contact c WHERE workspace_id=${w} AND kind=${kind} AND value=${value} AND confidence IN ('sure','likely')
       AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong') LIMIT 2`;
     return seen.length === 1 ? seen[0]!.person : null;
@@ -442,9 +436,7 @@ export class Store {
 
   /** In the order they were first written. */
   async records(person?: string): Promise<RecordRow[]> {
-    return person
-      ? this.q<RecordRow>`SELECT ${RECORD} FROM record WHERE workspace_id=${this.workspace} AND person=${person} ORDER BY seq`
-      : this.q<RecordRow>`SELECT ${RECORD} FROM record WHERE workspace_id=${this.workspace} ORDER BY seq`;
+    return this.q<RecordRow>`SELECT ${RECORD} FROM record WHERE workspace_id=${this.workspace} AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ORDER BY seq`;
   }
 
   // ---- the ledger
@@ -608,11 +600,6 @@ export class Store {
       FROM sync s WHERE workspace_id=${this.workspace} GROUP BY workspace_id, source`;
   }
 
-  /** What was logged, by channel: lines and the newest written; where a source no pass reads shows (mailboxes, WhatsApp, calls). */
-  async channels(): Promise<{ channel: string; lines: number; lastAt: string }[]> {
-    return this.q`SELECT channel, count(*)::int AS lines, max(logged_at) AS "lastAt" FROM touch WHERE workspace_id=${this.workspace} AND removed=0 AND play<>${MERGE_PLAY} GROUP BY channel ORDER BY 3 DESC`;
-  }
-
   /**
    * Each source's last event, as it happened (never later than now: a planned day is not an event): the newest signal
    * it gave, line its connector wrote, call it recorded or record it first showed. A source's own name, as configured.
@@ -715,9 +702,10 @@ export class Store {
    * its origin is unknown) comes back fenced.
    */
   async query(sql: string, limit: number): Promise<{ columns: string[]; rows: Record<string, unknown>[]; truncated: boolean }> {
+    if (!/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(select|with|values|table|\()/i.test(sql)) throw new Error("only a SELECT reads the book: this statement is not one");
     if (OFF_THE_BOOK.test(sql)) throw new Error("this SELECT names something outside the book (a `pg_` name, a setting, a function that runs SQL from text, a `U&` escape)");
     const door = await reader(this.db);
-    const origin = await this.origins();
+    const origin = (await this.catalogue()).origins;
     const c = await door.pool.connect();
     try {
       await c.query("BEGIN READ ONLY");
@@ -742,31 +730,25 @@ export class Store {
 
   /** A line's id as an assistant reads it: this workspace's own, saying nothing of how many lines every book holds. */
   lineOf(seq: string | number): string {
-    return `l${createHash("sha256").update(`${this.workspace}:${seq}`).digest("hex").slice(0, 10)}`;
+    return `l${sha(`${this.workspace}:${seq}`).slice(0, 10)}`;
   }
 
   /** The book's tables and their columns, in order: what an assistant's SELECT may name, told when one names something else. */
   async bookColumns(): Promise<Record<string, string[]>> {
-    const held = this.db as Db & { bookColumns?: Record<string, string[]> };
-    if (held.bookColumns) return held.bookColumns;
-    const rows = (await this.db.pool.query<{ relname: string; attname: string }>(
-      "SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relname = ANY($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'workspace_id' ORDER BY c.relname, a.attnum",
-      [[...BOOK_TABLES]],
-    )).rows;
-    const out: Record<string, string[]> = {};
-    for (const r of rows) (out[r.relname] ??= []).push(r.attname);
-    return (held.bookColumns = out);
+    return (await this.catalogue()).columns;
   }
 
-  /** `<table oid>.<column number>` → `table.column`, for the book's tables. */
-  private async origins(): Promise<Map<string, string>> {
-    const held = this.db as Db & { origins?: Map<string, string> };
-    if (held.origins) return held.origins;
+  /** The book's columns, read once a pool. */
+  private async catalogue(): Promise<{ columns: Record<string, string[]>; origins: Map<string, string> }> {
+    const held = this.db as Db & { catalogue?: { columns: Record<string, string[]>; origins: Map<string, string> } };
+    if (held.catalogue) return held.catalogue;
     const rows = (await this.db.pool.query<{ t: number; n: number; relname: string; attname: string }>(
-      "SELECT c.oid::int AS t, a.attnum::int AS n, c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relname = ANY($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0",
+      "SELECT c.oid::int AS t, a.attnum::int AS n, c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relname = ANY($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0 AND NOT a.attisdropped ORDER BY c.relname, a.attnum",
       [[...BOOK_TABLES]],
     )).rows;
-    return (held.origins = new Map(rows.map((r) => [`${r.t}.${r.n}`, `${r.relname}.${r.attname}`])));
+    const columns: Record<string, string[]> = {};
+    for (const r of rows) if (r.attname !== "workspace_id") (columns[r.relname] ??= []).push(r.attname);
+    return (held.catalogue = { columns, origins: new Map(rows.map((r) => [`${r.t}.${r.n}`, `${r.relname}.${r.attname}`])) });
   }
 }
 

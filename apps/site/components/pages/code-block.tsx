@@ -16,7 +16,7 @@ export function CodeBlock({ code, label }: { code: string; label: string }) {
           <span aria-hidden={!done}>Copied</span>
         </button>
       </figcaption>
-      <pre tabIndex={0}><code>{code}</code></pre>
+      <pre><code>{code}</code></pre>
     </figure>
   );
 }

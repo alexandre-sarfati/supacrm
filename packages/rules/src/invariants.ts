@@ -25,7 +25,7 @@ import { nameKey } from "./twin.ts";
 import { closedOf, nextActionOf } from "./touches.ts";
 import type { Priority, Score, Stage, Touch } from "./types.ts";
 
-export const INVARIANTS = ["no_brief", "no_next_action", "deal_no_next_step", "overdue", "not_an_owner", "misfiled", "inbound_unanswered", "request_no_owner", "both_lanes", "debt_unsettled", "maybe_same"] as const;
+const INVARIANTS = ["no_brief", "no_next_action", "deal_no_next_step", "overdue", "not_an_owner", "misfiled", "inbound_unanswered", "request_no_owner", "both_lanes", "debt_unsettled", "maybe_same"] as const;
 export type Invariant = (typeof INVARIANTS)[number];
 
 export const INVARIANT_WORDS: Record<Invariant, string> = {

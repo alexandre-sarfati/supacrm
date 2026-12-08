@@ -1,6 +1,5 @@
 import { Container } from "@/components/primitives/layout";
 import { GUIDES } from "@/lib/guides";
-import { RIVALS, rivalPath } from "@/lib/rivals";
 import { Wordmark } from "@/components/landing/wordmark";
 import { LIVE } from "@/lib/channels";
 import { channelPath } from "@/lib/channel-pages";
@@ -28,7 +27,7 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
     {
       id: "footer-learn",
       title: "Learn",
-      links: [["/docs", "Docs"], [COMPARE_PAGE.page.path, "supacrm or a classic CRM"], ...RIVALS.map((r) => [rivalPath(r), `supacrm vs ${r.name}`] as const), ...GUIDES.map((g) => [g.path, g.name] as const), ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
+      links: [["/docs", "Docs"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
     },
     { id: "footer-legal", title: "Legal", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
   ] as const;

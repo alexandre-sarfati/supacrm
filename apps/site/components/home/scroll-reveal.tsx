@@ -11,7 +11,7 @@ import { motionWelcome } from "@/lib/motion";
  * Calls `onIn` the first time `ref` scrolls into view, and returns whether motion is on for it (false on the server,
  * without an observer, with reduced motion or for a crawler: the piece then stays as the server drew it).
  */
-export function useFirstInView(ref: RefObject<Element | null>, onIn: () => void, rootMargin = "0px 0px -5% 0px"): boolean {
+function useFirstInView(ref: RefObject<Element | null>, onIn: () => void, rootMargin = "0px 0px -5% 0px"): boolean {
   const [on, setOn] = useState(false);
   const cb = useRef(onIn);
   cb.current = onIn;

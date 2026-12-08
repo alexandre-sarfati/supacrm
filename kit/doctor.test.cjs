@@ -30,6 +30,6 @@ test("the report names each connector that failed the session, and says nothing 
 	fs.writeFileSync(`${log}.err`, 'Warning: MCP server "calendar" failed to connect: Transport not connected; its tools are unavailable for this run.\n');
 	fs.appendFileSync(`${log}.jsonl`, `${JSON.stringify({ type: "tool_execution_end", toolName: "mcp__gmail_get_thread", isError: true, result: { content: [{ type: "text", text: "MCP failure\nserver: gmail\ntool: get_thread\ntransport: stdio\nstage: receive\nfailure: eof\nretryable: no\nmessage: MCP subprocess exited with code 1 before responding\n/kit/names.cjs:41" }] } })}\n`);
 	// A tool that refuses (the book's own error) is no broken connector.
-	fs.appendFileSync(`${log}.jsonl`, `${JSON.stringify({ type: "tool_execution_end", toolName: "mcp__gtmsync_log", isError: true, result: { content: [{ type: "text", text: '{"ok":false,"error":"nobody"}' }] } })}\n`);
+	fs.appendFileSync(`${log}.jsonl`, `${JSON.stringify({ type: "tool_execution_end", toolName: "mcp__supacrm_log", isError: true, result: { content: [{ type: "text", text: '{"ok":false,"error":"nobody"}' }] } })}\n`);
 	assert.equal(report(), "Broken: connectors failed in the session: calendar (did not connect: Transport not connected); gmail (broke on a call: MCP subprocess exited with code 1 before responding).");
 });

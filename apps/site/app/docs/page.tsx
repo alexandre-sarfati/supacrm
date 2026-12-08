@@ -82,7 +82,7 @@ export default function Docs() {
     >
       <Container>
         <div className="docs">
-          <aside className="docs-side">
+          <div className="docs-side">
             <nav aria-label="Docs">
               <div className="docs-group">
                 <p>Get started</p>
@@ -113,7 +113,7 @@ export default function Docs() {
                 </ul>
               </div>
             </nav>
-          </aside>
+          </div>
 
           <div className="docs-main">
             <nav className="docs-mobile-nav" aria-label="On this page">
@@ -179,9 +179,9 @@ export default function Docs() {
             </section>
           </div>
 
-          <aside className="docs-toc">
+          <div className="docs-toc">
             <DocsToc items={SECTIONS} />
-          </aside>
+          </div>
         </div>
       </Container>
     </SeoPage>

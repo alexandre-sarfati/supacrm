@@ -1,7 +1,7 @@
 import { ASSISTANTS } from "@/lib/install";
 import { CHANNEL_PAGES, CHANNELS_HUB, STACK, STACK_VIA, channelPath, channelText, updatedLine } from "@/lib/channel-pages";
 import { GUIDES, guideText } from "@/lib/guides";
-import { RIVALS, rivalPath, rivalText } from "@/lib/rivals";
+import { GLANCE, RIVAL_LIST, RIVALS, rivalPath, rivalText } from "@/lib/rivals";
 import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, PRIVACY_PAGE, TERMS_PAGE } from "@/lib/pages";
 import { CONTACT_LABEL, ISSUES_URL, LICENSE, MCP_URL, PRODUCT_NAME, REPO_PUBLIC, REPO_URL, SITE_URL } from "@/lib/site";
 
@@ -81,7 +81,7 @@ ${STACK.map((g) => `- ${g.group}: ${g.tools.map((t) => (t.slug ? `[${t.name}](${
 - [Docs](${SITE_URL}${DOCS_PAGE.path}): add the MCP server by hand in each assistant, check it is connected, self-host.
 - [Channels](${SITE_URL}${CHANNELS_PAGE.path}): every channel that connects today, and how.
 ${CHANNEL_PAGES.map((c) => `- [${c.name}](${SITE_URL}${channelPath(c.slug)}): ${c.description}`).join("\n")}
-- [Compare](${SITE_URL}${COMPARE_PAGE.page.path}): ${PRODUCT_NAME} vs a traditional CRM, and when to pick each.
+- [Compare](${SITE_URL}${COMPARE_PAGE.page.path}): ${PRODUCT_NAME} vs ${RIVAL_LIST} or a traditional CRM, and when to pick each.
 ${RIVALS.map((r) => `- [${PRODUCT_NAME} vs ${r.name}](${SITE_URL}${rivalPath(r)}): ${r.description}`).join("\n")}
 ${GUIDES.map((g) => `- [${g.name}](${SITE_URL}${g.path}): ${g.description}`).join("\n")}
 - [Privacy](${SITE_URL}${PRIVACY_PAGE.page.path}): what ${PRODUCT_NAME} keeps, and how to have it deleted.
@@ -110,10 +110,24 @@ const hub = [
 ].join("\n");
 
 const cw = COMPARE_PAGE.words;
+const ch = COMPARE_PAGE.hub;
 const compare = [
-  `## ${cw.h1} (${SITE_URL}${COMPARE_PAGE.page.path})`,
+  `## ${ch.h1} (${SITE_URL}${COMPARE_PAGE.page.path})`,
   "",
   updatedLine(COMPARE_PAGE.page.updated) + ".",
+  "",
+  ch.answer,
+  "",
+  "In short:",
+  ...ch.tldr.map((x) => `- ${x}`),
+  "",
+  `### ${ch.glanceTitle}`,
+  "",
+  `| | ${GLANCE.cols.join(" | ")} |`,
+  `|---|${GLANCE.cols.map(() => "---").join("|")}|`,
+  ...GLANCE.rows.map((r) => `| ${r.what} | ${r.cells.join(" | ")} |`),
+  "",
+  `### ${PRODUCT_NAME} vs a classic CRM (${SITE_URL}${COMPARE_PAGE.page.path}#classic-crm)`,
   "",
   cw.answer,
   "",
@@ -144,4 +158,4 @@ const compare = [
 ].join("\n");
 
 /** llms-full.txt: the guide, then every page's words in full, from the same records the pages render (lib/pages.ts, lib/channel-pages.ts). */
-export const LLMS_FULL_TXT = [LLMS_TXT.trimEnd(), "", "# The pages, in full", "", hub, "", ...CHANNEL_PAGES.flatMap((c) => [channelText(c, SITE_URL), ""]), compare, "", ...RIVALS.flatMap((r) => [rivalText(r, SITE_URL, updatedLine(r.updated)), ""]), ...GUIDES.flatMap((g) => [guideText(g, SITE_URL), ""]), legal(PRIVACY_PAGE), "", legal(TERMS_PAGE), ""].join("\n");
+export const LLMS_FULL_TXT = [LLMS_TXT.trimEnd(), "", "# The pages, in full", "", hub, "", ...CHANNEL_PAGES.flatMap((c) => [channelText(c, SITE_URL), ""]), compare, "", ...RIVALS.flatMap((r) => [rivalText(r, SITE_URL, updatedLine(r.checked).replace("Last updated ", "")), ""]), ...GUIDES.flatMap((g) => [guideText(g, SITE_URL), ""]), legal(PRIVACY_PAGE), "", legal(TERMS_PAGE), ""].join("\n");

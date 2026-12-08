@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { BookRow, BookView } from "@gtmsync/core/view/book";
 import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
-import { Ringed } from "./ring";
+import { Avatar } from "./ui/avatar";
 
 /** Where a letter after G goes. */
 const GO: Record<string, string> = { p: "/pipeline", e: "/people", a: "/activity", s: "/support", c: "/channels", t: "/settings" };
@@ -81,7 +81,7 @@ export function Ask() {
   useEffect(() => {
     if (!open || book) return;
     let live = true;
-    fetch("/view/people", { headers: { accept: "application/json" } })
+    fetch("/view/people?shown=200", { headers: { accept: "application/json" } })
       .then((r) => (r.ok ? (r.json() as Promise<BookView>) : null))
       .then((v) => { if (!live) return; zone.current = v?.timezone ?? "UTC"; setBook(v?.rows ?? []); })
       .catch(() => live && setBook([]));
@@ -133,7 +133,7 @@ export function Ask() {
       id: `${group}:${r.key}`,
       group,
       run: go(`${beside}?p=${encodeURIComponent(r.key)}`),
-      draw: <><Ringed name={r.name} ways={r.ways} size={22} src={r.avatar} /><b>{r.name}</b><span className="truncate text-ink-3">{r.sub}</span><span className="pal-fact">{fact}</span></>,
+      draw: <><Avatar name={r.name} size={22} src={r.avatar} /><b>{r.name}</b><span className="truncate text-ink-3">{r.sub}</span><span className="pal-fact">{fact}</span></>,
     });
     const said = (r: BookRow) => (r.last ? (r.last.quoted && r.last.quote ? <q>{r.last.quote}</q> : r.last.act) : null);
     const plan = (r: BookRow) => (r.next ? <><em data-tone={r.next.late || r.next.today ? "now" : undefined}>{dueText(r.next, zone.current)}</em> {r.next.first ?? r.next.channelWords}</> : null);

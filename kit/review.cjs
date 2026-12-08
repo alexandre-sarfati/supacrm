@@ -11,6 +11,7 @@ const path = require("node:path");
 
 const crm = require("./mcp/book.cjs");
 const gmail = require("./mcp/gmail.cjs");
+const { mapLimited } = require("./conversations.cjs");
 const names = crm.names;
 const INSTANCE = names.instance();
 const TZ = process.env.KIT_TZ || INSTANCE.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -30,13 +31,6 @@ const plain = crm.unfence;
 // Mail no person wrote: never a conversation (sweep.md, Never logged, the part a rule can decide).
 const ROBOT = /^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?|bounces?|billing|invoices?|receipts?|support|help|care|team|hello|news|newsletter|info|accounts?|security|alerts?|dmarc|calendar)([._+-][^@]*)?@|@(.*\.)?(google|stripe|vercel|github|instantly|cal|calendly|linkedin|discord|slack|notion|apple|paypal|qonto|anthropic|postmarkapp|withorb|mailinblack)\.(com|ai|io|co)$/i;
 const AUTO_SUBJECT = /^(automatic reply|auto(matic)?[- ]?reply|out of office|réponse automatique|absence|abwesenheit|undeliverable|delivery status notification|accepted:|declined:|invitation:|updated invitation)/i;
-
-async function mapLimited(items, fn, width = 4) {
-	const out = new Array(items.length);
-	let next = 0;
-	await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
-	return out;
-}
 
 /** Every message a Gmail search matches, with the headers the review reads. */
 async function messages(query) {

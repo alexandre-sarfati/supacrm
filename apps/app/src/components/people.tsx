@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Download, Search, Users } from "lucide-react";
 import { MOVES } from "@gtmsync/core/http/people";
-import { bookHref } from "@gtmsync/core/view/book";
+import { BOOK_PAGE, bookHref } from "@gtmsync/core/view/book";
 import type { BookQuery, BookRow, BookSort, BookView } from "@gtmsync/core/view/book";
 import { n } from "@gtmsync/core/view/words";
 import { agoShort, dueWords, safeHref, whoseFilter } from "@gtmsync/core/web/page";
 import { act } from "@/app/people/actions";
 import { tidyLine, tidySub } from "@/lib/tidy";
 import { STAGE_DOT } from "./board";
-import { FirstBook } from "./book";
 import { OpenLink } from "./open";
 import { AllCheck, BulkBar, RowCheck, SavedViews, SelectProvider } from "./people-select";
-import { Mark, Ringed, Tile, lineMark } from "./ring";
-import { Empty } from "./shell";
+import { Mark, Tile, lineMark } from "./marks";
+import { Empty, FirstRun } from "./shell";
 import { Avatar } from "./ui/avatar";
 import { Segment, Segments } from "./ui/segment";
 
@@ -31,7 +30,7 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
     <li className="ppl-item" data-current={c.cur === r.key ? "" : undefined}>
       <span className="ppl-check"><RowCheck k={r.key} name={r.name} /></span>
       <span className="ppl-who">
-        <Ringed name={r.name} ways={r.ways} size={24} src={r.avatar && safeHref(r.avatar)} />
+        <Avatar name={r.name} size={24} src={r.avatar && safeHref(r.avatar)} />
         <span className="min-w-0">
           <OpenLink href={c.open(r.key)} current={c.cur === r.key} className="ppl-row">{r.name}</OpenLink>
           {tidySub(r.sub) && <span className="ppl-sub">{tidySub(r.sub)}</span>}
@@ -49,7 +48,7 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
       <span className="ppl-last">
         {r.last && mark ? <><Mark way={mark} /><span data-theirs={r.last.theirs ? "" : undefined}>{quote ? <q>{tidyLine(quote)}</q> : tidyLine(r.last.act)}</span></> : <span className="ppl-none">Nothing said yet</span>}
       </span>
-      <span className="ppl-owner">{r.owner && <Avatar name={r.owner.name} src={r.owner.avatar && safeHref(r.owner.avatar)} className="size-5 text-[9px]" />}</span>
+      <span className="ppl-owner">{r.owner && <Avatar name={r.owner.name} src={r.owner.avatar && safeHref(r.owner.avatar)} size={20} labelled />}</span>
       <time className="ppl-when" dateTime={r.last?.at}>{r.last ? agoShort(new Date(r.last.at), c.now, c.tz) : ""}</time>
     </li>
   );
@@ -72,7 +71,7 @@ function Head({ q, sort, className, children }: { q: BookQuery; sort: BookSort; 
  * as a file. A person opens beside it.
  */
 export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /** The member looking; null on a read key. */ me: string | null; /** The line to paste, for a workspace with nobody in it. */ setup?: string }) {
-  if (book.total === 0) return <FirstBook setup={setup} />;
+  if (book.total === 0) return <FirstRun icon={Users} title="Everyone you talk to, one row each" setup={setup}>Each person gets one row with every email, number and profile of theirs, and what was said last. Your AI and your channels fill it: it starts with one paste.</FirstRun>;
   const q = book.query;
   const whose = book.owners.find((o) => o.key === q.owner)?.key ?? null;
   const filtered = Boolean(q.q || q.stage || q.owner || q.next || q.way);
@@ -135,7 +134,12 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
             {q.q ? "Try a first name, a company or an email. Or say it to your AI: it adds people as you talk about them." : <Link className="link" href="/people" scroll={false}>Show everybody</Link>}
           </Empty>
         )}
-        {book.found > book.rows.length && <p className="mt-[var(--s-3)] px-[var(--page-x)] text-[13px] text-ink-3">{n(book.found - book.rows.length)} more: narrow the list or search to see them. <a className="link" href={csv} download>The file holds everybody.</a></p>}
+        {book.found > book.rows.length && (
+          <p className="mt-[var(--s-3)] flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[var(--page-x)] text-[13px] text-ink-3">
+            <Link className="link font-medium text-ink" href={bookHref(q, { shown: book.rows.length + BOOK_PAGE })} scroll={false}>Show {n(Math.min(BOOK_PAGE, book.found - book.rows.length))} more</Link>
+            <span>{n(book.found - book.rows.length)} not shown. <a className="link" href={csv} download>The file holds everybody.</a></span>
+          </p>
+        )}
       </div>
       <BulkBar act={act} me={me} csv={csv} members={book.members.map((m) => ({ key: m.key, name: m.name }))} moves={Object.entries(MOVES).map(([id, m]) => ({ id, title: m.title, says: m.says }))} />
     </SelectProvider>

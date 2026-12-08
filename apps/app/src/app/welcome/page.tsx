@@ -23,7 +23,7 @@ const label = "grid min-w-0 gap-1.5 text-[14px] font-medium text-ink";
 const go = buttonVariants({ size: "default" });
 const REPO = "https://github.com/alexandre-sarfati/supacrm";
 
-/** A step of the page: its number in a disc (a check once the book says it is done), the site's headline, one sentence. */
+/** A step of the page: its number in a disc (a check once the book says it is done), its title, one sentence. */
 function Step({ id, n, done, state, title, about, children }: { id: string; n: number; done: boolean; state: string; title: React.ReactNode; about: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 border-t border-line py-10 sm:grid sm:grid-cols-[44px_minmax(0,1fr)] sm:gap-x-5">
@@ -32,7 +32,7 @@ function Step({ id, n, done, state, title, about, children }: { id: string; n: n
       </span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id={`${id}-title`} className="headline text-[28px] leading-8">{title}</h2>
+          <h2 id={`${id}-title`} className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">{title}</h2>
           <span className={cn("label-mono", done && "text-ink")}>{state}</span>
         </div>
         <p className="mt-2 max-w-[60ch] text-[16px] leading-6 text-ink-2">{about}</p>
@@ -75,11 +75,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const code = "rounded-sm bg-wash px-1.5 py-0.5 font-mono text-[13px] text-ink";
   const first = v.me.name.split(/\s+/)[0];
   return (
-    <AppShell tab="pipeline">
+    <AppShell tab={null}>
       <main className="mx-auto max-w-[860px] px-[var(--page-x)] pt-[var(--s-7)] pb-[var(--s-9)]">
         <header className="pb-10">
           <p className="label-mono">{v.workspace.name} · ready</p>
-          <h1 className="headline mt-3 text-[40px] leading-[44px] sm:text-[56px] sm:leading-[60px]">{first}, give your assistant <em>a memory for people.</em></h1>
+          <h1 className="mt-3 text-[28px] leading-[34px] font-semibold tracking-[-0.02em] text-ink sm:text-[34px] sm:leading-[40px]">{first}, give your assistant a memory for people.</h1>
           <p className="mt-4 max-w-[52ch] text-[17px] leading-[26px] text-ink-2 sm:text-[19px] sm:leading-7">Paste one line. From then on it knows everyone you talk to: who they are, what they said, what you promised.</p>
         </header>
 
@@ -87,7 +87,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           <CopyLine ink text={setupLine(origin, mcp)} label="The setup line" />
           <div>
             <p className="label-mono">Then just ask</p>
-            <ul className="mt-3 space-y-2 font-editorial text-[20px] leading-7 text-ink italic">
+            <ul className="mt-3 space-y-2 text-[16px] leading-6 text-ink">
               <li>“I just talked to Jane Doe. She wants a price by Friday.”</li>
               <li>“Brief me on Jane before my 3pm.”</li>
               <li>“What did I promise Jane?”</li>
@@ -102,8 +102,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
               <p className={fine}>One address for every assistant. The first call opens a sign-in page here, and you press Allow.</p>
               <CopyLine text={mcp} label="The address" className="mt-2.5" />
             </div>
-            <Way name="Claude" how="Settings, then Connectors, then Add custom connector. Paste the address, press Add, then Connect and Allow." />
-            <Way name="ChatGPT" how="Settings, then Apps & Connectors, then Advanced: turn on Developer mode. Create a connector with the address and OAuth, then sign in." />
+            <Way name="Claude" how="At claude.ai/customize/connectors, press Add, then Add custom connector. Paste the address, press Add, then Connect and Allow." />
+            <Way name="ChatGPT" how="At chatgpt.com/plugins, press +, then Add custom MCP server. Paste the address, pick OAuth, tick the warning, press Create as a plugin, then sign in." />
             <Way name="Claude Code" how="Run it in a terminal. Then type /mcp in Claude Code and pick Authenticate.">
               <CopyLine text={`claude mcp add --transport http ${server} ${mcp}`} label="The Claude Code command" />
             </Way>

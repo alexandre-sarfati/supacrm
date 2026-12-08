@@ -60,3 +60,30 @@ export function tokenOf(env: Record<string, string | undefined>, tokenEnv: strin
   if (!token) throw new Error(`${name}: no token (set \`tokenEnv\` in its source, and that variable in the environment)`);
   return token;
 }
+
+/** A string's trimmed text; null for anything else, or nothing but spaces. */
+export const textOf = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** A source option that is a list of words (`include`, `exclude`): its non-empty strings. */
+export const wordsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((w): w is string => typeof w === "string" && w.trim() !== "") : []);
+
+/** A moment as a tool writes it: ISO, or seconds or milliseconds since 1970, as a string or a number; null for anything else. */
+export function momentOf(v: unknown): string | null {
+  const s = typeof v === "number" ? String(v) : textOf(v);
+  if (!s) return null;
+  const n = /^\d{9,13}(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  const d = Number.isNaN(n) ? new Date(s) : new Date(n < 1e11 ? n * 1000 : n);
+  return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2000 ? null : d.toISOString();
+}
+
+/** A LinkedIn profile address in any text, as one address: `https://www.linkedin.com/in/<slug>`, lower case. */
+export function profileUrl(v: unknown): string | null {
+  const m = typeof v === "string" ? /linkedin\.com\/in\/[^/?#\s]+/i.exec(v)?.[0] : undefined;
+  return m ? `https://www.${m.toLowerCase()}` : null;
+}
+
+/** LinkedIn's member id (`ACoA…`, in a `urn:li:fsd_profile:…`) as a profile address: the key a person is found by, whatever their address becomes. */
+export function memberUrl(urn: string | null | undefined): string | null {
+  const id = /(ACo[A-Za-z0-9_-]{10,})/.exec(urn ?? "")?.[1];
+  return id ? `https://www.linkedin.com/in/${id}` : null;
+}

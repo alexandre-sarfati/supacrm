@@ -121,13 +121,30 @@ export async function googleButton(req: Request, next: string, back: string | nu
       cookie: noNonce,
     };
   const nonce = randomBytes(24).toString("base64url");
-  const cookie = `${NONCE_COOKIE}=${nonceHash(nonce)}.${Buffer.from(next).toString("base64url")}${back ? `.${Buffer.from(back).toString("base64url")}` : ""}; HttpOnly; Secure; SameSite=Lax; Path=/login; Max-Age=${NONCE_S}`;
+  const cookie = nonceCookie(nonce, next, back, "Lax");
   // `hl=en`, `data-locale="en"`: Google's words follow the page, never the browser's language. Never signed in
   // without a tap: `auto_select` is off.
   const html = `<script src="https://accounts.google.com/gsi/client?hl=en" async></script>
 <div id="g_id_onload" data-client_id="${esc(clientId)}" data-login_uri="${esc(`${here}/login/google`)}" data-nonce="${nonce}" data-ux_mode="popup" data-context="signin" data-auto_prompt="true" data-auto_select="false" data-itp_support="true" data-use_fedcm_for_prompt="true" data-use_fedcm_for_button="true" data-cancel_on_tap_outside="false"></div>
 <div class="google"><div class="g_id_signin wide" data-type="standard" data-theme="filled_black" data-size="large" data-text="continue_with" data-shape="rectangular" data-logo_alignment="center" data-locale="en" data-width="320"></div><div class="g_id_signin narrow" data-type="standard" data-theme="filled_black" data-size="large" data-text="continue_with" data-shape="rectangular" data-logo_alignment="center" data-locale="en" data-width="280"></div></div>`;
   return { html, cookie };
+}
+
+/** The nonce cookie: its hash, `next`, and `back` when the sign-in is handed back to another origin of the app. */
+const nonceCookie = (nonce: string, next: string, back: string | null, site: "Lax" | "None") =>
+  `${NONCE_COOKIE}=${nonceHash(nonce)}.${Buffer.from(next).toString("base64url")}${back ? `.${Buffer.from(back).toString("base64url")}` : ""}; HttpOnly; Secure; SameSite=${site}; Path=/login; Max-Age=${NONCE_S}`;
+
+/**
+ * Google's own account picker for a browser relayed from an origin Google does not list (`googleHome`): no second
+ * button on this origin. Google posts the ID token (`id_token`) straight back to this origin's `/login/google`, a
+ * redirect address the client lists, from Google's site: the nonce cookie must cross sites (SameSite=None).
+ */
+export function googleRedirect(req: Request, next: string, back: string): { location: string; cookie: string } | null {
+  const clientId = googleClientId();
+  if (!clientId) return null;
+  const nonce = randomBytes(24).toString("base64url");
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: `${new URL(req.url).origin}/login/google`, response_type: "id_token", response_mode: "form_post", scope: "openid email profile", nonce, prompt: "select_account" });
+  return { location: `https://accounts.google.com/o/oauth2/v2/auth?${q}`, cookie: nonceCookie(nonce, next, back, "None") };
 }
 
 /** The Google identity a posted `credential` proves for this browser, where it goes next and the origin it is handed back to (null: here); the nonce is used once. */

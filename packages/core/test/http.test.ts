@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { createKey, createWorkspace, issueOpenTicket, putAsset, redeemLoginLink, redeemOpenTicket, Store } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
-import { PRODUCT } from "@gtmsync/rules/product";
 import { loadInstance } from "../src/config.ts";
 import { handle, screen } from "../src/http/app.ts";
 import { embeddedSession, readOnlySession } from "../src/http/settings.ts";
@@ -124,11 +123,6 @@ describe("over HTTP", () => {
     type Lines = { total: number; theirs: number; found: number; ways: { way: string; count: number }[]; lines: { name: string; theirs: boolean; key: string }[] };
     assert.equal((await call("/view/activity")).status, 401);
     assert.equal(((await (await call("/view/activity", { key: look })).json()) as Lines).total, 0, "a reminder is not something that happened");
-    // The names installs made before the rename still call: answered, never listed, and a person's words are left alone.
-    const old = (await (await rpc(own, "gtmsync_ask", { person: "a1@acme.fr" })).json()) as { result: { isError?: boolean; content: { text: string }[] } };
-    assert.equal(old.result.isError, undefined);
-    assert.match(old.result.content[0]!.text, /a1@acme\.fr/);
-    assert.equal(PRODUCT.current(`{"name":"gtmsync_log","arguments":{"note":"she said \\"name\\": \\"gtmsync_ask\\" and gtmsync_log"}}`), `{"name":"supacrm_log","arguments":{"note":"she said \\"name\\": \\"gtmsync_ask\\" and gtmsync_log"}}`);
     const said = await rpc(own, "supacrm_log", { person: "a1@acme.fr", done: { channel: "email", outcome: "replied", note: "Yes, send it over." } });
     assert.equal(((await said.json()) as { result: { isError?: boolean } }).result.isError, undefined);
     const lines = (await (await call("/view/activity", { key: look })).json()) as Lines;

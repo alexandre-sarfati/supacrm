@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { Lock, LockOpen, MoreHorizontal, Trash2 } from "lucide-react";
 import { act } from "@/app/people/actions";
 import { Button, buttonVariants } from "./ui/button";
 
 /**
- * The panel's menu: one item, "Delete person". Asked twice (the item, then the red button with their name): it erases
+ * The panel's menu. "Personal, not business" (a friend, family: a member's own call) takes them off the board and stops
+ * every reader, nothing deleted; "Business again" takes it back. "Delete person" is asked twice (the item, then the red button with their name): it erases
  * them for good, and only the workspace's owner may; anybody else is told so by the book itself.
  */
-export function PersonMenu({ person, name, close }: { person: string; name: string; close: string }) {
+export function PersonMenu({ person, name, close, personal }: { person: string; name: string; close: string; /** The channel said personal (`all`, the whole person), or null. */ personal: string | null }) {
   const router = useRouter();
   const [state, setState] = useState<"closed" | "menu" | "confirm">("closed");
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +33,12 @@ export function PersonMenu({ person, name, close }: { person: string; name: stri
       setState("closed");
       router.push(close, { scroll: false });
     });
+  const mark = () =>
+    start(async () => {
+      const res = await act({ do: "personal", key: person, channel: personal ?? "all", off: personal !== null });
+      if (!res.ok) return setError(res.message);
+      setState("closed");
+    });
   return (
     <div ref={box} className="relative ml-auto">
       <button type="button" aria-haspopup="menu" aria-expanded={state !== "closed"} aria-label="More" onClick={() => { setError(null); setState(state === "closed" ? "menu" : "closed"); }} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
@@ -39,7 +46,11 @@ export function PersonMenu({ person, name, close }: { person: string; name: stri
       </button>
       {state === "menu" && (
         <div role="menu" className="absolute top-10 right-0 z-20 min-w-44 rounded-lg border border-line bg-surface p-1 shadow-lg">
-          <button type="button" role="menuitem" autoFocus onClick={() => setState("confirm")} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-destructive hover:bg-wash">
+          <button type="button" role="menuitem" autoFocus disabled={busy} onClick={mark} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-ink hover:bg-wash">
+            {personal ? <LockOpen aria-hidden="true" className="size-4" /> : <Lock aria-hidden="true" className="size-4" />} {personal ? "Business again" : "Personal, not business"}
+          </button>
+          {error && <p role="alert" className="px-2.5 py-1 text-[13px] text-destructive">{error}</p>}
+          <button type="button" role="menuitem" onClick={() => setState("confirm")} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-destructive hover:bg-wash">
             <Trash2 aria-hidden="true" className="size-4" /> Delete person
           </button>
         </div>

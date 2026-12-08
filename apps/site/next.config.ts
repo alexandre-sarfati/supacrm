@@ -5,7 +5,9 @@ import type { NextConfig } from "next";
 // - productionBrowserSourceMaps false: the code is public in the repo, not on the site's domain.
 // - noindex on /_next/static: every deploy mints new asset URLs that otherwise pile up in Search Console.
 // - the security headers on every answer: no MIME sniffing, no framing of the site by another, a short referrer.
-// - /compare has one page today: it sends to it, until a second comparison makes it a hub.
+// - /compare/<crm> was one page per CRM until 2026-12-08: each now sends to its part of the one /compare page.
+// - /channels/<tool> was one page per tool until 2026-12-08: each now sends to its part of the one /channels page.
+//   Both leave the page's own share card (/<page>/opengraph-image) alone.
 // - devIndicators false: a screen shot in dev is the page and nothing else.
 // - globalNotFound: the 404 is app/global-not-found.tsx, drawn outside the root layout, so no page carries it.
 // - typescript: types are checked by `pnpm check` at the root, once, for every package.
@@ -34,7 +36,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async redirects() {
-    return [{ source: "/compare", destination: "/compare/classic-crm", permanent: false }];
+    return [
+      { source: "/compare/:crm((?!opengraph-image)[^/]+)", destination: "/compare#:crm", permanent: true },
+      { source: "/channels/:tool((?!opengraph-image)[^/]+)", destination: "/channels#:tool", permanent: true },
+    ];
   },
 };
 

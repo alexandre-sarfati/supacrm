@@ -29,8 +29,8 @@ import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
 import { readDetail } from "../connectors/feed.ts";
 import { filterOf, instantlyPush, ownerOfMailbox } from "../connectors/instantly.ts";
-import { linkedinPush } from "../connectors/linkedin.ts";
 import { signedBy } from "../connectors/signed.ts";
+import { wordsOf } from "../connectors/types.ts";
 import type { PushedCall } from "../connectors/calls.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { personPath } from "@gtmsync/rules";
@@ -208,14 +208,14 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
 async function mcp(c: Ctx, req: Request): Promise<Response> {
   const [mine, ours] = await Promise.all([allowed("mcp", `${c.who.workspace}:${c.who.member}`, TOOL_CALLS), allowed("mcp", c.who.workspace, WORKSPACE_CALLS)]);
   if (!mine || !ours) return json({ jsonrpc: "2.0", error: { code: -32029, message: `more than ${mine ? `${WORKSPACE_CALLS} calls a minute for the workspace` : `${TOOL_CALLS} calls a minute`}: wait a minute` }, id: null }, 429, { ...CORS, "retry-after": String(61 - new Date().getSeconds()) });
-  // Stateless: a server and a transport per request, the answer as JSON, no session and no stream.
+  // Stateless: a server and a transport per request, the answer as JSON, no session and no stream (only POST reaches here).
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  // A write changes the book: what Redis kept of it is stale from now. A read costs one counter more; simpler than asking each tool.
   // Settings says when each member's assistant last called (at most one write a minute).
   const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), await c.env()).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
-  const sent = PRODUCT.current(await req.text());
+  const sent = await req.text();
   if (first) measure("first_mcp_call", { client: mcpClientOf(sent) });
-  const res = await transport.handleRequest(new Request(req.url, { method: req.method, headers: req.headers, ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: sent }) }));
+  const res = await transport.handleRequest(new Request(req.url, { method: "POST", headers: req.headers, body: sent }));
+  // A write changes the book: what Redis kept of it is stale from now. A read costs one counter more; simpler than asking each tool.
   if (sent.includes(`"${PRODUCT.tool.log}"`)) await touched(c.store.workspace);
   for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
   return res;
@@ -337,9 +337,9 @@ const PUSHED: Record<string, true> = { calls: true, linkedin: true, calcom: true
  * A source's push: the workspace by its slug, the source by its name (a source of a `PUSHED` type with
  * `webhook: true`), proved by its secret (the workspace's secret named by the source's `tokenEnv`). A recorder sends
  * it as the bearer, with `{ calls: [...] }` in the book's own shape or, for `provider: "upmeet"`, one meeting read back
- * (`upmeetCall`); Instantly sends it as the bearer too, one event a request (`instantlyPush`). A LinkedIn account's
- * tool signs each event with it (Standard Webhooks, `linkedinPush`), cal.com each booking (`calcomPush`). Answers
- * what became of each.
+ * (`upmeetCall`); Instantly sends it as the bearer too, one event a request (`instantlyPush`). BeReach signs each
+ * LinkedIn event with it (Standard Webhooks) and the event is read as the `bereach` door reads it (`book/any.ts`);
+ * cal.com signs each booking (`calcomPush`). Answers what became of each.
  */
 async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
   // A tool that checks an address before saving it (a HEAD, a GET) is told the door is there; nothing is read.
@@ -371,9 +371,13 @@ async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
     await touched(w.id);
     return json({ ok: true, calls: taken, kept: taken.filter((t) => t.kept).length, dropped: taken.filter((t) => !t.kept).length });
   }
+  if (source.type === "linkedin") {
+    const taken = await takeAny(store, cfg, source.name ?? source.type, body, raw, new Date());
+    if (taken.some((t) => t.status === "landed")) await touched(w.id);
+    return json({ ok: true, events: taken });
+  }
   const push =
-    source.type === "linkedin" ? linkedinPush(body)
-    : source.type === "calcom" ? calcomPush(body, { timezone: cfg.timezone, exclude: Array.isArray(source.exclude) ? source.exclude.filter((w): w is string => typeof w === "string") : [] })
+    source.type === "calcom" ? calcomPush(body, { timezone: cfg.timezone, exclude: wordsOf(source.exclude) })
     : instantlyPush(body, filterOf(source));
   // An event the book keeps nothing of (a test, a ping, another campaign's) is answered all the same: the address works.
   if (!push) return json({ ok: true, kept: false });

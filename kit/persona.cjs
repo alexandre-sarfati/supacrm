@@ -135,24 +135,20 @@ async function judge(texts, cfg, cache) {
 	const sys = system(cfg);
 	const todo = [...new Set(texts)].filter(t => !cache[keyOf(model, sys, t)]);
 	const groups = Array.from({ length: Math.ceil(todo.length / BATCH) }, (_, i) => todo.slice(i * BATCH, i * BATCH + BATCH));
-	let next = 0, failed = 0;
-	const worker = async () => {
-		while (next < groups.length) {
-			const g = groups[next++];
-			for (let attempt = 1; ; attempt++) {
-				try {
-					const { result } = await x.claude(g.map((t, i) => `Person ${i}:\n${t}`).join("\n\n"), sys, model);
-					const got = JSON.parse(/\{[\s\S]*\}/.exec(result)[0]).people ?? [];
-					for (const v of got) if (g[v.i] !== undefined) cache[keyOf(model, sys, g[v.i])] = { persona: v.persona, confidence: Number(v.confidence) || 0, stance: v.stance ?? "unknown", evidence: cut(v.evidence, 200) };
-					break;
-				} catch (e) {
-					if (attempt >= 3) { failed += g.length; break; }
-					await new Promise(r => setTimeout(r, 4000 * attempt));
-				}
+	let failed = 0;
+	await x.mapLimited(groups, async g => {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				const { result } = await x.claude(g.map((t, i) => `Person ${i}:\n${t}`).join("\n\n"), sys, model);
+				const got = x.jsonOf(result).people ?? [];
+				for (const v of got) if (g[v.i] !== undefined) cache[keyOf(model, sys, g[v.i])] = { persona: v.persona, confidence: Number(v.confidence) || 0, stance: v.stance ?? "unknown", evidence: cut(v.evidence, 200) };
+				break;
+			} catch (e) {
+				if (attempt >= 3) { failed += g.length; break; }
+				await new Promise(r => setTimeout(r, 4000 * attempt));
 			}
 		}
-	};
-	await Promise.all(Array.from({ length: WORKERS }, worker));
+	}, WORKERS);
 	return { verdictOf: t => cache[keyOf(model, sys, t)] ?? null, model, failed };
 }
 

@@ -36,6 +36,7 @@ Two commands follow it, both `--dry` first:
 ## Guard rules
 
 - It contacts nobody, ever: no command here sends, books or calls.
+- A friend's or a relative's conversation is not business, and only the founder says which: "X is personal" is one `log` (`{"person": "X", "personal": {"channel": "all"}, "by": "human"}`, `kit/human-decisions.md`), after which no reader opens it. A teammate's own numbers are listed in the instance file (`members.<member>.phones`) and never read.
 - No paid lookup: never find a phone number or an email, never pay for a read of the market map. A channel without its key is said `not read`, and stays so.
 - `not read` is not "nothing new": tell the founder which channel, with the doctor's fix (`kit/run.sh doctor`).
 - Attach a conversation to a person only when `reconcile.cjs` does: a wrong attach mixes two people's past. Unsure is a question in his `today.md`, answered in chat (`next.cjs --answer "<handle> A|B"`).

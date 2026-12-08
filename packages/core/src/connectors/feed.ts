@@ -1,10 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { SourceConfig } from "./types.ts";
 import { fence } from "@gtmsync/rules/fence";
 import { assertFeed } from "@gtmsync/rules/feed";
 import type { Feed, FeedPerson } from "@gtmsync/rules/feed";
-import type { Connector, SignalInput } from "./types.ts";
+import type { Connector, SignalInput, SourceConfig } from "./types.ts";
 
 /** The product's door: anything that answers the feed's shape (docs/architecture.md, "The feed"), from a file or an https URL. */
 async function readFeed(name: string, location: string, token: string | null): Promise<Feed> {

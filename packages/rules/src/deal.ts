@@ -11,7 +11,7 @@ import type { Touch } from "./types.ts";
 
 /** What the amount buys: once, each month, or the first month of something that goes on. */
 export const PROPOSAL_PERS = ["once", "month", "first_month"] as const;
-export type ProposalPer = (typeof PROPOSAL_PERS)[number];
+type ProposalPer = (typeof PROPOSAL_PERS)[number];
 
 export type Proposal = {
   /** The document's own reference ("BR-D-2026-001"), when it has one. */

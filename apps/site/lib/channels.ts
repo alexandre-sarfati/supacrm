@@ -6,9 +6,9 @@
 // - "live": connects today, with a connection of its own;
 // - "webhook": the tool's own webhook, pointed at the workspace's door, with a ready mapping (docs/channels);
 // - "file": an export file of people, imported.
-export type Channel = { id: string; name: string; color: string; via: "live" | "webhook" | "file"; /** its guide: /channels/<page> (lib/channel-pages.ts) */ page: string };
+export type Channel = { id: string; name: string; color: string; via: "live" | "webhook" | "file"; /** its part of /channels: /channels#<page> (lib/channel-pages.ts) */ page: string };
 
-export const CHANNELS: readonly Channel[] = [
+const CHANNELS: readonly Channel[] = [
   { id: "gmail", name: "Gmail", color: "#EA4335", via: "live", page: "gmail" },
   { id: "whatsapp", name: "WhatsApp", color: "#25D366", via: "live", page: "whatsapp" },
   { id: "linkedin", name: "LinkedIn", color: "#0A66C2", via: "live", page: "linkedin" },

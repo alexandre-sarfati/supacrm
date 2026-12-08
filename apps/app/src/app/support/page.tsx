@@ -25,9 +25,13 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
       <OpenProvider>
         <BesideSheet open={Boolean(p)} room={besideSheet}>
           <PageHead title="Support">
-            <span className={support.waitingOnUs ? "font-medium text-ink" : undefined}>{n(support.waitingOnUs)} waiting on us</span>
-            <span aria-hidden="true">·</span>
-            <span>{n(support.waitingOnThem)} waiting on them</span>
+            {support.waitingOnUs + support.waitingOnThem > 0 && (
+              <>
+                <span className={support.waitingOnUs ? "font-medium text-ink" : undefined}>{n(support.waitingOnUs)} waiting on us</span>
+                <span aria-hidden="true">·</span>
+                <span>{n(support.waitingOnThem)} waiting on them</span>
+              </>
+            )}
           </PageHead>
           <Support support={support} cur={p} open={(key) => to(key)} setup={support.nobody ? await setupLineHere() : ""} />
         </BesideSheet>

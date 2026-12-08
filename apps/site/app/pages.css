@@ -59,20 +59,6 @@ a.pg-card:hover .pg-card-go { color: var(--color-rule-ink); }
 @media (min-width: 640px) { .pg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .pg-grid[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pg-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
-/* WHAT LANDS: the row as the CRM holds it, three moments. */
-.pg-moments { margin: 0; padding: 8px; list-style: none; border-radius: 24px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 6%), 0 40px 80px -50px rgb(20 19 17 / 50%); }
-.pg-moment { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: start; padding: 16px 14px; border-radius: 16px; transition: background-color .2s; }
-.pg-moment + .pg-moment { box-shadow: 0 -1px 0 var(--color-line); }
-.pg-moment:hover { background: var(--color-paper); }
-.pg-moment-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.pg-moment-who b { font-weight: 600; }
-.pg-moment-who span { font-size: var(--t-small); color: var(--color-ink-3); }
-.pg-moment-says { grid-column: 2; display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.pg-moment-detail { grid-column: 2; margin: 2px 0 0; font-size: var(--t-body); line-height: 1.5; color: var(--color-ink-2); }
-.pg-moment-detail q { font-family: var(--font-fraunces-italic), "Fraunces Fallback", Georgia, serif; font-style: italic; font-size: 1.08em; color: var(--color-ink); quotes: "“" "…”"; }
-.pg-moment time { grid-column: 2; font-family: var(--font-mono); font-size: var(--t-small); color: var(--color-ink-3); }
-@media (min-width: 760px) { .pg-moment { grid-template-columns: auto minmax(0, 1fr) auto; } .pg-moment time { grid-column: 3; grid-row: 1; } }
-
 /* THE CHECKS: what lands, said plainly, a red tick each. */
 .pg-checks { display: grid; gap: 14px; margin: 32px 0 0; padding: 0; list-style: none; }
 .pg-checks li { position: relative; padding-left: 34px; font-size: var(--t-body); line-height: 1.6; color: var(--color-ink-2); }
@@ -97,9 +83,9 @@ a.pg-card:hover .pg-card-go { color: var(--color-rule-ink); }
 .pg-code-copy { display: inline-grid; place-items: center; min-height: 36px; padding: 0 14px; border-radius: 8px; background: #2b2925; color: #fff; font-family: var(--font-sans); font-size: var(--t-small); font-weight: 600; transition: background-color 150ms, color 150ms; }
 .pg-code-copy:hover { background: #3a3733; }
 .pg-code-copy[data-done] { background: var(--color-rule-soft); color: var(--color-rule-ink); }
-.pg-code pre { margin: 0; padding: 18px; overflow-x: auto; font-family: var(--font-mono); font-size: 14px; line-height: 1.8; }
-.pg-code pre:focus-visible { outline-offset: -3px; }
-@media (max-width: 600px) { .pg-code pre { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; } }
+/* A command wraps instead of scrolling: a cut line hides its address, the one part that differs. */
+.pg-code pre { margin: 0; padding: 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 14px; line-height: 1.8; }
+@media (max-width: 600px) { .pg-code pre { font-size: 13px; } }
 
 /* ASK IT: questions as the assistant hears them, bubbles on the ink. */
 .pg-asks { display: grid; gap: 12px; margin: 32px 0 0; padding: 0; list-style: none; }
@@ -125,7 +111,7 @@ a.pg-card:hover .pg-card-go { color: var(--color-rule-ink); }
 .pg-close .pg-h2 { margin-top: 24px; font-size: clamp(2.5rem, 6.4vw, 5.5rem); line-height: round(1em, 1px); letter-spacing: -.035em; }
 .pg-close-panel { width: 100%; max-width: 720px; margin-top: 32px; }
 
-/* A CHANNEL'S PICTURE (components/pages/channel-halo.tsx): the hero's halo, one person, this tool on the ring. */
+/* A PERSON'S PICTURE (components/pages/channel-halo.tsx): the guide and compare pages' halo, one person in her ring. */
 .ch-halo { --u: min(1px, calc(100cqi / 520)); position: relative; width: calc(520 * var(--u)); height: calc(520 * var(--u)); margin: 0 auto; }
 .ch-halo-wrap { container-type: inline-size; width: 100%; min-width: 0; }
 .ch-glow { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 22%, transparent), transparent); }
@@ -154,6 +140,31 @@ a.pg-card:hover .pg-card-go { color: var(--color-rule-ink); }
 }
 @keyframes ch-bob { from { transform: translateY(-4px) rotate(-3deg); } to { transform: translateY(4px) rotate(2deg); } }
 @keyframes ch-tag-in { from { opacity: 0; transform: translateY(10px) scale(.94); } }
+
+/* ONE TOOL'S PART of the channels page (app/channels/page.tsx): its head, two columns, the steps behind one press. */
+.ch-guides { display: grid; gap: 16px; }
+.ch-guide { scroll-margin-top: 96px; padding: clamp(20px, 3vw, 36px); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 8%); }
+.ch-guide:target { box-shadow: 0 0 0 2px var(--color-rule-ink); }
+.ch-guide-head { display: flex; align-items: center; gap: 16px; }
+.ch-guide h4 { margin: 28px 0 0; font-size: var(--t-lead); line-height: var(--lh-lead); font-weight: 600; color: var(--color-ink); }
+.ch-guide .pg-checks { margin-top: 16px; }
+.ch-guide-cols { display: grid; gap: 8px 48px; }
+@media (min-width: 900px) { .ch-guide-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.ch-asks { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.ch-asks li { justify-self: start; max-width: 100%; padding: 10px 16px; border-radius: 16px 16px 16px 4px; background: var(--color-paper); box-shadow: 0 0 0 1px var(--color-line); font-size: var(--t-body); line-height: 1.5; color: var(--color-ink); }
+.ch-asks li::before { content: "“"; color: var(--color-rule-ink); }
+.ch-asks li::after { content: "”"; color: var(--color-rule-ink); }
+.ch-guide-more { margin-top: 28px; border-top: 1px solid var(--color-line); }
+.ch-guide-more summary { display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 24px; padding-block: 14px; list-style: none; cursor: pointer; font-size: var(--t-lead); font-weight: 600; color: var(--color-ink); }
+.ch-guide-more summary::-webkit-details-marker { display: none; }
+.ch-guide-more summary:hover { color: var(--color-rule-ink); }
+.ch-guide-more summary i { flex: none; font-style: normal; font-size: 28px; line-height: 1; transition: transform 200ms; }
+.ch-guide-more[open] summary i { transform: rotate(45deg); }
+.ch-guide-more .pg-steps { margin-top: 12px; }
+.ch-guide-more .pg-steps h4 { margin: 4px 0 0; }
+.ch-faq { display: grid; gap: 16px; margin: 16px 0 0; }
+.ch-faq dt { font-weight: 600; color: var(--color-ink); }
+.ch-faq dd { margin: 4px 0 0; line-height: 1.6; color: var(--color-ink-2); }
 
 /* THE HUB'S KINDS: one panel for each kind of tool, its marks in a row. */
 .pg-kind h3 { margin: 0; font-size: var(--t-lead); line-height: var(--lh-lead); font-weight: 600; }
@@ -222,6 +233,22 @@ a.pg-chip:hover { background: var(--color-surface); box-shadow: 0 0 0 1.5px var(
   .cmp-head span { font-family: var(--font-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-3); }
   .cmp-head span[data-us] { color: var(--color-rule-ink); }
 }
+/* THE GLANCE (app/compare/page.tsx): one short cell per CRM, scrolled sideways on a phone, supacrm's column in red. */
+.cmp-glance-wrap { margin: 40px 0 0; overflow-x: auto; border-radius: 24px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 7%); }
+.cmp-glance { width: 100%; min-width: 760px; border-collapse: collapse; font-size: var(--t-body); line-height: 1.5; }
+.cmp-glance th, .cmp-glance td { padding: 16px 18px; text-align: left; vertical-align: top; color: var(--color-ink-2); }
+.cmp-glance tbody tr { border-top: 1px solid var(--color-line); }
+.cmp-glance thead { background: var(--color-wash); }
+.cmp-glance thead th { font-family: var(--font-mono); font-size: 12px; font-weight: 400; letter-spacing: .06em; text-transform: uppercase; color: var(--color-ink-2); }
+.cmp-glance thead th a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.cmp-glance tbody th { width: 170px; font-weight: 600; color: var(--color-ink); }
+.cmp-glance [data-us] { color: var(--color-ink); background: rgb(168 56 10 / 4%); }
+.cmp-glance thead [data-us] { color: var(--color-rule-ink); }
+.cmp-jump { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 24px; }
+.cmp-part { scroll-margin-top: 80px; }
+.cmp-answer { max-width: 48rem; margin-top: 24px; }
+.cmp-picks { margin-top: 40px; }
+.cmp-both { margin-top: 48px; }
 .cmp-pick { padding: 28px; }
 .cmp-pick[data-us] { background: var(--color-action); color: var(--color-action-content); }
 .cmp-pick[data-us] .pg-h3 { color: var(--color-action-content); }

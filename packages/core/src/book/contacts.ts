@@ -16,6 +16,7 @@
  */
 import { linkedinSlug, phoneOf } from "@gtmsync/db";
 import type { ContactRow, FactRow, RecordRow, Store } from "@gtmsync/db";
+import { isEmail } from "@gtmsync/rules";
 import type { FeedPerson } from "@gtmsync/rules/feed";
 
 /** `whatsapp`: WhatsApp's internal id of their account (a LID, digits), under which their messages may come instead of their number. */
@@ -32,7 +33,7 @@ export function contactValue(kind: ContactKind, raw: unknown, country?: string |
     case "phone":
       return phoneOf(s, country);
     case "email":
-      return /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[a-z]{2,}$/i.test(s) ? s.toLowerCase() : null;
+      return isEmail(s) ? s.toLowerCase() : null;
     case "linkedin":
       return linkedinSlug(s);
     case "whatsapp":

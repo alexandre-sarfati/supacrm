@@ -27,9 +27,10 @@ export type ChannelsView = {
   doors: (DoorView & { key: string | null; vendor: string | null; handshake: string | null; signature: string | null; vendorSecretSet: boolean; setup: string[]; docs: string | null; /** The event the tool's own documentation shows (its person invented), to send as a test. */ sample: string | null })[];
   /**
    * Every source of the workspace's own setup, pushed (its tool calls an address of ours) or pulled (read at each
-   * pass): its last event as it happened, when it was last heard or read, and whether it is late.
+   * pass): its last event as it happened, when it was last heard or read, whether it is late, and why its last read
+   * failed (null when it went well).
    */
-  sources: { name: string; type: string; how: "pushed" | "pulled" | "both"; owner: string | null; lastEventAt: string | null; readAt: string | null; stale: boolean }[];
+  sources: { name: string; type: string; how: "pushed" | "pulled" | "both"; owner: string | null; lastEventAt: string | null; readAt: string | null; stale: boolean; error: string | null }[];
   /** What the members' own assistants collect (mailboxes, WhatsApp), by channel. */
   collected: { channel: string; lines: number; lastAt: string }[];
   /** The ready mappings not connected yet. */
@@ -51,6 +52,7 @@ function sourceRows(rows: ChannelsView["sources"]): ChannelsView["sources"] {
     head.readAt ??= r.readAt;
     head.owner ??= r.owner;
     head.stale ||= r.stale;
+    head.error ??= r.error;
   }
   return out;
 }
@@ -76,7 +78,7 @@ export async function channelsScreen(cookie: string | null, d: Db = db(), now = 
       sources: sourceRows(c.cfg.sources.map((x) => {
         const name = x.name ?? x.type;
         const state = states.find((s) => s.name === name);
-        return { name, type: x.type, how: x.webhook === true ? "pushed" as const : "pulled" as const, owner: ownerName(x.owner), lastEventAt: events.find((e) => e.source === name)?.lastAt ?? null, readAt: state?.lastSuccessAt ?? null, stale: state?.stale ?? true };
+        return { name, type: x.type, how: x.webhook === true ? "pushed" as const : "pulled" as const, owner: ownerName(x.owner), lastEventAt: events.find((e) => e.source === name)?.lastAt ?? null, readAt: state?.lastSuccessAt ?? null, stale: state?.stale ?? true, error: state?.lastError && state.lastAt !== state.lastSuccessAt ? state.lastError : null };
       })),
       collected,
       presets: PRESETS.filter((p) => !doors.some((door) => door.name === p.slug)).map((p) => ({ slug: p.slug, vendor: p.vendor, event: p.event, lands: p.lands })),

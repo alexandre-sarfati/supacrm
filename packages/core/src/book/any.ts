@@ -16,8 +16,8 @@
  * The same event twice is one row and one line (its id in the tool, else the payload's own hash). The body is kept
  * for a door's newest `BODIES` events only; the message text never reaches the book, only its first words.
  */
-import { createHash, createHmac, randomBytes } from "node:crypto";
-import { phoneOf, secrets, setSecret } from "@gtmsync/db";
+import { createHmac, randomBytes } from "node:crypto";
+import { hashKey as sha, phoneOf, secrets, setSecret } from "@gtmsync/db";
 import type { ChannelRow, Db, InboxRow, InboxStatus, Store } from "@gtmsync/db";
 import { fence, FENCE_NOTE } from "@gtmsync/rules/fence";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -25,13 +25,13 @@ import type { Config } from "../config.ts";
 import { publicOrigins } from "../config.ts";
 import { DOOR_NAME, eventsOf, mapEvent, mappingOf } from "../connectors/any.ts";
 import type { Mapped, Mapping } from "../connectors/any.ts";
-import { memberUrl } from "../connectors/linkedin.ts";
+import { memberUrl } from "../connectors/types.ts";
 import { presetOf, PRESETS } from "../connectors/presets.ts";
 import { log, refuse } from "./log.ts";
 import { takePush } from "./push.ts";
 
 /** Bodies a door keeps, the newest. */
-export const BODIES = 5;
+const BODIES = 5;
 /** Events a door remembers (a stranger stays until settled). */
 const ROWS = 200;
 /** Events one request may carry. */
@@ -39,8 +39,6 @@ const EVENTS_MAX = 50;
 const BODY_MAX = 20_000;
 /** The workspace's secret every door's key is made from. */
 const SECRET = "CHANNELS_SECRET";
-
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** A door's own key: the workspace's secret and the door's name, so one tool's address opens no other door. */
 export const doorKey = (secret: string, name: string) => `ck_${createHmac("sha256", secret).update(name).digest("base64url").slice(0, 32)}`;
@@ -92,6 +90,13 @@ async function addFrom(store: Store, channel: string, externalId: string, m: Map
   return store.saveLead({ source: channel, sourceId: (m.email?.toLowerCase() ?? linkedin ?? phone ?? externalId), ...(m.name ? { name: m.name } : {}), ...(m.email ? { email: m.email } : {}), ...(linkedin ? { linkedinUrl: linkedin } : {}), ...(phone ? { phone } : {}) }, now.toISOString());
 }
 
+/**
+ * A `linkedin` source (`webhook: true`): BeReach's push to the source's own address, signed with its secret. It is
+ * read as the `bereach` door reads it; its lines keep the ids it always wrote (`linkedin:<event id>`) and are the
+ * lines of the source's `owner`.
+ */
+const linkedinSource = (cfg: Config, channel: string) => cfg.sources.find((s) => s.type === "linkedin" && s.webhook === true && (s.name ?? s.type) === channel);
+
 /** One mapped event to its one person, or said why not. Writes only when exactly one person holds its keys. */
 async function land(store: Store, cfg: Config, channel: string, externalId: string, m: Mapped, now: Date): Promise<Landed> {
   if (!m.line) return { status: "skipped", person: null, why: m.kind ? `the mapping leaves \`${m.kind}\` out` : "the mapping leaves this event out" };
@@ -111,15 +116,18 @@ async function land(store: Store, cfg: Config, channel: string, externalId: stri
   if (people.length !== 1) return { status: "stranger", person: null, why: people.length ? "held by several people" : "not in the book", ...(people.length ? { candidates: people } : {}) };
   const person = people[0]!;
   const at = m.at ?? now.toISOString();
-  const id = `${channel}:${externalId}`;
+  const source = linkedinSource(cfg, channel);
+  const id = `${source ? "linkedin" : channel}:${externalId}`;
   const { note, signal, says: _says, from: _from, ...line } = m.line;
+  // An acceptance a `linkedin` source wrote before it was read as a door was its signal alone: back again, it is not a new line.
+  if (source && signal && (await store.signals(at, person)).some((s) => s.source === channel && s.external_id === id)) return { status: "landed", person };
   const taken = await takePush(store, cfg, channel, {
     id: externalId,
     refs: [person],
     name: m.name,
     done: [{ ...line, note, at, externalId: id }],
     ...(signal ? { signal: { kind: signal, at, detail: note, externalId: id } } : {}),
-  }, now, m.owner ?? undefined);
+  }, now, m.owner ?? (typeof source?.owner === "string" ? source.owner : undefined));
   if (taken.refused) return { status: "skipped", person, why: taken.refused };
   // What the event knew of them that the book did not: a point of theirs, and the tool's handle as a key.
   const fresh = held.filter((h) => !h.person);
@@ -129,11 +137,11 @@ async function land(store: Store, cfg: Config, channel: string, externalId: stri
   return { status: "landed", person };
 }
 
-/** A door by its name: the one saved, else made now (a vendor's name brings its ready mapping; any other waits for one). */
+/** A door by its name: the one saved, else made now (a vendor's name brings its ready mapping, a `linkedin` source BeReach's; any other waits for one). */
 async function doorOf(store: Store, cfg: Config, name: string, now: Date): Promise<ChannelRow> {
   const held = await store.door(name);
   if (held) return held;
-  const preset = presetOf(name);
+  const preset = presetOf(linkedinSource(cfg, name) ? "bereach" : name);
   await store.saveDoor({ name, preset: preset?.slug ?? null, mapping: preset?.mapping ?? null }, cfg.actor, now.toISOString());
   return (await store.door(name))!;
 }

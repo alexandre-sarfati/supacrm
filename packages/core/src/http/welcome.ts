@@ -7,6 +7,7 @@
  */
 import { db, mcpSeen } from "@gtmsync/db";
 import type { Db } from "@gtmsync/db";
+import { isEmail } from "@gtmsync/rules";
 import { BY_HAND, log } from "../book/log.ts";
 import type { LogArgs } from "../book/log.ts";
 import { ctxOfCookie } from "./app.ts";
@@ -24,7 +25,6 @@ export type WelcomeView = {
 };
 /** Rows one paste may hold. */
 export const IMPORT_MAX = 1000;
-const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const LINKEDIN = /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^\s/?#]+/i;
 
 export async function welcomeScreen(cookie: string | null, d: Db = db()): Promise<{ redirect: string } | { welcome: WelcomeView }> {
@@ -126,7 +126,7 @@ export function sheetOf(csv: string): { rows: Row[]; from?: string } | string {
 
 /** A row as the book takes it, or null when it names nobody one could find again (no email, no LinkedIn profile). */
 function leadOf(r: Row): (Row & { id: string }) | null {
-  const email = r.email && EMAIL.test(r.email) ? r.email.toLowerCase() : undefined;
+  const email = r.email && isEmail(r.email) ? r.email.toLowerCase() : undefined;
   const linkedinUrl = r.linkedinUrl && LINKEDIN.test(r.linkedinUrl) ? r.linkedinUrl : undefined;
   if (!email && !linkedinUrl) return null;
   const phone = r.phone && /^\+[\d .()-]{8,22}$/.test(r.phone) ? `+${r.phone.replace(/\D/g, "")}` : undefined;

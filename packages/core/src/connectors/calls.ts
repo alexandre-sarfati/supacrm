@@ -1,18 +1,18 @@
-import { getJson, tokenOf } from "./types.ts";
+import { getJson, momentOf, textOf as str, tokenOf } from "./types.ts";
 import type { Connector, SourceConfig } from "./types.ts";
 
 /**
  * Source options: `tokenEnv`, `owner` (the member whose calls they are). Pushed (`webhook: true`, `POST /in/…`): `tokenEnv`
  * is the secret the recorder sends as its bearer, and no pass reads it. `provider: "earline"`: each pass reads `location`,
  * Earline's finished calls (`GET …/api/calls/recorded?since=`), with a key that reads calls as `tokenEnv`; the cursor is
- * the end of the last call read (read again next pass, it is the same call and the same line).
+ * the end of the last call read (read again next pass, it is the same call and the same line). Any other read is refused.
  */
 export const calls = (s: SourceConfig): Connector => {
   const name = s.name ?? "calls";
   return {
     name,
     pull: async ({ cursor, env }) => {
-      if (s.provider !== "earline") return { cursor: null };
+      if (s.provider !== "earline") throw new Error(`${name}: a pass reads only \`provider: "earline"\`; a recorder that pushes is \`webhook: true\``);
       const url = new URL(s.location ?? "");
       if (cursor) url.searchParams.set("since", cursor);
       const got = await getJson<{ calls?: unknown[] }>(url, tokenOf(env, s.tokenEnv, name));
@@ -43,14 +43,12 @@ export type PushedCall = {
   participants: { name?: string | null; email?: string | null; phone?: string | null }[];
 };
 
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-
 /** Pure: a call in the book's own shape, read defensively; null when it has no id or no moment. */
 export function pushedCall(raw: unknown): PushedCall | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   const id = str(typeof o.id === "number" ? String(o.id) : o.id);
-  const at = typeof o.at === "string" && !Number.isNaN(Date.parse(o.at)) ? new Date(o.at).toISOString() : null;
+  const at = momentOf(o.at);
   if (!id || !at) return null;
   const participants = (Array.isArray(o.participants) ? o.participants : []).flatMap((p) => {
     if (!p || typeof p !== "object") return [];
@@ -68,7 +66,7 @@ export function pushedCall(raw: unknown): PushedCall | null {
  * end). The one it was with is the number dialled, never the name typed: Earline leaves out calls to the account's own
  * numbers, and a number the book does not hold matches nobody.
  */
-export function earlineCall(raw: unknown): PushedCall | null {
+function earlineCall(raw: unknown): PushedCall | null {
   const o = (raw ?? {}) as Record<string, unknown>;
   return pushedCall({ id: o.id, at: o.at, durationS: o.durationSec, answered: o.answered === true, title: o.contactName, summary: o.summary, recording: o.page, by: o.by, participants: [{ name: o.contactName, phone: o.number }] });
 }

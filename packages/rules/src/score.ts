@@ -13,7 +13,7 @@ import type { Fit, PersonFacts, Score, ScorePart, Signal } from "./types.ts";
  * good customer whose date is weeks away. A deal sold by hand (a meeting held, a proposal out) comes on top of
  * those: an open proposal is the hottest thing in the pipe, so it alone is worth 40. The total stops at 100.
  */
-export const SCORE_MAX = { fit: 20, use: 10, money: 10, did: 25, wrote: 25, deadline: 10, deal: 40 } as const;
+const SCORE_MAX = { fit: 20, use: 10, money: 10, did: 25, wrote: 25, deadline: 10, deal: 40 } as const;
 
 /** Days since the proposal was sent, and its share of the deal part: full for a month, then it is going cold. */
 const PROPOSAL_OPEN: readonly (readonly [days: number, share: number])[] = [[30, 1], [60, 0.6]];

@@ -5,7 +5,7 @@ import { HERO_CAST, ringOf } from "@/lib/channel-cast";
 
 // ONE PERSON OF THE HERO (components/home/pictures.tsx): the first is drawn by the server, the others by the browser
 // once the page has painted (halo-rest.tsx), stacked in the same place and unseen until their turn.
-export const BIG = 340;
+const BIG = 340;
 
 export function HaloPerson({ p, pi }: { p: (typeof HERO_CAST)[number]; pi: number }) {
   const ring = ringOf(p);

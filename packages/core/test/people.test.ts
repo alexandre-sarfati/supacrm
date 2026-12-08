@@ -42,12 +42,13 @@ async function team() {
 }
 
 describe("the People page", () => {
-  it("reads its filters and its order from the address, and writes them back", () => {
-    const q = bookQuery(new URLSearchParams("q=maya&stage=talking&owner=ben&next=late&sort=company&dir=flip&nonsense=1"));
-    assert.deepEqual(q, { q: "maya", stage: "talking", owner: "ben", next: "late", way: null, sort: "company", flip: true });
-    assert.equal(bookHref(q), "/people?q=maya&stage=talking&owner=ben&next=late&sort=company&dir=flip");
-    assert.equal(bookHref(q, { stage: null, next: null, q: "", owner: null, sort: "last", flip: false, p: "k1" }), "/people?p=k1");
-    assert.deepEqual(bookQuery(new URLSearchParams("stage=nowhere&sort=money")), bookQuery(""));
+  it("reads its filters, its order and its length from the address, and writes them back", () => {
+    const q = bookQuery(new URLSearchParams("q=maya&stage=talking&owner=ben&next=late&sort=company&dir=flip&shown=120&nonsense=1"));
+    assert.deepEqual(q, { q: "maya", stage: "talking", owner: "ben", next: "late", way: null, sort: "company", flip: true, shown: 150 });
+    assert.equal(bookHref(q), "/people?q=maya&stage=talking&owner=ben&next=late&sort=company&dir=flip&shown=150");
+    assert.equal(bookHref(q, { p: "k1" }), "/people?q=maya&stage=talking&owner=ben&next=late&sort=company&dir=flip&shown=150&p=k1", "opening a person keeps the rows drawn");
+    assert.equal(bookHref(q, { stage: null, next: null, q: "", owner: null, sort: "last", flip: false, p: "k1" }), "/people?p=k1", "a new filter draws the first page again");
+    assert.deepEqual(bookQuery(new URLSearchParams("stage=nowhere&sort=money&shown=-3")), bookQuery(""));
   });
 
   it("changes several people at once, signed by the member, and refuses a read key", async () => {

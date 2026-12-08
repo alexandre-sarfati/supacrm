@@ -7,6 +7,9 @@ function hostOf(email: string): string | null {
   return at > 0 ? email.trim().toLowerCase().slice(at + 1).replace(/\.$/, "") || null : null;
 }
 
+/** Whether a text is one email address and nothing else. */
+export const isEmail = (s: string): boolean => /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[a-z]{2,}$/i.test(s);
+
 /** Whether an address is a throwaway inbox: its host, or a parent of it, is on the list. */
 export function isDisposableEmail(email: string): boolean {
   const labels = hostOf(email)?.split(".") ?? [];

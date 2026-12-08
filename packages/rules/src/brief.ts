@@ -75,7 +75,7 @@ export function isCurrentBrief(blocks: unknown): blocks is BriefBlock[] {
 }
 
 /** The five lines of `register`, by the label each starts with. */
-export const REGISTER_PARTS = ["language", "address", "greeting", "they write", "we wrote"] as const;
+const REGISTER_PARTS = ["language", "address", "greeting", "they write", "we wrote"] as const;
 
 /** The labels of `REGISTER_PARTS` no line of this `register` starts with. */
 export function registerPartsMissing(register: string): string[] {
@@ -84,7 +84,7 @@ export function registerPartsMissing(register: string): string[] {
 }
 
 /** One line of `read`: a channel, the day it was read (null: not read), and what it held or why it was not read. */
-export type ChannelRead = { channel: string; readOn: string | null; said: string };
+type ChannelRead = { channel: string; readOn: string | null; said: string };
 
 const READ_LINE = /^([a-z][a-z0-9_-]*)(?: (\d{4}-\d{2}-\d{2}))?: (.+)$/;
 

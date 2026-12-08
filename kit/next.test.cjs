@@ -141,8 +141,9 @@ test("the list is one plain line a card", () => {
 });
 
 test("a model's answer is its first complete JSON object, whatever follows", () => {
-	assert.deepEqual(next.json('Here: {"a":"}{","b":{"c":1}} and then {oops'), { a: "}{", b: { c: 1 } });
-	assert.throws(() => next.json("no object"), /answered no JSON/);
+	const { jsonOf } = require("./conversations.cjs");
+	assert.deepEqual(jsonOf('```json\n{"a":"}{","b":{"c":1}}\n``` and then {oops'), { a: "}{", b: { c: 1 } });
+	assert.throws(() => jsonOf("no object"), /answered no JSON/);
 });
 
 test("anything newer than the kept words drops them: a line with no note, a signal", () => {
@@ -202,24 +203,21 @@ test("the holdout: 1 in 5 drawn by person and month, never somebody paying, in s
 	assert.deepEqual(next.go("all", Object.values(kept)).map(c => c.key), [card], "a go never covers somebody withheld");
 });
 
-test("the holdout is kept on this Mac: seeded from the book's backup, the first draw of a month stands, a dry run writes nothing", async () => {
-	fs.rmSync(state("arms.json"), { force: true });
-	fs.mkdirSync(state("backups"), { recursive: true });
+test("the holdout is kept on this Mac: the first draw of a month stands, a dry run writes nothing", async () => {
 	const day = "2026-12-07", keys = Array.from({ length: 200 }, (_, i) => `l:a${i}`), [card, other] = keys.filter(k => next.armOf(k, day) === "card");
 	const old = { person: card, month: "2026-12", arm: "withheld", owner: "ada", day: "2026-12-04", drawn_at: "2026-12-04T08:00:00Z" };
-	fs.writeFileSync(state("backups/2026-12-07_x_card-arm.json"), JSON.stringify({ workspace: "x", card: [], arm: [{ ...old, workspace_id: "w1" }] }));
+	fs.writeFileSync(state("arms.json"), JSON.stringify([old]));
 	assert.deepEqual(next.drawn(), [old]);
 	const ask = async key => ({ ...jane(), key }), due = ks => ks.map(key => ({ key, who: key }));
 	const dry = await next.holdout(due([card, other]), day, ask, { owner: "ada", dry: true });
-	assert.deepEqual(dry.arms, [{ person: card, arm: "withheld" }, { person: other, arm: "card" }], "the book's draw stands over a new one");
-	assert.equal(fs.existsSync(state("arms.json")), false, "a dry run writes nothing");
+	assert.deepEqual(dry.arms, [{ person: card, arm: "withheld" }, { person: other, arm: "card" }], "the kept draw stands over a new one");
+	assert.deepEqual(next.drawn(), [old], "a dry run writes nothing");
 	await next.holdout(due([card, other]), day, ask, { owner: "ada" });
 	await next.holdout(due([card, other]), "2026-12-21", ask, { owner: "ada" });
 	const kept = JSON.parse(fs.readFileSync(state("arms.json"), "utf8"));
 	assert.deepEqual(kept.map(a => [a.person, a.month, a.arm, a.owner, a.day]), [[card, "2026-12", "withheld", "ada", "2026-12-04"], [other, "2026-12", "card", "ada", day]], "drawn once a month");
 	await next.holdout(due([other]), "2027-01-05", ask, { owner: "ada" });
 	assert.deepEqual(JSON.parse(fs.readFileSync(state("arms.json"), "utf8")).at(-1).month, "2027-01", "drawn again the next month");
-	fs.rmSync(state("backups"), { recursive: true, force: true });
 	fs.rmSync(state("arms.json"), { force: true });
 });
 

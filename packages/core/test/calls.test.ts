@@ -116,4 +116,12 @@ describe("recorded calls", () => {
       globalThis.fetch = real;
     }
   });
+
+  it("a pass says a calls source it cannot read, and reads nothing of a pushed one", async () => {
+    const store = await book();
+    const cfg = config({ sources: [{ type: "calls", name: "phone", location: "https://earline.test/api/calls/recorded", tokenEnv: "K" }, { type: "calls", name: "rec", webhook: true, tokenEnv: "K" }] });
+    const [phone, rec] = await pullAll(store, cfg, NOW, { K: "k" });
+    assert.match(phone!.error ?? "", /provider: "earline"/, "no provider: said, never a silent empty read");
+    assert.deepEqual([rec!.name, rec!.people, rec!.error], ["rec", 0, null]);
+  });
 });

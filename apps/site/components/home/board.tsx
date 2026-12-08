@@ -8,8 +8,9 @@ import { PEOPLE, type PersonId } from "@/lib/people";
 // wrote, on which tool, when, then the words), a reminder as one quiet row, and where they came from when they moved.
 // Here each person keeps the ring they wear everywhere on this site. A stage is a fact (they answered, a call is
 // booked, a proposal is out, they paid): the app works it out from what came in, nobody sets it by hand
-// (packages/rules/src/board.ts). So the picture moves three people by itself, each after the event that moves them
-// (board-motion.tsx). Invented people, invented deals.
+// (packages/rules/src/board.ts). So from a tablet up the picture moves three people by itself, each after the event
+// that moves them (board-motion.tsx). A phone has no room for six columns: it reads the three moves, still, one card
+// each (BoardPhone). Invented people, invented deals.
 type Who = { who: PersonId; name: string; org: string; ring: readonly string[] };
 const cast = (id: CastId): Who => ({ who: CAST[id].who, name: CAST[id].name, org: CAST[id].org.split(",")[0]!, ring: ringOf(CAST[id]) });
 const other = (id: PersonId, ring: readonly string[] = CORNERS.find(([c]) => c === id)![1]): Who => ({ who: id, name: PEOPLE[id].name, org: PEOPLE[id].org, ring });
@@ -146,12 +147,50 @@ function PersonTile({ t }: { t: Tile_ }) {
   );
 }
 
+const LABEL = `The pipeline in supacrm: ${COLUMNS.map((c) => `${c.title}: ${here(c.tiles).map((t) => t.p.name).join(", ")}`).join(". ")}. ${EVENTS.map((e) => `${e.text}, and moved to ${e.to} without anyone moving them`).join("; ")}.`;
+
+/** ON A PHONE the board lies on its side, still: a stage a row, the people in it as faces, and each of the three who just moved with what moved them. */
+function BoardPhone() {
+  return (
+    <ol className="kbp" role="img" aria-label={LABEL}>
+      {COLUMNS.map((c) => {
+        const moved = c.tiles.find((t) => t.at === "to");
+        return (
+          <li key={c.id} aria-hidden="true">
+            <p className="kbp-head">
+              <b>{c.title}</b>
+              <span>{here(c.tiles).length + extra(c.id)}</span>
+              <span className="kbp-faces">
+                {here(c.tiles).filter((t) => t !== moved).map((t) => <Ringed key={t.p.who} who={t.p.who} size={30} channels={t.p.ring} />)}
+                <i>+{extra(c.id)}</i>
+              </span>
+            </p>
+            {moved && (
+              <p className="kbp-in">
+                <Ringed who={moved.p.who} size={44} channels={moved.p.ring} />
+                <span>
+                  <b>{moved.p.name}</b>
+                  <span>
+                    <Glyph id={EVENTS[moved.m!]!.ch} />
+                    {EVENTS[moved.m!]!.text}
+                  </span>
+                </span>
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** A view of the app's pipeline: its six stages, the people in each, and three of them moved by what just came in. */
 export function Board() {
-  const label = `The pipeline in supacrm: ${COLUMNS.map((c) => `${c.title}: ${c.tiles.filter((t) => t.at !== "from").map((t) => t.p.name).join(", ")}`).join(". ")}. ${EVENTS.map((e) => `${e.text}, and moved to ${e.to} without anyone moving them`).join("; ")}.`;
   return (
+    <>
+    <BoardPhone />
     <BoardMotion steps={EVENTS.length} className="kb">
-      <div role="img" aria-label={label}>
+      <div role="img" aria-label={LABEL}>
         <div className="kb-bar" aria-hidden="true">
           <b>Pipeline<span>{PEOPLE_ON} people</span></b>
           <span className="kb-side">
@@ -191,5 +230,6 @@ export function Board() {
         </div>
       </div>
     </BoardMotion>
+    </>
   );
 }

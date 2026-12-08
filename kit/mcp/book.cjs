@@ -157,5 +157,7 @@ function emailNote({ subject, threadId, messageId, gist, by }) {
 
 /** A text of the book without its fences (⟦data⟧…⟦/data⟧, packages/rules/src/fence.ts). */
 const unfence = s => String(s ?? "").replace(/⟦\/?data⟧/g, "");
+/** A book answer with every string unfenced, however deep. */
+const unfenceAll = v => typeof v === "string" ? unfence(v) : Array.isArray(v) ? v.map(unfenceAll) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, w]) => [k, unfenceAll(w)])) : v;
 
-module.exports = { waitOf, STATE, OUTBOX, server, entry, callTool, listTools, book, ask, askPerson, log, logOrKeep, flushOutbox, readOutbox, writeOutbox, firstClause, emailNote, unfence, names };
+module.exports = { waitOf, STATE, OUTBOX, server, entry, callTool, listTools, book, ask, askPerson, log, logOrKeep, flushOutbox, readOutbox, writeOutbox, firstClause, emailNote, unfence, unfenceAll, names };

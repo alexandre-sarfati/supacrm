@@ -23,8 +23,9 @@
  * facts, never a signal. A signal's id is the lead, the kind and the act's date: read twice, written once.
  */
 import type { Push } from "../book/push.ts";
-import type { Connector, Pulled, SignalInput , SourceConfig } from "./types.ts";
-import { getJson, tokenOf } from "./types.ts";
+import { gistOf } from "./any.ts";
+import type { Connector, Pulled, SignalInput, SourceConfig } from "./types.ts";
+import { getJson, momentOf, profileUrl, textOf, tokenOf, wordsOf } from "./types.ts";
 
 const BASE = "https://api.instantly.ai";
 const READS = { campaigns: { method: "GET", path: "/api/v2/campaigns" }, leads: { method: "POST", path: "/api/v2/leads/list" } } as const;
@@ -77,8 +78,8 @@ export type InstantlyLead = {
 /** The LinkedIn profile address a lead carries in its own columns, or null. */
 function linkedinOf(lead: InstantlyLead): string | null {
   for (const [k, v] of Object.entries(lead.payload ?? {})) {
-    const url = /^linkedin(_?url)?$/i.test(k) && typeof v === "string" ? /linkedin\.com\/in\/[^/?#\s]+/i.exec(v)?.[0] : undefined;
-    if (url) return `https://www.${url}`;
+    const url = /^linkedin(_?url)?$/i.test(k) ? profileUrl(v) : null;
+    if (url) return url;
   }
   return null;
 }
@@ -105,11 +106,6 @@ export function campaignIs(name: string | null | undefined, f: CampaignFilter): 
   return f.include.length === 0 || f.include.some((w) => n.includes(w.toLowerCase())) ? "ours" : "other";
 }
 
-function dateOf(iso: string | null | undefined): Date | null {
-  const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d : null;
-}
-
 /** One lead with its acts since `since`; null when there is none, or the lead is not to be read. Pure. */
 function itemOfLead(lead: InstantlyLead, campaign: { id: string; name: string }, since: Date, source: string): Item | null {
   // A lead handed back under another campaign than the one asked for is not read: it may be an excluded one.
@@ -117,16 +113,15 @@ function itemOfLead(lead: InstantlyLead, campaign: { id: string; name: string },
   const interest = lead.lt_interest_status;
   if (UNREACHABLE.has(lead.status ?? 0) || (interest !== undefined && SAID_NO.has(interest))) return null;
   const yes = interest === undefined ? undefined : INTERESTED.get(interest);
-  const acts: { kind: string; at: Date | null; count?: number; daily: boolean; detail: string }[] = [
-    { kind: "cold_email_clicked", at: dateOf(lead.timestamp_last_click), count: lead.email_click_count, daily: true, detail: campaign.name },
-    { kind: "cold_email_replied", at: interest === OUT_OF_OFFICE ? null : dateOf(lead.timestamp_last_reply), count: lead.email_reply_count, daily: false, detail: campaign.name },
-    { kind: "cold_interested", at: yes ? dateOf(lead.timestamp_last_interest_change) : null, daily: false, detail: `${campaign.name}: marked "${yes}" in Instantly` },
+  const acts: { kind: string; at: string | null; count?: number; daily: boolean; detail: string }[] = [
+    { kind: "cold_email_clicked", at: momentOf(lead.timestamp_last_click), count: lead.email_click_count, daily: true, detail: campaign.name },
+    { kind: "cold_email_replied", at: interest === OUT_OF_OFFICE ? null : momentOf(lead.timestamp_last_reply), count: lead.email_reply_count, daily: false, detail: campaign.name },
+    { kind: "cold_interested", at: yes ? momentOf(lead.timestamp_last_interest_change) : null, daily: false, detail: `${campaign.name}: marked "${yes}" in Instantly` },
   ];
   const signals = acts.flatMap(({ kind, at, count, daily, detail }): SignalInput[] => {
-    if (!at || at < since) return [];
+    if (!at || new Date(at) < since) return [];
     // Clicks repeat within minutes: one signal a day. A reply or a change of interest is its own act.
-    const stamp = daily ? at.toISOString().slice(0, 10) : at.toISOString();
-    return [{ kind, at: at.toISOString(), ...(count ? { count } : {}), detail, externalId: `${lead.id}:${kind}:${stamp}` }];
+    return [{ kind, at, ...(count ? { count } : {}), detail, externalId: `${lead.id}:${kind}:${daily ? at.slice(0, 10) : at}` }];
   });
   if (!signals.length) return null;
   const name = [lead.first_name, lead.last_name].map((s) => s?.trim()).filter(Boolean).join(" ");
@@ -212,8 +207,6 @@ export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor
   return { leads, note, cursor: JSON.stringify({ since: cursor.walkStartedAt, walkStartedAt: o.now.toISOString(), resume: null } satisfies InstantlyCursor) };
 }
 
-const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((w): w is string => typeof w === "string" && w.trim() !== "") : []);
-
 /**
  * Source options: `include`, `exclude` (words of a campaign's name), `maxPages` (pages of 100 leads a pass). With
  * `webhook: true` the source is Instantly's push (`instantlyPush`) and no pass reads it: `tokenEnv` is then the
@@ -221,7 +214,6 @@ const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((w): w is s
  */
 export const instantly = (s: SourceConfig): Connector => {
   const name = s.name ?? "instantly";
-  if (s.webhook === true) return { name, pull: async () => ({ cursor: null }) };
   return {
     name,
     pull: ({ cursor, now, env }) =>
@@ -247,7 +239,7 @@ export function ownerOfMailbox(s: SourceConfig, mailbox: string | undefined): st
 }
 
 /** The campaign filter of a source's options. */
-export const filterOf = (s: SourceConfig): CampaignFilter => ({ include: words(s.include), exclude: words(s.exclude) });
+export const filterOf = (s: SourceConfig): CampaignFilter => ({ include: wordsOf(s.include), exclude: wordsOf(s.exclude) });
 
 /**
  * Pure: one event of Instantly's webhook (https://developer.instantly.ai/guides/webhook-events) as what the book
@@ -257,20 +249,18 @@ export const filterOf = (s: SourceConfig): CampaignFilter => ({ include: words(s
  */
 export function instantlyPush(body: unknown, filter: CampaignFilter): Push | null {
   const b = (body ?? {}) as Record<string, unknown>;
-  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim() : null);
+  const str = (v: unknown) => textOf(v)?.replace(/\s+/g, " ") ?? null;
   const email = str(b.lead_email)?.toLowerCase();
-  const at = str(b.timestamp);
-  if (!email || !at || Number.isNaN(Date.parse(at)) || campaignIs(str(b.campaign_name), filter) !== "ours") return null;
-  const when = new Date(at).toISOString();
+  const when = momentOf(b.timestamp);
+  if (!email || !when || campaignIs(str(b.campaign_name), filter) !== "ours") return null;
   const name = [str(b.firstName), str(b.lastName)].filter(Boolean).join(" ") || null;
   if (b.event_type === "reply_received") {
     const id = str(b.email_id);
     if (!id) return null;
-    const said = (str(b.reply_text_snippet) ?? "").split(" ");
-    const gist = said[0] ? `"${said.slice(0, 12).join(" ")}${said.length > 12 ? "…" : ""}"` : null;
     const subject = str(b.reply_subject);
-    const note = [[subject && `Subject "${subject.slice(0, 90)}"`, gist].filter(Boolean).join(": "), str(b.email_account) && `mailbox ${str(b.email_account)}`].filter(Boolean).join("; ");
-    return { id, refs: [email], name, ...(str(b.email_account) ? { mailbox: str(b.email_account)! } : {}), done: [{ channel: "email", outcome: "replied", ...(note ? { note } : {}), at: when, externalId: `instantly:${id}` }] };
+    const mailbox = str(b.email_account);
+    const note = [[subject && `Subject "${subject.slice(0, 90)}"`, gistOf(str(b.reply_text_snippet))].filter(Boolean).join(": "), mailbox && `mailbox ${mailbox}`].filter(Boolean).join("; ");
+    return { id, refs: [email], name, ...(mailbox ? { mailbox } : {}), done: [{ channel: "email", outcome: "replied", ...(note ? { note } : {}), at: when, externalId: `instantly:${id}` }] };
   }
   if (b.event_type === "lead_interested") {
     return { id: `${email}:${when}`, refs: [email], name, signal: { kind: "cold_interested", at: when, detail: `${str(b.campaign_name)}: marked "Interested" in Instantly`, externalId: `instantly:interested:${email}:${when}` } };

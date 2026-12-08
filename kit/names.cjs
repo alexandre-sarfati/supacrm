@@ -12,8 +12,7 @@ function productName() {
 	return found;
 }
 const name = productName();
-/** What the book's two tools are named after (the public name), and the name they had before: a book or an assistant
- *  that still speaks the old one is understood (guard.ts). */
+/** What the book's server and its two tools are named after: the public name. */
 const tool = product("tool") || name;
 /** The founder's local settings, never in git: KIT_LOCAL, else ~/.gtmsync/instance.json. None: {}. Beside the call tool
  *  and the keys it may name `profile` (his omp profile), `instance` (his instance file) and `tokens` (where oauth.py
@@ -62,6 +61,10 @@ function instance() {
 /** The first names the instance's members sign with, for the check of a signature typed in a body. */
 const founders = () => { const c = company(); return [...new Set((c.members ? Object.values(c.members) : [c]).flatMap(m => [m.founder, ...(m.alsoSigns ?? [])]).filter(Boolean).map(n => String(n).split(" ")[0]))]; };
 
+/** The team's own phone numbers (`members.<member>.phones`, E.164): a teammate is never a counterpart, so no reader
+ *  gives the chat with one of them, to the book, to the to-confirm list or to a model. */
+const team = () => Object.values(company().members ?? {}).flatMap(m => m.phones ?? []).map(String);
+
 /** A cal.com booking the instance leaves out: `calendarExclude`, a regular expression on its title and event slug. */
 const calendarSkip = b => { const x = company().calendarExclude; return !!x && new RegExp(x, "i").test(`${b.title ?? ""} ${b.eventType?.slug ?? ""}`); };
 
@@ -101,20 +104,12 @@ function callTool() {
 	return c;
 }
 
-/** The book's key in the assistant's MCP config: KIT_SERVER, else the public name. A config written before the rename,
- *  which lists the book under the old name only, is read as it stands. */
-function server() {
-	if (process.env.KIT_SERVER) return process.env.KIT_SERVER;
-	try { const listed = JSON.parse(fs.readFileSync(mcpJson(), "utf8")).mcpServers ?? {}; if (!listed[tool] && listed[name]) return name; } catch {}
-	return tool;
-}
-
 const names = {
-	name, profile, state, instance, instanceFile, member, founders, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
-	server: server(),
+	name, profile, state, instance, instanceFile, member, founders, team, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
+	/** The book's key in the assistant's MCP config: KIT_SERVER, else the public name. */
+	server: process.env.KIT_SERVER || tool,
 	ask: process.env.KIT_ASK || `${tool}_ask`,
 	log: process.env.KIT_LOG || `${tool}_log`,
-	was: { ask: `${name}_ask`, log: `${name}_log` },
 	/** Where oauth.py keeps its token files (mode 600): KIT_TOKENS, else the kit's mcp/ folder (gitignored). */
 	tokens: process.env.KIT_TOKENS || local().tokens || path.join(__dirname, "mcp"),
 	label: `ai.${name}.hourly${profile ? `-${profile}` : ""}`,

@@ -14,11 +14,13 @@
 .agent-says .agent-core circle { fill: #fbfaf7; }
 .agent-says .agent-core path { fill: #141311; }
 .agent-says[data-blind] { background: var(--color-wash); color: var(--color-ink-2); }
+.agent-says[data-blind] b { opacity: 1; color: var(--color-ink-3); }
 .agent-says[data-blind] .agent { color: rgb(20 19 17 / 28%); }
 .agent-says[data-blind] .agent-core circle { fill: #e6e2db; }
 .agent-says[data-blind] .agent-core path { fill: #b3ada4; }
 
-@media (prefers-reduced-motion: no-preference) {
+/* The agent is awake beside a wide screen's pictures; on a phone it is still, like everything around it. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 700px) {
   .agent:not([data-blind]) .agent-core path { animation: agent-spark 3.2s ease-in-out infinite; }
   .agent:not([data-blind]) .rg { animation: orbit 40s linear infinite; }
 }

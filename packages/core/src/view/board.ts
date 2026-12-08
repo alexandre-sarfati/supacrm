@@ -2,7 +2,7 @@
  * THE BOARD AS A PAGE DRAWS IT (docs/architecture.md, "The views and the pages"): everything computed, every word chosen, the filters applied. A page
  * (the product's own, or a customer's admin) lays it out and words the dates ("2 days ago") in its reader's day.
  */
-import { readBook, supportSideOf } from "../book/people.ts";
+import { readBook, supportSideOf, whollyPersonal } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
 import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, PLAIN_BROKEN, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
@@ -82,7 +82,8 @@ export type BoardView = {
 /** How many people a search lists. */
 const SEARCH_MAX = 30;
 
-const among = <T extends string>(list: readonly T[], value: string | null): T | null => (list as readonly string[]).includes(value ?? "") ? (value as T) : null;
+/** The value when the list holds it, else null: a filter read from an address. */
+export const among = <T extends string>(list: readonly T[], value: string | null): T | null => (list as readonly string[]).includes(value ?? "") ? (value as T) : null;
 
 /** The filters of an address; anything else in it is dropped. */
 export function boardQuery(params: URLSearchParams): BoardQuery {
@@ -99,7 +100,7 @@ export function boardQuery(params: URLSearchParams): BoardQuery {
 }
 
 type Filter = Pick<BoardQuery, "e" | "owner" | "next" | "moved" | "risk">;
-const keep = (cards: readonly BoardCard[], f: Filter) => cards.filter((c) => (!f.e || c.entrance === f.e) && (!f.owner || c.owner === f.owner) && (!f.next || (f.next === "planned") === (c.next !== null)) && (!f.moved || c.moved) && (!f.risk || c.row.churnRisk !== null));
+const keep = (cards: readonly BoardCard[], f: Filter) => cards.filter((c) => (!f.e || c.entrance === f.e) && (!f.owner || c.owner === f.owner) && (!f.next || (f.next === "planned") === (c.next !== null)) && (!f.moved || c.movedFrom !== null) && (!f.risk || c.row.churnRisk !== null));
 
 /** A name as people write it: one stored in capitals ("LURME") is shown "Lurme"; two-letter runs stay as they are. */
 export const nameOf = (row: { name: string | null; email: string | null; company?: string | null; linkedinUrl?: string | null }) => {
@@ -171,7 +172,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
   const { rows } = book.pipeline;
   const everyTouch = new Map(book.people.facts.map((p) => [p.key, p.touches]));
   // Support is not sales: whoever has a request open is under the Support tab (`view/support.ts`), not on the board, however long it has waited.
-  const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key));
+  const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
   const board = boardOf(keep(all, q), now, cfg.timezone);
   // A day holds what its owner can do (`ask.ts`, the to-do's own rule): what is due the longest first, each owner's cap of them is for today, the rest later.
   const today = localDay(now, cfg.timezone);
@@ -206,7 +207,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
       last: contacted ? done(c.last!) : null,
       next: c.next ? nextView(c.next, now, cfg.timezone) : null,
       owner: ownerView(cfg.owners, c.owner),
-      moved: c.moved,
+      moved: c.movedFrom !== null,
       movedFrom: c.movedFrom ? words.columns[c.movedFrom].title : null,
       churnRisk: row.churnRisk,
       stage: words.stage(row.stage),
@@ -239,7 +240,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
       overdue: board.overdue,
       // Each count is what its own filter would show, the other filters kept.
       noNext: keep(all, { ...q, next: null }).filter((c) => !isEnd(c.column) && c.row.inFocus && !c.next).length,
-      moved: keep(all, { ...q, moved: false }).filter((c) => c.moved).length,
+      moved: keep(all, { ...q, moved: false }).filter((c) => c.movedFrom !== null).length,
       churnRisk: keep(all, { ...q, risk: null }).filter((c) => c.row.churnRisk !== null).length,
       toRepair: broken.length,
     },

@@ -59,3 +59,25 @@ describe("the gate's numbers", () => {
 		assert.ok(ground("quatre-vingt contacts et une quinzaine de réponses").numbers.has("80"));
 	});
 });
+
+describe("a conversation a member said is personal", () => {
+	const chat = (channel, phone) => ({ account: `${channel}:ours`, channel, handles: [{ kind: "phone", value: phone }], name: null, events: [ev(`${channel}${phone}`, "2026-12-01T09:00:00.000Z", false, "Ski on Sunday?")] });
+	const held = new Map([["phone:+41770000001", ["p_friend"]], ["phone:+41770000002", ["p_half"]], ["phone:+41770000003", ["p_buyer"]]]);
+	it("goes to nobody: neither a unit to write, nor the to-confirm list; one channel marked leaves the others", () => {
+		const marks = new Map([["p_friend", { channels: ["all"] }], ["p_half", { channels: ["whatsapp", "email"] }]]);
+		const got = attach([chat("whatsapp", "+41770000001"), chat("gmail", "+41770000001"), chat("whatsapp", "+41770000002"), chat("gmail", "+41770000002"), chat("linkedin", "+41770000002"), chat("whatsapp", "+41770000003")], held, {}, () => false, {}, marks);
+		assert.deepEqual([...got.units.values()].map(u => [u.person, u.channel]), [["p_half", "linkedin"], ["p_buyer", "whatsapp"]]);
+		assert.equal(got.personal, 4);
+		assert.deepEqual(got.toConfirm, []);
+	});
+});
+
+describe("the hypothesis's test", () => {
+	const run = hypothesis => gate({ hypothesis, evidence: [], open: [] }, new Map(), "", "{}");
+	it("refuses a question on what they would do, and takes one on what they did", () => {
+		assert.match(run("Hypothesis: the price holds Nora back. Would a cheaper plan bring her back?").failures[0], /question on the future/);
+		assert.match(run("Hypothesis: le prix la retient. Est-ce qu'une offre moins chère la ferait revenir ?").failures[0], /question on the future/);
+		assert.equal(run("Hypothesis: the price holds Nora back. What did she pay for her last tool, and who signed it?").passed, true);
+		assert.equal(run("Hypothesis: she wants names first. When Marie asked which lead she would call, what did she answer?").passed, true);
+	});
+});

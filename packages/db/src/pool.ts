@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
 import pg from "pg";
+import { hashKey as sha } from "./accounts.ts";
 import { READER, STEPS } from "./schema.ts";
 
 // A count and a line's id are whole numbers far below 2^53: read as numbers, as the rules expect them.
@@ -35,8 +35,6 @@ export async function closeDb(d: Db) {
   await d.pool.end();
   if (d.reader) await (await d.reader).pool.end();
 }
-
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** The reader's own connection: the same database as the role that only reads; its password is derived from the door's secret. */
 export function reader(d: Db): NonNullable<Db["reader"]> {

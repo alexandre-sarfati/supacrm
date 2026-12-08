@@ -4,15 +4,15 @@ import type { Config } from "../config.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, decisionNote, namedBy, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote } from "@gtmsync/rules";
-import type { BriefBlock, BriefBlockId } from "@gtmsync/rules";
+import type { BriefBlock, BriefBlockId, Touch } from "@gtmsync/rules";
 import { held, NAMESAKES_SHOWN, whoOut } from "./ask.ts";
-import { APART_FIELD, COLLECTOR, loadPeople, readBook, touchOf } from "./people.ts";
+import { APART_FIELD, COLLECTOR, PERSONAL_ALL, PERSONAL_FIELD, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
 import { MERGE_PLAY } from "@gtmsync/db";
 import type { ContactInput, HistoryInput, Store, TouchRow } from "@gtmsync/db";
 import { logSource } from "./any.ts";
-import { dealFacts, deciderShape, offerFault, offerShape, quoteShape, STANCES } from "./deal.ts";
+import { day, dealFacts, deciderShape, offerFault, offerShape, quoteShape, STANCES } from "./deal.ts";
 
 /** The channels a next action is planned on, and the outcomes a thing done has (`planned` is the next action's own; `resolved` closes a support request; `let_be` closes one without calling it resolved, or drops a next action resting on old history). */
 const NEXT_CHANNELS = ["call", "email", "linkedin", "whatsapp"] as const;
@@ -25,6 +25,9 @@ const NO_PLAY = "none";
 export const BY_HAND = "founder";
 
 const text = z.string().trim().min(1);
+// A moment, checked as zod checks it, listed with its `format` only (like `day`): zod would also list its own
+// 200-character pattern beside each, a sixth of the tool's whole schema, and it tells an assistant nothing more.
+const moment = z.iso.datetime({ offset: true }).meta({ pattern: undefined });
 /** How many people one call may add. */
 export const PEOPLE_MAX = 500;
 /** A person's photo is a small copy: 128 px a side is a few kB. */
@@ -74,7 +77,7 @@ const doneShape = {
   channel: z.enum(CHANNELS),
   outcome: DONE_OUTCOME,
   note: text.optional().describe("What was said or what came back, in a line or two, the thing that matters first: the board shows its first sentence. Not for `proposed`: its line is written from `proposal`."),
-  at: z.iso.datetime({ offset: true }).optional().describe("When it happened; now when left out."),
+  at: moment.optional().describe("When it happened; now when left out."),
   owner,
   settled: z.literal(true).optional().describe("With outcome `resolved`, when the request carried a debt (`support.owed`): the refund is paid or the promise kept, or the user told them it will not be."),
   externalId: text.optional().describe("The outside event this was read from (`gmail:<message id>`, `calcom:<booking uid>`): logged again with the same id, it changes nothing."),
@@ -113,7 +116,7 @@ export const logInput = {
     .object({
       source: text.optional().describe(`Where it was seen: a connector's name. Left out, it is \`${BY_HAND}\`: the user's own word or conversation.`),
       kind: text.regex(/^[a-z][a-z0-9_]{1,39}$/).describe("What they did, in snake_case. Any kind is kept: `payment` (with `amount` and `currency`), `github_star`, `webinar_attended`, `ticket_opened`, or a kind the workspace's own rules name. `wrote_to_us`: they wrote or spoke to the user directly. `we_reached_out`: the user wrote, called or met them and waits for an answer. `bigger_deal_asked`: they asked, in their own words, for more than the self-serve offer (a quote, several seats, the work done for them); quote them in `detail`."),
-      at: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional().describe("When they did it: a day or a moment; now when left out."),
+      at: z.union([moment, day]).optional().describe("When they did it: a day or a moment; now when left out."),
       detail: text.optional().describe("One short line: what it was about."),
       amount: z.number().nonnegative().optional().describe("The money that came with it, in the currency's main unit (490 for 490.00). For a `payment`."),
       currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("ISO 4217, with `amount`."),
@@ -123,7 +126,7 @@ export const logInput = {
   next: z
     .object({
       channel: z.enum(NEXT_CHANNELS),
-      due: z.iso.date().describe("The day it is due."),
+      due: day.describe("The day it is due."),
       what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
       reason: z.enum(NEXT_REASONS).optional().describe("Required for a verified customer (paying, by billing and by the product). `support`: answering, fixing or booking again something they asked; they move to the Support tab and off the sales board. `sales`: selling them something (an upgrade, a renewal, a referral)."),
       owner,
@@ -135,14 +138,14 @@ export const logInput = {
     .object({
       asked: text.regex(/^[^\n]+$/).max(300).describe("What they asked, in one line."),
       channel: z.enum(CHANNELS).describe("Where they asked, or where we answered."),
-      since: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional().describe("Since when it stands so: when they asked, or when we answered. A day or a moment; now when left out."),
+      since: z.union([moment, day]).optional().describe("Since when it stands so: when they asked, or when we answered. A day or a moment; now when left out."),
       waitingOn: z.enum(["us", "them"]).describe("`us`: they wait for our answer. `them`: we answered and wait for theirs."),
       severity: z.enum(SEVERITIES).describe("`blocked`: they cannot work. `degraded`: something works badly. `question`: a question or a how-to."),
       kind: z.enum(KINDS).optional().describe(`What the request is. Answered like any request: ${KINDS.filter((k) => !(NEEDS_HUMAN as readonly string[]).includes(k)).map((k) => `\`${k}\``).join(", ")}. A CASE a member decides before anybody acts: ${NEEDS_HUMAN.map((k) => `\`${k}\``).join(", ")} (\`money\`: THEY ask for a refund, a credit, a free month, a gesture as compensation, a payout, a chargeback or a dispute, an invoice contested, a pro-rata, a price they say we promised; a cancel is \`cancel\`, never \`money\`). Left out, the kind already said stands.`),
       owed: z.boolean().optional().describe("True when we owe them something: a refund, or a promise we made. The request then closes only with `done` `resolved` and `settled: true`."),
       askedBy: z.literal("customer").optional().describe("Required to open a request: the customer asked it themselves. What we noticed (an unused account, a promise found in a note) is never a request. Money we might owe (a double charge, a refund, a credit) is neither looked for nor recorded: only the customer's own explicit ask opens it."),
       proof: z
-        .object({ at: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).describe("When they wrote or said it."), channel: z.enum(CHANNELS).describe("Where.") })
+        .object({ at: z.union([moment, day]).describe("When they wrote or said it."), channel: z.enum(CHANNELS).describe("Where.") })
         .optional()
         .describe("Required to open a request: the customer's own message that asks it. A closed request is opened again only by a message of theirs written after it was closed."),
     })
@@ -178,7 +181,7 @@ export const logInput = {
         kind: z.enum(CONTACT_KINDS),
         value: text.describe("A phone in E.164 (`+` and digits), an email address, a LinkedIn profile address, a company site, or (`whatsapp`) WhatsApp's internal id of their account (the digits of a LID)."),
         source: text.describe("Where it was seen: `whatsapp`, `gmail`, a connector's name, or `founder` for the user's own word."),
-        seenAt: z.iso.datetime({ offset: true }).describe("When the source showed it: the message's or the event's moment."),
+        seenAt: moment.describe("When the source showed it: the message's or the event's moment."),
         externalId: text.optional().describe("The message or event it was read in (`whatsapp:<chat>`, `gmail:<message id>`): read again, it is one row."),
         confidence: z.enum(CONFIDENCES).describe("`sure`: the source holds it under this person's own identity (a mail from their address, their own chat, a call to that number). `likely`: read from strong context (their mail's signature). `suggested`: a match only the user may confirm (a name alike, a group member): never used until he says yes. `wrong`: the user's no."),
         detail: text.max(300).optional().describe("Why, in a few words: what makes it a match (shown to the user with a suggestion)."),
@@ -194,8 +197,8 @@ export const logInput = {
         channel: text.describe("The workspace's channel it was read in (`channels` in the person's answer): `whatsapp`, `gmail`."),
         account: text.describe("The account of the channel it was read in, as `<channel>:<our address or number>` (`gmail:founder@company.com`, `whatsapp:+33612345678`): a channel may hold several."),
         checkpoint: text.describe("The id of the last message read (`whatsapp:<message id>`, `gmail:<message id>`): the same checkpoint again writes nothing."),
-        through: z.iso.datetime({ offset: true }).describe("When the last message read was sent."),
-        since: z.iso.datetime({ offset: true }).optional().describe("When the first message read was sent."),
+        through: moment.describe("When the last message read was sent."),
+        since: moment.optional().describe("When the first message read was sent."),
         messages: z.number().int().positive().describe("How many messages were read."),
       }),
     )
@@ -211,6 +214,14 @@ export const logInput = {
     })
     .optional()
     .describe("Two rows of the book are one human: `from` becomes `person`. Or, with `apart`, they are two people for good. Alone in its call."),
+  personal: z
+    .object({
+      channel: z.enum([PERSONAL_ALL, ...CHANNELS]).describe("`all`: the whole person is personal (a friend, family). Or the one channel that is (`whatsapp`), when business is done with them on another."),
+      off: z.literal(true).optional().describe("The user takes it back: the channel is read again from now on. What was taken out stays out."),
+      because: text.regex(/^[^\n]+$/).max(300).optional().describe("The user's own reason, in a few words (\"a friend\")."),
+    })
+    .optional()
+    .describe("The user says somebody, or one channel with them, is personal and not business. Only with `by: \"human\"`; with `person`, alone in its call."),
   forget: z.literal(true).optional().describe("Erase `person` from the book for good: who they are, everything said and done with them, their reminder, every email, number and profile. Only on the user's own explicit request to delete or forget that person, with `by: \"human\"`; alone in its call. It cannot be undone."),
   source: z
     .object({
@@ -224,11 +235,17 @@ export const logInput = {
   by: z.enum(["agent", "human"]).optional().describe("Who decided this write: `human` when the user dictated it, `agent` (the default) when you did."),
 };
 export type LogArgs = z.infer<z.ZodObject<typeof logInput>>;
+/** The fields `facts` keeps; `source` says where they were read. */
+const FACT_FIELDS = Object.keys(logInput.facts.unwrap().shape).filter((f) => f !== "source");
 
-const PARTS = ["signal", "facts", "brief", "correct", "support", "decision", "done", "next", "contact", "history", "merge", "quote", "offer", "forget"] as const;
+const PARTS = ["signal", "facts", "brief", "correct", "support", "decision", "done", "next", "contact", "history", "merge", "quote", "offer", "forget", "personal"] as const;
 export const refuse = (error: string, message: string, fix?: unknown): Refusal => ({ ok: false, error, message, ...(fix === undefined ? {} : { fix }) });
 /** A moment or a day; a day alone is its noon UTC. */
 const askedMoment = (s: string) => new Date(s.length === 10 ? `${s}T12:00:00Z` : s).getTime();
+/** When a signal happened: the moment or the day given, now when neither. */
+const signalMoment = (signal: { at?: string }, now: Date): string => new Date(signal.at === undefined ? now.getTime() : askedMoment(signal.at)).toISOString();
+/** A reminder in one line, as a merge or a personal mark says what still stands. */
+const reminderLine = (t: Touch) => `${t.channel}, due ${t.at.toISOString().slice(0, 10)}: ${t.note ?? ""}`;
 
 /** The id of a founder's own lead given without one: the email in lower case, else the name and the company as a slug. */
 function ownLeadId(lead: { email?: string; name?: string; company?: string }): string | null {
@@ -276,7 +293,7 @@ async function merge(store: Store, into: string, from: string, because: string, 
         const row = rowOf(wanted.id);
         await store.appendTouch({ ...row, person: into, key: `${row.key}#merged:${nowIso}`, written_at: new Date(now.getTime() + 1).toISOString(), supersedes: row.seq, removed: false }, nowIso);
       }
-      nexts[lane] = `${wanted.channel}, due ${wanted.at.toISOString().slice(0, 10)}: ${wanted.note ?? ""}`;
+      nexts[lane] = reminderLine(wanted);
     }
     await store.appendTouch({ key: `${into}:${MERGE_PLAY}:${from}`, person: into, play: MERGE_PLAY, channel: "book", outcome: "merged", note: `${from} is this person: ${because}`, owner: actor, actor, by, at: nowIso, written_at: nowIso, external_id: null }, nowIso);
     return { ok: true, person: into, merged: from, alias: `\`${from}\` and every key it answered to now give this person.`, next: Object.keys(nexts).length ? nexts : "none" };
@@ -284,14 +301,43 @@ async function merge(store: Store, into: string, from: string, because: string, 
 }
 
 /**
+ * PERSONAL, ON A MEMBER'S WORD: the channel (or the whole person) is marked by a signed fact, and every line of the
+ * story that came from it is taken out the ledger's way (superseded, never deleted), the reminder planned on it with
+ * them. Support lines stay: a request is never hidden. Taken back (`off`), the mark goes; what was taken out stays out.
+ */
+async function markPersonal(store: Store, key: string, mark: NonNullable<LogArgs["personal"]>, actor: string, now: Date) {
+  const nowIso = now.toISOString();
+  return store.tx(async () => {
+    const stood = (await store.facts(key)).find((f) => f.field === PERSONAL_FIELD)?.value?.split(" ").filter(Boolean) ?? [];
+    const all = stood.includes(PERSONAL_ALL);
+    const channels = mark.off ? (mark.channel === PERSONAL_ALL ? [] : stood.filter((c) => c !== mark.channel)) : mark.channel === PERSONAL_ALL ? [PERSONAL_ALL] : all || stood.includes(mark.channel) ? stood : [...stood, mark.channel];
+    if (mark.off && all && mark.channel !== PERSONAL_ALL) return refuse("personal", "The whole person is personal: take that back with `channel: \"all\"`, then say the one channel that is personal. Nothing was written.");
+    if (channels.join(" ") === stood.join(" ")) return { ok: true, person: key, personal: stood.length ? stood : "none", unchanged: "It already stood so: nothing was written." };
+    await store.appendFact({ person: key, field: PERSONAL_FIELD, value: channels.join(" "), source: mark.because ?? null, actor, by: "human", at: nowIso });
+    let removed = 0;
+    if (!mark.off)
+      for (const row of await store.touches(key)) {
+        if (row.play === MERGE_PLAY || row.play === SUPPORT_PLAY || !(mark.channel === PERSONAL_ALL || row.channel === mark.channel)) continue;
+        if (await store.appendTouch({ ...row, key: `${row.key}#personal:${nowIso}`, actor, by: "human", supersedes: row.seq, removed: true }, nowIso)) removed++;
+      }
+    const next = nextActionOf(((await loadPeople(store, now, key)).facts[0]?.touches ?? []));
+    return {
+      ok: true,
+      person: key,
+      personal: channels.length ? channels : "none",
+      ...(mark.off
+        ? { lifted: "Read again from now on. The lines taken out when it was said personal stay out." }
+        : { linesTakenOut: removed, kept: "In the ledger, superseded: nothing was deleted. Nothing is read or written from it again; take it back with the same call and `off: true`." }),
+      next: next ? reminderLine(next) : "none",
+    };
+  });
+}
+
+/**
  * A LIST ADDED AT ONCE (an attendee list, a CSV): each row enters as the user's own lead, in one transaction. Somebody
  * the book already holds by their email or LinkedIn address is left as they are; a row that names nobody is said back.
  */
-/** When a signal happened: the moment given, noon UTC of a day given, now when neither. */
-const signalMoment = (signal: { at?: string }, now: Date): string => (signal.at === undefined ? now : new Date(signal.at.length === 10 ? `${signal.at}T12:00:00Z` : signal.at)).toISOString();
-
 async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, signal: LogArgs["signal"], actor: string, now: Date): Promise<unknown> {
-  if (signal && (signal.amount === undefined) !== (signal.currency === undefined)) return refuse("money", "`amount` and `currency` come together. Nothing was written.");
   const nowIso = now.toISOString();
   const source = signal?.source ?? BY_HAND;
   return store.tx(async () => {
@@ -327,6 +373,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   const nowIso = now.toISOString();
   const by = args.by ?? "agent";
   const given = PARTS.filter((k) => args[k] !== undefined);
+  if (args.signal && (args.signal.amount === undefined) !== (args.signal.currency === undefined)) return refuse("money", "`amount` and `currency` come together. Nothing was written.");
   if (args.source) {
     if (given.length || args.lead) return refuse("source", "`source` comes alone, or with `person` to say whose a tool's `handle` is. Nothing was written.");
     return logSource(store, cfg, args.source, args.person, actor, now);
@@ -366,18 +413,16 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     const unknown = args.history.filter((h) => listed.length && !listed.some((c) => c.id === h.channel)).map((h) => h.channel);
     if (unknown.length) return refuse("unknown_channel", `No channel ${unknown.map((c) => `\`${c}\``).join(", ")} in this workspace. Nothing was written.`, { channels: listed.map((c) => c.id) });
   }
-  if (args.facts && Object.keys(factFields).length === 0) return refuse("nothing", "`facts` holds no field.");
+  if (args.facts && Object.keys(factFields).length === 0) return refuse("nothing", "`facts` holds no field the book keeps: a field outside the list in `fix` is left out. Nothing was written.", { facts: FACT_FIELDS });
   const points = (args.contact ?? []).map((c) => ({ ...c, value: contactValue(c.kind, c.value, args.facts?.country ?? args.lead?.country) }));
   const unread = points.filter((c) => c.value === null).map((c) => `${c.kind} from ${c.source}`);
   if (unread.length) return refuse("contact", `Not a valid point: ${unread.join(", ")}. A phone is E.164 (\`+\` and digits), an email an address, a LinkedIn point a profile address (\`/in/<name>\`), a site an address. Nothing was written.`);
   const book = rulebookFor(cfg);
-  // Signal kinds are open (owner, 8 Dec): a kind the rulebook does not hold is kept and shown, and moves no standing.
-  if (args.signal && (args.signal.amount === undefined) !== (args.signal.currency === undefined)) return refuse("money", "`amount` and `currency` come together. Nothing was written.");
   const ownerKeys = new Set(cfg.owners.map((o) => o.key));
-  const done = args.done === undefined ? [] : Array.isArray(args.done) ? args.done : [args.done];
+  const doneGiven = args.done === undefined ? [] : Array.isArray(args.done) ? args.done : [args.done];
   const corrections = args.correct === undefined ? [] : Array.isArray(args.correct) ? args.correct : [args.correct];
-  for (const named of [args.next?.owner, ...done.map((d) => d.owner)]) if (named && !ownerKeys.has(named)) return refuse("unknown_owner", `No owner \`${named}\` in this book: nothing was written.`, { owners: [...ownerKeys] });
-  for (const d of done) {
+  for (const named of [args.next?.owner, ...doneGiven.map((d) => d.owner)]) if (named && !ownerKeys.has(named)) return refuse("unknown_owner", `No owner \`${named}\` in this book: nothing was written.`, { owners: [...ownerKeys] });
+  for (const d of doneGiven) {
     if ((d.outcome === "proposed") !== (d.proposal !== undefined)) return refuse("proposal", "Outcome `proposed` comes with `proposal`, and `proposal` with no other outcome.");
     if (d.proposal && d.note) return refuse("proposal", "A `proposed` line is written from `proposal`: leave `note` out and say the rest in `proposal.scope`.");
   }
@@ -406,6 +451,11 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     if (!gone) return refuse("nobody", "Nobody in the book under this key any more. Nothing was written.");
     return { ok: true, forgotten: who, rows: gone.rows, kept: "One line with no personal data: when, and which member asked.", ...(gone.sources.filter((s) => s !== BY_HAND).length ? { stillAt: { sources: gone.sources.filter((s) => s !== BY_HAND), why: "These connected sources held them: read again, a source brings back what it still holds. Remove them there too." } } : {}) };
   }
+  if (args.personal) {
+    if (!known || given.length > 1) return refuse("personal_alone", "`personal` comes with `person` (somebody already in the book) and nothing else. Nothing was written.");
+    if (by !== "human") return refuse("human_only", "Whether a conversation is personal is the user's call, never a guess: ask them, then call again with `by: \"human\"`. Nothing was written.");
+    return markPersonal(store, known, args.personal, actor, now);
+  }
   if (args.merge) {
     if (!known || given.length > 1) return refuse("merge_alone", "`merge` comes with `person` (the row that stays) and nothing else. Nothing was written.");
     const from = await store.findPerson(args.merge.from);
@@ -433,6 +483,16 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   }
   // A support line is corrected like any line done; it is never one of the sales lines (`people.ts`).
   const one = known ? await loadPeople(store, now, known) : null;
+  // What a member said is personal with them: nothing a reader collected there is written, no checkpoint moves, and
+  // nothing is planned or briefed on it by an assistant's own idea.
+  const personal = (known && one?.extra.get(known)?.personal) || null;
+  const done = doneGiven.filter((d) => !(d.collected && personalCovers(personal, d.channel)));
+  const history = (args.history ?? []).filter((h) => !personalCovers(personal, h.channel));
+  const leftPersonal = doneGiven.length - done.length + (args.history?.length ?? 0) - history.length;
+  const decidedSo = personal ? `${personal.by} said so on ${personal.at.slice(0, 10)}` : "";
+  if (personal && by !== "human" && args.next && personalCovers(personal, args.next.channel))
+    return refuse("personal", `${whollyPersonal(personal) ? "This person" : `Their ${args.next.channel}`} is personal, not business (${decidedSo}): nothing is planned there. Plan on a channel that is not, or leave them be. Nothing was written.`);
+  if (whollyPersonal(personal) && by !== "human" && args.brief) return refuse("personal", `This person is personal, not business (${decidedSo}): no brief is written. Nothing was written.`);
   const requests = (known && one?.support.get(known)) || [];
   const before = [...(one?.facts[0]?.touches ?? []), ...requests];
   // A verified customer is sold to or helped, never both at once: the next action says which, the rules do not guess.
@@ -500,7 +560,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       const rows: ContactInput[] = points.map((c) => ({ person: key, kind: c.kind, value: c.value!, source: c.source, externalId: c.externalId ?? `${c.source}:${new Date(c.seenAt).toISOString()}`, confidence: c.confidence, detail: c.detail ?? null, seenAt: new Date(c.seenAt).toISOString() }));
       contactsNew = await store.saveContacts(rows, actor, by, nowIso);
     }
-    for (const h of args.history ?? []) {
+    for (const h of history) {
       const row: HistoryInput = { person: key, channel: h.channel, account: h.account, checkpoint: h.checkpoint, through: new Date(h.through).toISOString(), since: h.since ? new Date(h.since).toISOString() : null, messages: h.messages, actor, by };
       if (await store.saveHistory(row, nowIso)) historyNew++;
     }
@@ -527,6 +587,9 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     const moment = (d: (typeof done)[number]) => (d.at ? new Date(d.at).getTime() : now.getTime());
     let skipped = 0;
     let doneSkipped = 0;
+    // Whether this call wrote something a member did: after it, the plan that stood no longer stands (`nextActionOf`).
+    let acted = corrections.length > 0;
+    let nextSkipped = false;
     if (args.support) {
       const { asked, channel, since, waitingOn, severity, kind, owed, proof } = args.support;
       // A day alone is its noon UTC, never later than now: an answer logged the same morning still comes after it.
@@ -538,10 +601,12 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       const asker = !openBefore && proof ? `customer:${proof.channel}:${new Date(askedMoment(proof.at)).toISOString()}` : null;
       const line = twice ? null : await store.appendTouch({ key: `${key}:${SUPPORT_PLAY}:${outcome}:${at}`, person: key, play: SUPPORT_PLAY, channel, outcome, note: supportNote(severity, kind ?? openBefore?.kind ?? null, asked, owed ?? false), owner: actor, actor, by, at, written_at: nowIso, external_id: asker }, nowIso);
       if (line === null) skipped++;
+      else acted = true;
     }
     if (args.decision) {
       const { verdict, what, decidedBy } = args.decision;
       await store.appendTouch({ key: `${key}:${SUPPORT_PLAY}:decided:${nowIso}`, person: key, play: SUPPORT_PLAY, channel: args.support?.channel ?? openBefore!.channel, outcome: "decided", note: decisionNote(verdict, decidedBy, what), owner: decidedBy, actor, by, at: nowIso, written_at: nowIso, external_id: null }, nowIso);
+      acted = true;
     }
     for (const d of [...done].sort((a, b) => moment(a) - moment(b))) {
       const at = new Date(moment(d)).toISOString();
@@ -556,6 +621,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       const closing = d.outcome === "resolved" || (d.outcome === "let_be" && openBefore !== null);
       const line = twice ? null : await store.appendTouch({ key: lineKey, person: key, play: closing || helping ? SUPPORT_PLAY : play, channel: d.channel, outcome: d.outcome, note, owner: d.owner ?? actor, actor, by: d.collected ? COLLECTOR : by, at, written_at: nowIso, external_id: d.externalId ?? null }, nowIso);
       if (line === null) (skipped++, doneSkipped++);
+      else if (!d.collected) acted = true;
     }
     // An answer owed to a verified customer is a support line, however long they have waited; a request left as it is leaves nothing to do either.
     // Either way the sales actions that stood, if any, go (one person, one place), every one of them: an older plan would stand again once the newest is gone.
@@ -564,13 +630,24 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     let left = support || letBe ? (one?.facts[0]?.touches ?? []).filter((t) => !removed.has(t.id ?? "")) : [];
     for (let stood = nextActionOf(left); stood; left = left.filter((t) => t !== stood), stood = nextActionOf(left)) {
       const row = rows.get(stood.id ?? "");
-      if (row) await store.appendTouch({ ...row, key: `${row.key}#removed:${nowIso}`, actor, by, supersedes: row.seq, removed: true }, nowIso);
+      if (row) {
+        await store.appendTouch({ ...row, key: `${row.key}#removed:${nowIso}`, actor, by, supersedes: row.seq, removed: true }, nowIso);
+        acted = true;
+      }
     }
     if (args.next) {
       const { channel, due, what, owner: whose } = args.next;
+      const at = `${due}T12:00:00.000Z`;
+      // The same plan logged again (a run done twice, an answer sent again) is one line: when the next action that stands
+      // already says it, and nothing was done in this call, nothing is written.
+      const stood = acted ? null : support ? (openBefore ? nextActionOf(requests) : null) : nextActionOf(one?.facts[0]?.touches ?? []);
+      const same = stood !== null && stood.channel === channel && stood.note === what && stood.by === (whose ?? actor) && stood.at.toISOString() === at;
       // Noon UTC: the same calendar day from the Americas to Asia. Written after the things done, so it stands (`nextActionOf`).
       const written = new Date(now.getTime() + 1).toISOString();
-      await store.appendTouch({ key: `${key}:planned:${written}`, person: key, play: support ? SUPPORT_PLAY : play, channel, outcome: "planned", note: what, owner: whose ?? actor, actor, by, at: `${due}T12:00:00.000Z`, written_at: written, external_id: null }, nowIso);
+      if (same) {
+        skipped++;
+        nextSkipped = true;
+      } else await store.appendTouch({ key: `${key}:planned:${written}`, person: key, play: support ? SUPPORT_PLAY : play, channel, outcome: "planned", note: what, owner: whose ?? actor, actor, by, at, written_at: written, external_id: null }, nowIso);
     }
     const after = (await loadPeople(store, now, key)).facts[0];
     const proof = args.support && after ? customerProofOf(after, now) : null;
@@ -579,10 +656,11 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       ok: true,
       person: key,
       who: after ? whoOut(after.identity) : "unknown",
-      // A `done` whose every line was already there saved nothing: never said saved beside `alreadyLogged`.
-      saved: done.length && doneSkipped === done.length ? given.filter((g) => g !== "done") : given,
+      // A `done` whose every line was already there, or a `next` that already stood, saved nothing: never said saved beside `alreadyLogged`.
+      saved: given.filter((g) => !(g === "done" && doneGiven.length && doneSkipped === done.length) && !(g === "next" && nextSkipped)),
       ...(points.length ? { contact: { given: points.length, new: contactsNew } } : {}),
       ...(args.history ? { history: { given: args.history.length, new: historyNew } } : {}),
+      ...(leftPersonal ? { personal: { leftOut: leftPersonal, why: `Personal, not business (${decidedSo}): what was read there is not written.` } } : {}),
       ...(args.lead && !alreadyIn ? { added: true } : {}),
       ...(skipped ? { alreadyLogged: skipped } : {}),
       ...(alreadyIn ? { alreadyInBook: "Somebody in the book already has this email or LinkedIn address: written to that person, no second row. The `lead` fields were not saved; correct who they are with `facts`." } : {}),
@@ -625,6 +703,7 @@ export const LOG_DESCRIPTION = [
   "`offer`: a smaller step the owner said may be offered (name, amount, currency, `floor`, `validUntil`, `forObjections`), or `name: \"none\"` when he allows time with him only. Logged here it is a draft: the owner approves it himself on the board (`/approve?person=<key>`, signed in with Google) and only then may a brief say it. `approvedBy` is refused here, whoever calls (`human_only`). Never log an amount he did not say.",
   "`history`: how far one channel with somebody already in the book (a WhatsApp chat, a mailbox) was read, written by the kit's readers: the channel and its account (`<channel>:<our address or number>`), the last message read (`checkpoint`, its moment `through`), how many messages. What was said is never stored here: the brief reads the raw messages at use. The same checkpoint again writes nothing; a newer one stands in the person's answer under `channels`.",
   "`forget`: the user asks, in so many words, to delete or forget somebody (their right to be erased, a test row, a wrong person): `{\"person\": \"X\", \"forget\": true, \"by\": \"human\"}`. The person and everything the book holds about them is erased for good; one line with no personal data stays (when, which member). Only the workspace's owner; alone in its call. Never to tidy the story (`correct` does that) and never on a guess: several people under the name, and it is refused with the list.",
+  "`personal`: the user says somebody is a friend or family, not business (\"X is personal\", \"my WhatsApp with X is personal\"): `{\"person\": \"X\", \"personal\": {\"channel\": \"all\"}, \"by\": \"human\"}`, or the one channel that is personal (`whatsapp`, `email`) when business is done with them on another. From then on nothing read there is written, no checkpoint moves, nothing is planned there, and every line that came from it leaves their story (superseded in the ledger, nothing deleted); somebody wholly personal is on no short list and no board. The person's answer says it under `personal`, with who said so and when. Only the user decides it, in so many words: never on a guess from how a conversation reads (refused `human_only`). Taken back with `off: true`. Alone in its call.",
   "`merge`: the book holds one human twice (two addresses, two accounts of the product). With `person`, the row that stays, `from` names the other and `because` the exact evidence (the same name and company, or a conversation that names both addresses; a name alike is not one). Everything `from` holds moves to `person`, its keys keep answering as `person`, and two product accounts stay two accounts on one person. `person`'s reminder stands; `from`'s only when `person` had none. Alone in its call; asked again, it changes nothing. With `apart: true` the two rows that carry one name are two people: nothing moves, and what needs a hand never lists the pair again.",
   "`signal`: what they did outside the product, with its date. It may be given with `person` as well as with `lead`. Any `kind` is kept. A payment is `kind: \"payment\"` with `amount` and `currency`: it is what \"who paid\" reads.",
   "`contact`: ways to reach them a source saw (a phone, an email, a LinkedIn profile, a site), each with its source, its moment, the message it was read in and how sure the match is. A point read under their own identity is `sure`, from strong context `likely`; a match only by a name or a group is `suggested`, and waits for the user (he answers with the same point as `sure`, or `wrong`, and `by: \"human\"`). A point never merges two people; one somebody else holds is shown to the user. Never from a paid lookup.",

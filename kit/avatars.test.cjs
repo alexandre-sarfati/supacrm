@@ -1,7 +1,7 @@
 // avatars.cjs without the book or BeReach: who is asked for, in which order and where, and what a read's row means.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { slugOf, plan, verdictOf, callOf } = require("./avatars.cjs");
+const { slugOf, plan, verdictOf, wordsOf, callOf } = require("./avatars.cjs");
 
 const today = "2026-12-08";
 const person = (key, slugs, extra = {}) => ({ key, slugs, last: null, signal: null, ...extra });
@@ -46,4 +46,15 @@ test("a row of the profile read: a photo, none for good, or ask again; a refusal
 	assert.equal(verdictOf({ outcome: "unreadable", reason: "credits" }).stop, true);
 	assert.equal(verdictOf(undefined).stop, false);
 	assert.deepEqual(callOf("p1", "none", "bereach profile 2026-12-08: no photo"), { person: "p1", facts: { avatar: "none", source: "bereach profile 2026-12-08: no photo" } });
+});
+
+test("the same read says who they are: the headline, the current company and the country, only where the book holds none", () => {
+	const profile = { headline: " Founder,\n Example Studio ", company: null, countryCode: "fr", positions: [{ companyName: "Old Ltd", isCurrent: false }, { companyName: "Example Studio", isCurrent: true }] };
+	assert.deepEqual(wordsOf(profile, {}), { role: "Founder, Example Studio", company: "Example Studio", country: "FR" });
+	assert.deepEqual(wordsOf(profile, { role: true, country: true }), { company: "Example Studio" }, "what the book says already is never written over");
+	assert.deepEqual(wordsOf({ headline: "", countryCode: "france" }, {}), {});
+	assert.deepEqual(wordsOf(undefined), {});
+	const p = plan([person("p1", ["ana-example"], { has: { company: true } })], [{ id: "ACoAAB1", vanity: "ana-example", avatar: "https://assets.example/a.jpg", headline: "Owner" }], {}, { today });
+	assert.deepEqual(p.free, [{ key: "p1", url: "https://assets.example/a.jpg", role: "Owner" }], "a contact's headline comes with its photo");
+	assert.deepEqual(callOf("p1", "data:x", "bereach profile 2026-12-08", { role: "Owner" }), { person: "p1", facts: { avatar: "data:x", role: "Owner", source: "bereach profile 2026-12-08" } });
 });

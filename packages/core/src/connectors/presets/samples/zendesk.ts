@@ -1,5 +1,5 @@
-/** Zendesk, trigger `Notify webhook` on ticket created. The body is user-defined: this is what the template in the notes renders, placeholders from https://support.zendesk.com/hc/en-us/articles/4408886858138; the person is invented. */
-export const source = "https://support.zendesk.com/hc/en-us/articles/4408886858138";
+/** Zendesk, trigger `Notify webhook` on ticket created. The body is user-defined: this is what the template in the notes renders, placeholders from https://support.zendesk.com/hc/en-us/articles/4408886858138-Placeholder-reference-for-business-rules; the person is invented. */
+export const source = "https://support.zendesk.com/hc/en-us/articles/4408886858138-Placeholder-reference-for-business-rules";
 export const sample = {
   "event": "ticket.created",
   "ticket": {

@@ -45,6 +45,6 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
 }
 ```
 
-The shape it reads is the one Aircall's documentation shows: https://developer.aircall.io/api-references/
+The shape it reads is the one Aircall's documentation shows: https://developers.aircall.io/api-references
 
 Checked against that documentation on 2026-12-07.

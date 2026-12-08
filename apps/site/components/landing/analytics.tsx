@@ -10,7 +10,7 @@ const CLARITY_ID = process.env.NEXT_PUBLIC_CLARITY_ID;
 const VERCEL = process.env.NEXT_PUBLIC_VERCEL_ANALYTICS === "1";
 
 /** Clarity's queue now, its script at the first pointer, key, scroll or touch: never on a page nobody moves on. */
-export const clarityLoader = (id: string) =>
+const clarityLoader = (id: string) =>
   `(function(w,d,id){if(navigator.globalPrivacyControl||navigator.doNotTrack==="1")return;w.clarity=w.clarity||function(){(w.clarity.q=w.clarity.q||[]).push(arguments)};w.clarity("consentv2",{ad_Storage:"denied",analytics_Storage:"denied"});var on=["pointermove","pointerdown","keydown","scroll","touchstart"],go=function(){on.forEach(function(e){removeEventListener(e,go)});var s=d.createElement("script");s.async=1;s.src="https://www.clarity.ms/tag/"+id;d.head.appendChild(s)};on.forEach(function(e){addEventListener(e,go,{passive:true})})})(window,document,${JSON.stringify(id)})`;
 
 export function Analytics() {

@@ -38,7 +38,7 @@ async function main() {
 	if (notRead.length) process.exitCode = 5;
 	const all = sources.flatMap(s => s.conversations);
 	const held = await x.holders(all.flatMap(c => c.handles));
-	const { units, toConfirm, discarded } = x.attach(all, held, x.confirmed());
+	const { units, toConfirm, discarded, personal } = x.attach(all, held, x.confirmed(), undefined, undefined, await x.personal());
 	const stand = await x.checkpoints();
 	const due = [...units.values()].filter(u => x.newSince(u, stand.get(`${u.person}\n${u.account}`)).length);
 	// The list keeps the day each line was first seen: what the net found today is `new`.
@@ -61,7 +61,7 @@ async function main() {
 		whatsappGroupsForOneCustomer: sources[0].groups, teammatesFound: sources[0].team, gmailRead: sources[1].how ? `${sources[1].added} new messages by ${sources[1].how}` : "not read",
 		conversations: Object.fromEntries(["whatsapp", "gmail", "linkedin"].map(ch => [ch, count(all, ch)])),
 		matched: { people: new Set([...units.values()].map(u => u.person)).size, ...Object.fromEntries(["whatsapp", "gmail", "linkedin"].map(ch => [ch, count([...units.values()], ch)])) },
-		discarded,
+		discarded, ...(personal ? { personal } : {}),
 		toConfirm: { total: toConfirm.length, new: toConfirm.filter(t => t.new).length, severalPeople: toConfirm.filter(t => t.candidates).length, strangers: toConfirm.filter(t => t.why === "not in the book").length, noPhone: toConfirm.filter(t => t.why.startsWith("no phone")).length, file: listFile },
 		checkpointsToMove: due.length, alreadyAtCheckpoint: units.size - due.length,
 	}, null, 1));

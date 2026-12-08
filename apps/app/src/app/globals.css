@@ -9,7 +9,6 @@
   --color-input: rgb(20 19 17 / 18%);
   --color-destructive: #b3261e;
   --shadow-studio-card: 0 1px 0 rgb(20 19 17 / 4%), 0 12px 30px -18px rgb(20 19 17 / 25%);
-  --shadow-studio-stage: 0 1px 0 rgb(20 19 17 / 4%), 0 30px 80px -30px rgb(20 19 17 / 40%);
 }
 
 @layer base {
@@ -40,10 +39,6 @@
   }
 }
 
-/* THE TITLE (the site's `.headline`): Fraunces at 400, -0.03em; its italic, in the accent's text red, for the phrase
-   that matters. */
-.headline { font-family: var(--font-editorial); font-weight: 400; letter-spacing: -0.03em; color: var(--color-ink); }
-.headline em { font-style: italic; color: var(--color-rule-ink); }
 
 /* A small heading: sans, sentence case, a weight above the text it heads (the class keeps its old name). */
 .label-mono { font-family: var(--font-sans); font-size: 12px; line-height: 18px; font-weight: 600; letter-spacing: 0; color: var(--color-ink-2); }
@@ -71,9 +66,6 @@
 :is(a, button, summary, input, textarea, select, [tabindex], [role="button"]):focus-visible { outline: 2px solid var(--color-rule); outline-offset: 3px; }
 :is(input, textarea):focus-visible { outline-offset: 0; border-color: var(--color-rule); }
 [tabindex="-1"]:focus-visible { outline: none; }
-
-/* Fraunces uses a metric-adjusted Georgia fallback while it loads. */
-@font-face { font-family: "Fraunces Fallback"; src: local("Georgia"); font-style: normal; size-adjust: 104%; ascent-override: 94.04%; descent-override: 24.52%; line-gap-override: 0%; }
 
 @media (pointer: fine) {
   .thin-scroll {
@@ -127,16 +119,9 @@
   --page-x: max(12px, env(safe-area-inset-left)); --ease: cubic-bezier(.2,.8,.2,1); }
 @media (min-width: 640px) { :root { --page-x: 16px; } }
 
-/* THE RING (components/ring.tsx, the site's `.ringed`): the portrait or the initials in the person's ring. */
-.ringed { position: relative; display: inline-grid; place-items: center; flex: none; color: var(--color-ink); }
-.ringed .rg { position: absolute; inset: 0; }
-.ringed .av { position: relative; display: block; border-radius: 50%; }
-.ringed .av-initials { display: grid; place-items: center; font-family: var(--font-sans); font-weight: 600; letter-spacing: 0; color: #141311; }
-.ringed.is-plain .av { box-shadow: inset 0 0 0 1px var(--color-line); object-fit: cover; }
-.ringed.is-plain .av-initials { background: rgb(from var(--color-ink) r g b / 6%); color: var(--color-ink-2); }
-.agent .agent-core { position: relative; display: block; }
-.agent .agent-core circle { fill: var(--color-ink); }
-.agent .agent-core path { fill: var(--color-paper); transform-origin: 12px 12px; }
+/* A FACE (components/ui/avatar.tsx): the photo, else grey initials. */
+.face { display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-line); background: rgb(from var(--color-ink) r g b / 6%); color: var(--color-ink-2); font-weight: 600; }
+.face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .tile { --s: 32px; display: inline-grid; place-items: center; flex: none; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .3); background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 8%), 0 6px 14px -10px rgb(20 19 17 / 40%); }
 .tile .mark { display: block; width: 54%; height: 54%; }
 .mark-sprite { fill: currentColor; }
@@ -148,47 +133,6 @@ a.id-chip:hover { background: var(--color-surface); border-color: var(--color-ro
 .id-chip[data-best] { background: var(--color-rule-soft); border-color: rgb(212 71 15 / 35%); color: var(--color-rule-ink); }
 @media (pointer: coarse) { .id-chip { min-height: 44px; } }
 
-/* THE BOOK (the site's `.book`): one row per person, each in their ring. */
-.book { container-type: inline-size; margin: 0; padding: 8px; list-style: none; border-radius: 24px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 6%), 0 40px 80px -50px rgb(20 19 17 / 45%); }
-.book > li + li { box-shadow: 0 -1px 0 var(--color-line); }
-.book-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 16px; row-gap: 6px; padding: 14px 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background-color .2s; }
-.book-row[aria-current] { background: rgb(from var(--color-ink) r g b / 5%); box-shadow: inset 2px 0 0 var(--color-rule); }
-.book-who { display: grid; min-width: 0; }
-.book-who b { font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
-.book-who span { font-size: 14px; line-height: 20px; color: var(--color-ink-2); overflow-wrap: anywhere; }
-.book-ways { display: none; }
-.book-last { grid-column: 2; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; color: var(--color-ink); }
-.book-last > .mark { flex: none; width: 16px; height: 16px; }
-.book-last [data-quote] { font-family: var(--font-editorial); font-style: italic; font-size: 15px; }
-.book-last [data-quote]::before { content: "“"; }
-.book-last [data-quote]::after { content: "”"; }
-.book-more { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 9px; background: var(--color-wash); color: var(--color-ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.book-last > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-last > span[data-theirs] { font-weight: 500; }
-.book-last time { margin-left: auto; padding-left: 8px; color: var(--color-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* On a phone the day sits beside the name, so the last line has the row's width, on two lines at most. */
-@container (max-width: 520px) {
-  .book-row { grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 0; align-items: start; }
-  .book-row > :first-child { grid-row: 1 / 4; margin-right: 8px; align-self: center; }
-  .book-who, .book-last { display: contents; }
-  .book-who b { grid-column: 2 / 4; grid-row: 1; }
-  .book-who span { grid-column: 2 / -1; grid-row: 2; }
-  .book-last > .mark { grid-column: 2; grid-row: 3; margin-top: 8px; }
-  .book-last > span { grid-column: 3 / -1; grid-row: 3; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
-  .book-last > span:only-child { grid-column: 2 / -1; }
-  .book-last time { grid-column: 4; grid-row: 1; padding-left: 4px; font-size: 14px; line-height: 22px; }
-}
-@container (min-width: 760px) {
-  .book-row { grid-template-columns: auto minmax(0, 1fr) 160px minmax(0, 1.5fr); column-gap: 20px; padding: 14px 20px 14px 14px; }
-  .book-ways { display: flex; justify-content: flex-end; gap: 6px; }
-  .book-last { grid-column: auto; }
-}
-@media (hover: hover) {
-  .book-row:hover { background: var(--color-wash); }
-  .book-row[aria-current]:hover { background: rgb(from var(--color-ink) r g b / 5%); }
-  .book-row:hover .rg, .ringed:hover > .rg { rotate: 60deg; }
-}
-.ringed .rg { transition: rotate .7s var(--ease); }
 .tile { transition: transform .2s var(--ease), box-shadow .2s; }
 
 /* THE STORY (the site's `.touches`): one line per thing that happened, its tool's tile, the day on the right. */
@@ -205,25 +149,14 @@ a.id-chip:hover { background: var(--color-surface); border-color: var(--color-ro
 .story-chev { width: 16px; height: 16px; margin-top: 3px; color: var(--color-ink-3); transition: rotate .2s; }
 .story-line[open] .story-chev { rotate: 180deg; }
 .story-line[open] > summary { margin-bottom: 6px; }
-.story-quote { display: -webkit-box; margin-top: 2px; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: var(--font-editorial); font-size: 16px; font-style: italic; color: var(--color-ink-2); quotes: "“" "”"; }
+.story-quote { display: -webkit-box; margin-top: 2px; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 15px; color: var(--color-ink-2); quotes: "“" "”"; }
 .story-line[open] .story-quote { display: block; }
 .story-fact { font-family: inherit; font-size: 14px; font-style: normal; color: var(--color-ink-3); }
 .story time { padding-top: 6px; color: var(--color-ink-3); font-size: 13px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* MOTION: things arrive, rings draw; never for a reader who asked for less (the global rule below stops it all). */
-@keyframes seg-draw { to { stroke-dashoffset: 0; } }
-@keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: no-preference) {
-  .draw .rg path, .draw .rg > circle[pathLength] { stroke-dasharray: 1; stroke-dashoffset: 1; animation: seg-draw .6s cubic-bezier(.3,.7,.2,1) forwards; animation-delay: calc(var(--i, 0) * 90ms + 120ms); }
-  [data-arrive] { animation: arrive .5s var(--ease) both; animation-delay: calc(min(var(--n, 0), 12) * 35ms); }
-  .agent .agent-core path { animation: agent-spark 3.2s ease-in-out infinite; }
-}
-@keyframes agent-spark { 0%, 100% { scale: 1; } 50% { scale: .8; } }
-
 /* ───────────────────────── THE PRODUCT'S OWN INTERFACE ─────────────────────────
    An app is not a landing: the interface face at 12 to 14px, tight rows, the whole width for the work. The brand
-   stays in what is drawn (the ring around a person, each tool's mark, one accent used for what waits on you), not in
-   display type or air. The serif is kept for the first-run screens only. */
+   stays in each tool's mark and one accent used for what waits on you, not in display type, rings or air. */
 :root { --top: 48px; --bottom: 0px; color-scheme: light; }
 html[data-theme="dark"] { color-scheme: dark;
   --color-paper: #111110; --color-surface: #1b1a18; --color-wash: #232220; --color-rail: #161514; --color-row: #2e2c28;

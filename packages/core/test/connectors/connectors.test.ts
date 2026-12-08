@@ -87,7 +87,7 @@ describe("sync writes what a connector read through the book's own doors", () =>
     const one = await sync(store, config({ sources: [{ type: "instantly", tokenEnv: "NO_SUCH_KEY" }, { type: "nope" }] }), NOW, {});
     assert.deepEqual(one.sources.map((s) => [s.name, s.people, s.error]), [
       ["instantly", 0, "instantly: no token (set `tokenEnv` in its source, and that variable in the environment)"],
-      ["nope", 0, "no connector of type `nope` (known: feed, instantly, calls, linkedin, calcom)"],
+      ["nope", 0, "no connector of type `nope` (known: feed, instantly, calls; a source that pushes is `webhook: true`)"],
     ]);
     assert.equal((await loadPeople(store, NOW)).facts.length, 3);
     assert.equal((await store.query("SELECT count(*) n FROM sync WHERE error IS NOT NULL", 1)).rows[0]!.n, 2);

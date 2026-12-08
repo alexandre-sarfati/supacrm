@@ -11,15 +11,12 @@ const amountOf = (amount: number, currency: string): string => `${Number.isInteg
 const PERIODS: Record<number, string> = { 1: "a month", 3: "every 3 months", 12: "a year" };
 const periodOf = (months: number | null): string => (months === null ? "a period" : (PERIODS[months] ?? `every ${months} months`));
 
-/** "564 USD a year", "99 EUR a month". The amount after the discounts running now. */
-export const planPrice = (p: Plan): string => `${amountOf(p.amount, p.currency)} ${periodOf(p.months)}`;
-
 /** What a coming charge takes: "564 USD", else the EUR figure. */
 export const chargeAmount = (c: Pick<Charge, "amountEur" | "own">): string => (c.own ? amountOf(c.own.amount, c.own.currency) : `${Math.round(c.amountEur)} EUR`);
 
-/** What a payer pays: the plan as billed when Stripe gave it, else the monthly EUR figure. */
+/** What a payer pays: the plan as billed when Stripe gave it ("564 USD a year", after the discounts running now), else the monthly EUR figure. */
 export function paysWords(m: Pick<Money, "plan" | "mrrEur">): string | null {
-  if (m.plan && !m.plan.paidBy && m.plan.amount > 0) return planPrice(m.plan);
+  if (m.plan && !m.plan.paidBy && m.plan.amount > 0) return `${amountOf(m.plan.amount, m.plan.currency)} ${periodOf(m.plan.months)}`;
   return m.mrrEur > 0 ? `${Math.round(m.mrrEur)} EUR a month` : null;
 }
 

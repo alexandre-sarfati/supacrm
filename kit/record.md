@@ -38,6 +38,10 @@ Support is not sales. Somebody who asks for help (a question, a bug, a how-to, a
 - What tells a customer may leave is logged with `signal`, under the kinds every book has: `call_missed_by_us` (they booked, we were not there), `complaint` (in their own words, quoted in `detail`), `usage_dropped_after_support`, `refund_asked`. One person is in one place: while their request is open they are in the Support tab only, their line tagged "Churn risk" once it has waited more than five working days on us, or asks for a cancel or a refund, or carries a debt of ours. Once it is closed, each signal left (and a late close, a debt not settled) puts them on the board under "Churn risk".
 - The book's notifier tells the team "Customer in support" itself, once: post nothing yourself.
 
+## Personal, not business
+
+`personal` = `channel` (`all` for the whole person, or the one channel: `whatsapp`, `email`, `call`, `linkedin`), `off: true` to take it back, `because` (his words). Only with `by: "human"`, on the founder's own sentence; with `person`, alone in its call. Its lines leave the story (superseded), nothing is read or planned there again, and somebody wholly personal leaves the to-do and the board (`human-decisions.md`, Personal, not business). A `next` on a personal channel and a brief of somebody wholly personal are refused (`personal`).
+
 ## Several ids, one person
 
 One person is one row, however many ids their channels give them. Each id is a `contact` point (`kind`, `value`, `source`, `seenAt`, `confidence`, `externalId`), and a person holds as many as were seen:

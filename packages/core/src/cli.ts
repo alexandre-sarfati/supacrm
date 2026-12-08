@@ -3,7 +3,6 @@
 // code). A workspace is named by its slug. What a founder's assistant does goes through `/mcp`, never through here.
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { closeDb, createKey, createWorkspace, db, keys, migrate, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
-import { PRODUCT } from "@gtmsync/rules/product";
 import { ask } from "./book/detail.ts";
 import { log } from "./book/log.ts";
 import type { LogArgs } from "./book/log.ts";
@@ -93,9 +92,6 @@ switch (cmd) {
     const { store, cfg, actor, env } = await open();
     const transport = new StdioServerTransport();
     await buildServer(store, cfg, actor, () => new Date(), env).connect(transport);
-    // A call under the names from before the rename is answered here too (PRODUCT.current).
-    const heard = transport.onmessage;
-    transport.onmessage = (message) => heard?.(JSON.parse(PRODUCT.current(JSON.stringify(message))));
     break;
   }
   default:

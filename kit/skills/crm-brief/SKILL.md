@@ -16,7 +16,9 @@ node kit/brief.cjs "<person>" --dry   # key, email, phone, LinkedIn address or n
 node kit/brief.cjs "<person>"         # the same, then the brief is saved in the book
 ```
 
-It reads the channels itself (no `fresh.cjs` first), counts the register (`register.cjs`), and prints what each channel holds, the open asks and who spoke last. Show the founder its screen as it is. Exit 3: several people match, ask again with the key. Exit 6: the check failed; the brief is printed with its failures and not saved, say so.
+It reads the channels itself (no `fresh.cjs` first), counts the register (`register.cjs`), and prints what each channel holds, the open asks and who spoke last. Show the founder its screen as it is. Exit 3: several people match, ask again with the key. Exit 5: a supplier, a teammate or a personal contact, no brief. Exit 6: the check failed; the brief is printed with its failures and not saved, say so.
+
+A brief older than the person's newest book line or signal is stale: run the command again before using it. Nothing moved since: it says so without a model call.
 
 To judge a brief, or research the person outside: `kit/brief.md`.
 
@@ -25,7 +27,7 @@ To judge a brief, or research the person outside: `kit/brief.md`.
 | | |
 |---|---|
 | Reads | the book (`ask` for the person), then their conversations: Gmail, WhatsApp, cal.com, calls, and LinkedIn and campaigns when this member holds them |
-| Writes to the book | the brief's blocks (`who`, `why_now`, `register`, what each channel holds, open asks), through `log` |
+| Writes to the book | the brief's blocks (`who`, `register`, `read`, `open`, `why_now`, `goal`, `hypothesis`), through `log` |
 | Writes on this Mac | `<state>/brief/<key>.json`, with the message text. Message text never goes to the book |
 
 ## Guard rules

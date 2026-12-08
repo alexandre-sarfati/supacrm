@@ -39,7 +39,7 @@ An assistant installs three skills (`install.sh` links them); each is a short ca
 
 ## The pass with the founder: three calls a person
 
-1. `ask` with no argument: the to-do (60 rows at most) in this order: `overdue`, `due today`, `no next action`, then `later`; `counts`; `openDeals` when a proposal is out and unanswered; `broken` (what to repair). One read a pass.
+1. `ask` with no argument: the to-do (60 rows at most) in this order: `overdue`, `due today`, `no next action`; `counts` (the `later` ones are only counted: `ask` with `lane: "later"` lists them); `openDeals` when a proposal is out and unanswered; `broken` (the first five of what to repair; `lane: "repair"` lists all). One read a pass.
 2. For each person who needs work: `node brief.cjs <person>` (it reads every channel itself, counts the register, cites and checks each claim, and writes the brief), then `ask` with `person` (the row's `key`). Read all of it, then every channel the brief's `read` names `not read` (`brief.md`, rung 1), then research outside (`brief.md`) before writing. A name several people carry answers a short list: ask again with the key.
 3. One `log` with `person`, `brief`, `facts` and `next` together (`record.md`). The answer shows what was saved and `stillUnknown`: no re-read needed.
 
@@ -56,6 +56,7 @@ Then show the founder: each of `openDeals` (who, amount, days silent, next step)
 | research a person outside (`who`), write the words of a brief, or judge one | `brief.md`, then `followup.md` |
 | write or judge any message to a person (a first line, a follow-up, a draft, the opening of a call) | `followup.md`, then the founder's voice file (the instance file, Voice) |
 | close a case; answer a cancel, a remark on price, a refund ask or a customer's request; decide whether it is support or sales; a reason for leaving is on the table | `cases.md`, then `followup.md` |
+| the founder says somebody is a friend, family, "personal", "not business", or that a chat with them is private | nothing: one `log`, `{"person": "<who>", "personal": {"channel": "all"}, "by": "human"}` (or the one channel he names: `whatsapp`, `email`). Why and what it does: `human-decisions.md`, Personal, not business |
 | a customer asks for money, raises the law or their data, security, harm they put on us, complains, opens a contract, partner or exception question, or quotes a founder's own word | `human-decisions.md`: it waits on a person |
 | plan a `next`, log a `done`, a proposal or a correction; a `log` was refused; the quiet before a charge | `record.md`; whether the next is a founder's call (a decision open, a high-ticket deal): `followup.md`, When a person needs a human voice |
 | draft or send an email, prepare or log a call, propose or log a meeting; which signature; whose person it is | `act.md` |

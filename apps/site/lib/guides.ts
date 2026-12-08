@@ -187,8 +187,8 @@ const CLAUDE_CRM: Guide = {
       list: {
         kind: "steps",
         items: [
-          { h: "Open Claude's connectors", p: "In Claude, open Settings, then Connectors, then Add custom connector." },
-          { h: "Paste the address", p: `Paste ${MCP_URL}, click Connect, and sign in with Google or an email link. Your workspace is made on the way.` },
+          { h: "Open Claude's connectors", p: "In Claude, open Customize, then Connectors. Press Add, then Add custom connector." },
+          { h: "Paste the address", p: `Paste ${MCP_URL}, click Add, then Connect, and sign in with Google or an email link. Your workspace is made on the way.` },
           { h: "Connect a first channel", p: "Ask Claude to connect your mail, your calendar or any tool with a webhook. It walks you through the one or two clicks only you can make." },
           { h: "Ask about a person", p: "\"Who is Dayo Mensah?\" Claude answers from his row: every address of his, and everything that happened, newest first." },
         ],
@@ -232,8 +232,8 @@ const CLAUDE_CRM: Guide = {
   howTo: {
     name: `Add ${PRODUCT_NAME} to Claude as your CRM`,
     steps: [
-      { name: "Open Claude's connectors", text: "In Claude, open Settings, then Connectors, then Add custom connector." },
-      { name: "Paste the address and sign in", text: `Paste ${MCP_URL}, click Connect, and sign in.` },
+      { name: "Open Claude's connectors", text: "In Claude, open Customize, then Connectors. Press Add, then Add custom connector." },
+      { name: "Paste the address and sign in", text: `Paste ${MCP_URL}, click Add, then Connect, and sign in.` },
       { name: "Connect a first channel", text: "Ask Claude to connect your mail, your calendar or a tool with a webhook." },
       { name: "Ask about a person", text: "Ask Claude who someone is, or what they said last." },
     ],
@@ -241,7 +241,7 @@ const CLAUDE_CRM: Guide = {
   who: "tomas",
   alt: "\"How to use Claude as your CRM\", beside a painted portrait of Tomás in a ring of channel colours.",
   published: "2026-12-07",
-  updated: "2026-12-07",
+  updated: "2026-12-08",
 };
 
 const CHATGPT_MEMORY: Guide = {
@@ -253,11 +253,11 @@ const CHATGPT_MEMORY: Guide = {
   h1: "How to make ChatGPT remember the people you work with",
   accent: "remember the people",
   pill: "Guide",
-  answer: "ChatGPT's memory is built to remember you: your preferences, your work, details you shared in past chats. It is not built to hold a record of four hundred people with their addresses and their last message. To give ChatGPT a memory for people, connect a CRM to it as an app: ChatGPT then looks a person up when you ask about them, and answers from what really happened.",
+  answer: "ChatGPT's memory is built to remember you: your preferences, your work, details you shared in past chats. It is not built to hold a record of four hundred people with their addresses and their last message. To give ChatGPT a memory for people, connect a CRM to it as a plugin: ChatGPT then looks a person up when you ask about them, and answers from what really happened.",
   tldr: [
     "ChatGPT's memory and chat history make answers fit you; they never see the emails, calls and bookings you had outside ChatGPT.",
     "Pasting a contact list into a project works until the list is a week old, because nothing updates it.",
-    `Connecting ${PRODUCT_NAME} as an app gives ChatGPT a record your channels keep current, one row per person, read on demand.`,
+    `Connecting ${PRODUCT_NAME} as a plugin gives ChatGPT a record your channels keep current, one row per person, read on demand.`,
   ],
   sections: [
     {
@@ -279,7 +279,7 @@ const CHATGPT_MEMORY: Guide = {
         items: [
           { h: "Tell it, and let memory keep it", p: "Fine for the five people you mention every week. It stops at what you said, and you cannot see the whole list in one place." },
           { h: "Upload a contact list to a project", p: "ChatGPT reads the file in that project's chats. It stops the day after the export: nothing new reaches the file unless you upload it again." },
-          { h: "Connect a CRM as an app", p: "ChatGPT calls the CRM when a question is about a person and reads that person's row. It stays current when the CRM fills itself." },
+          { h: "Connect a CRM as a plugin", p: "ChatGPT calls the CRM when a question is about a person and reads that person's row. It stays current when the CRM fills itself." },
         ],
       },
     },
@@ -287,12 +287,12 @@ const CHATGPT_MEMORY: Guide = {
       id: "connect",
       h: "Connect a memory for people",
       accent: "in four steps",
-      p: [`${PRODUCT_NAME} connects to ChatGPT as a custom app through MCP. You do it once on chatgpt.com, and it signs in with OAuth: no key to paste.`],
+      p: [`${PRODUCT_NAME} connects to ChatGPT as a custom MCP server, added as a plugin. You do it once on chatgpt.com, and it signs in with OAuth: no key to paste.`],
       list: {
         kind: "steps",
         items: [
-          { h: "Turn on developer mode", p: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode." },
-          { h: "Create the app", p: `Create a connector with the address ${MCP_URL} and OAuth as the sign-in.` },
+          { h: "Open Plugins", p: "On chatgpt.com, open Plugins, press +, then Add custom MCP server." },
+          { h: "Create the plugin", p: `Paste the address ${MCP_URL}, choose OAuth as the sign-in, accept the warning, then Create as a plugin.` },
           { h: "Sign in", p: "Sign in with Google or an email link. Your workspace is made on the way." },
           { h: "Feed it", p: "Ask ChatGPT to connect your mail, your calendar or any tool with a webhook, or import your contacts from a CSV." },
         ],
@@ -302,7 +302,7 @@ const CHATGPT_MEMORY: Guide = {
       id: "ask",
       h: "Then just",
       accent: "ask about someone",
-      p: ["Start a chat with the app on, and ask the way you would ask a colleague. ChatGPT reads the row and quotes what is there, with the day it happened."],
+      p: [`Start a chat, type @ and pick ${PRODUCT_NAME}, then ask the way you would ask a colleague. ChatGPT reads the row and quotes what is there, with the day it happened.`],
       chat: {
         ask: "Who is Nilo, and what did we agree?",
         answer: "Nilo Farah, head of sales at Quay. On a 24-minute call on Tuesday he asked for a pilot for two teams, budget signed in March. He has not written since.",
@@ -319,7 +319,7 @@ const CHATGPT_MEMORY: Guide = {
     },
   ],
   faq: [
-    { q: "Does ChatGPT forget the people when I start a new chat?", a: "No. The people live in the CRM, not in the chat. Any new chat with the app on reads the same rows." },
+    { q: "Does ChatGPT forget the people when I start a new chat?", a: "No. The people live in the CRM, not in the chat. Any new chat that calls the plugin reads the same rows." },
     { q: "Can I use it in ChatGPT and Claude at once?", a: `Yes. Add the same address in both. ${PRODUCT_NAME} is one record of your people, and every assistant you connect reads and writes the same rows.` },
     { q: "Can ChatGPT add notes on a person?", a: "Yes. Say \"note that Sam is on leave until the 15th\" and one line is written on Sam, dated, for every later chat." },
     { q: "Does it send messages from ChatGPT?", a: `No. ${PRODUCT_NAME} remembers; it does not write to anyone. A message goes out only from your own accounts, after your yes.` },
@@ -328,8 +328,8 @@ const CHATGPT_MEMORY: Guide = {
   howTo: {
     name: `Give ChatGPT a memory for people with ${PRODUCT_NAME}`,
     steps: [
-      { name: "Turn on developer mode", text: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode." },
-      { name: "Create the app", text: `Create a connector with the address ${MCP_URL} and OAuth.` },
+      { name: "Open Plugins", text: "On chatgpt.com, open Plugins, press +, then Add custom MCP server." },
+      { name: "Create the plugin", text: `Paste the address ${MCP_URL}, choose OAuth, then Create as a plugin.` },
       { name: "Sign in", text: "Sign in with Google or an email link." },
       { name: "Feed it", text: "Connect your mail, your calendar or a webhook, or import a CSV." },
     ],
@@ -337,7 +337,7 @@ const CHATGPT_MEMORY: Guide = {
   who: "nilo",
   alt: "\"How to make ChatGPT remember the people you work with\", beside a painted portrait of Nilo in a ring of channel colours.",
   published: "2026-12-07",
-  updated: "2026-12-07",
+  updated: "2026-12-08",
 };
 
 export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY];

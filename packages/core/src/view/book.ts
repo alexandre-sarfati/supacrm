@@ -8,7 +8,7 @@ import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { BOARD_COLUMNS, localDay, namedBy } from "@gtmsync/rules";
 import type { BoardColumn, Channel, Touch } from "@gtmsync/rules";
-import { cardsOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
+import { among, cardsOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { gistOf, isTheirs, lineWords, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
@@ -27,8 +27,8 @@ export const subOf = (id: { role: string | null; company: string | null; name: s
 /** The workspace's doors by name: what `toolOf` reads a line's tool from. */
 export const doorsOf = async (store: Store) => new Map((await store.doors()).map((d) => [d.name, d]));
 
-/** The rows a page draws before "search to find the rest". */
-export const BOOK_SHOWN = 200;
+/** The rows a page draws at first, and how many more each "Show more" adds: a page of rows is what its time costs. */
+export const BOOK_PAGE = 50;
 
 /**
  * The tool a line came through, when the book knows it: a channel's door (its preset, else its own name), else the
@@ -70,10 +70,10 @@ export type BookRow = {
   avatar: string | null;
 };
 export type BookStage = BoardColumn | "support";
-export const BOOK_SORTS = ["last", "name", "company", "stage", "due", "owner"] as const;
+const BOOK_SORTS = ["last", "name", "company", "stage", "due", "owner"] as const;
 export type BookSort = (typeof BOOK_SORTS)[number];
-/** What the list's address says: the search words, one stage, whose, the reminder's state, one tool, and the order. */
-export type BookQuery = { q: string; stage: BookStage | "none" | null; owner: string | null; next: "missing" | "late" | "today" | null; way: string | null; sort: BookSort; /** The order turned round (`dir=`): a name from Z, the oldest conversation first. */ flip: boolean };
+/** What the list's address says: the search words, one stage, whose, the reminder's state, one tool, the order, and how many rows are drawn. */
+export type BookQuery = { q: string; stage: BookStage | "none" | null; owner: string | null; next: "missing" | "late" | "today" | null; way: string | null; sort: BookSort; /** The order turned round (`dir=`): a name from Z, the oldest conversation first. */ flip: boolean; /** Rows drawn (`shown=`), a multiple of `BOOK_PAGE`. */ shown: number };
 export type BookView = {
   at: string;
   timezone: string;
@@ -92,13 +92,12 @@ export type BookView = {
   rows: BookRow[];
 };
 
-const among = <T extends string>(list: readonly T[], value: string | null): T | null => ((list as readonly string[]).includes(value ?? "") ? (value as T) : null);
 const STAGES = [...BOARD_COLUMNS, "support", "none"] as const;
 
 /** The filters and the order of an address; anything else in it is dropped. Words alone (the old call) are a search. */
 export function bookQuery(asked: URLSearchParams | string): BookQuery {
   const params = typeof asked === "string" ? new URLSearchParams({ q: asked }) : asked;
-  const [owner, way] = [params.get("owner") ?? "", params.get("way") ?? ""];
+  const [owner, way, shown] = [params.get("owner") ?? "", params.get("way") ?? "", Number(params.get("shown"))];
   return {
     q: (params.get("q") ?? "").trim().slice(0, 100),
     stage: among(STAGES, params.get("stage")),
@@ -107,12 +106,13 @@ export function bookQuery(asked: URLSearchParams | string): BookQuery {
     way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null,
     sort: among(BOOK_SORTS, params.get("sort")) ?? "last",
     flip: params.get("dir") === "flip",
+    shown: Number.isInteger(shown) && shown > BOOK_PAGE ? Math.min(Math.ceil(shown / BOOK_PAGE), 100) * BOOK_PAGE : BOOK_PAGE,
   };
 }
 
-/** The list's address with this change: a filter set to null is cleared, the rest kept. `p` is the open person. */
+/** The list's address with this change: a filter set to null is cleared, the rest kept. `p` is the open person; any other change draws the first page again. */
 export function bookHref(q: BookQuery, patch: Partial<BookQuery> & { p?: string | null } = {}, path = "/people"): string {
-  const v = { ...q, ...patch };
+  const v = { ...q, ...(Object.keys(patch).every((k) => k === "p" || k === "shown") ? {} : { shown: BOOK_PAGE }), ...patch };
   const out = new URLSearchParams();
   if (v.q) out.set("q", v.q);
   if (v.stage) out.set("stage", v.stage);
@@ -121,13 +121,14 @@ export function bookHref(q: BookQuery, patch: Partial<BookQuery> & { p?: string 
   if (v.way) out.set("way", v.way);
   if (v.sort !== "last") out.set("sort", v.sort);
   if (v.flip) out.set("dir", "flip");
+  if (v.shown > BOOK_PAGE) out.set("shown", String(v.shown));
   if (v.p) out.set("p", v.p);
   const text = out.toString();
   return text ? `${path}?${text}` : path;
 }
 
 /** The view as a page reads it: no tool's own id in any text. */
-export const bookView = async (store: Store, cfg: Config, q: BookQuery | string, now: Date, /** Every row found, not the first `BOOK_SHOWN`: an export. */ whole = false) => withoutIds(await bookViewOf(store, cfg, typeof q === "string" ? bookQuery(q) : q, now, whole));
+export const bookView = async (store: Store, cfg: Config, q: BookQuery | string, now: Date, /** Every row found, not the first `shown`: an export. */ whole = false) => withoutIds(await bookViewOf(store, cfg, typeof q === "string" ? bookQuery(q) : q, now, whole));
 async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date, whole: boolean): Promise<BookView> {
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
   const book = await readBook(store, cfg, now);
@@ -196,7 +197,7 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
     owners: cfg.owners.flatMap((o) => (owning.has(o.key) ? [ownerView(cfg.owners, o.key)!] : [])),
     members: cfg.owners.map((o) => ownerView(cfg.owners, o.key)!),
     counts: { missing: all.filter((r) => nextIs(r, "missing")).length, late: all.filter((r) => nextIs(r, "late")).length, today: all.filter((r) => nextIs(r, "today")).length },
-    rows: (whole ? found : found.slice(0, BOOK_SHOWN)).map(({ t: _t, who: _w, ...row }) => row),
+    rows: (whole ? found : found.slice(0, q.shown)).map(({ t: _t, who: _w, ...row }) => row),
   };
 }
 

@@ -15,19 +15,14 @@ import { CopyLine } from "@/components/settings/copy-line";
 import { Keys } from "@/components/settings/keys";
 import { Team } from "@/components/settings/team";
 import { WorkspaceForm } from "@/components/settings/workspace-form";
-import { AutoAdd, DeleteWorkspace, ShortName, YourName } from "@/components/settings/workspace-admin";
+import { DeleteWorkspace, ShortName, YourName } from "@/components/settings/workspace-admin";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Settings · ${PRODUCT.title}` };
 
-/** What a pass reads, by connector type; a type not named here is shown as written. */
-const SOURCE_WORDS: Record<string, string> = { feed: "Product facts feed", instantly: "Instantly campaigns", calls: "Call recordings" };
-/** What the assistants log by themselves, by channel. */
-const CHANNEL_WORDS: Record<string, string> = { email: "Mailboxes", whatsapp: "WhatsApp bridge", call: "Calls", linkedin: "LinkedIn", meeting: "Meetings" };
-
 const row = "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3.5 py-2.5";
 
-const SECTIONS = [["setup", "Connect your AI"], ["team", "Team"], ["sources", "Sources"], ["workspace", "Workspace"], ["delete", "Delete workspace"], ["account", "Account"]] as const;
+const SECTIONS = [["setup", "Connect your AI"], ["team", "Team"], ["workspace", "Workspace"], ["delete", "Delete workspace"], ["account", "Account"]] as const;
 
 export default async function Settings() {
   const s = await settingsScreen((await cookies()).toString());
@@ -40,7 +35,6 @@ export default async function Settings() {
   const now = new Date(v.at);
   const at = (iso: string | null) => when(iso, v.workspace.timezone, now);
   const me = v.members.find((m) => m.key === v.me.key);
-  const broken = v.sources.filter((x) => x.stale).length;
 
   return (
     <AppShell tab="settings">
@@ -50,7 +44,7 @@ export default async function Settings() {
           {SECTIONS.map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
         </nav>
         <div className="prefs-body">
-        <p className="prefs-lead">Connect your assistant, bring your team, and see everything that fills your CRM.</p>
+        <p className="prefs-lead">Connect your assistant, bring your team, and name your workspace. What fills your CRM is in <Link href="/channels" className="link">Channels</Link>.</p>
 
         <Section
           id="setup"
@@ -66,7 +60,7 @@ export default async function Settings() {
           </Part>
           <Part title="Claude (claude.ai and the desktop app)">
             <ol className={cn(fine, "list-decimal space-y-0.5 pl-5")}>
-              <li>Open <a href="https://claude.ai/settings/connectors" target="_blank" rel="noreferrer" className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink">Settings → Connectors</a> and press <b className="font-medium text-ink">Add custom connector</b>.</li>
+              <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer" className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink">Customize → Connectors</a>, press <b className="font-medium text-ink">Add</b>, then <b className="font-medium text-ink">Add custom connector</b>.</li>
               <li>Name it {PRODUCT.title}, paste the address above, press <b className="font-medium text-ink">Add</b>.</li>
               <li>Press <b className="font-medium text-ink">Connect</b>, sign in with Google, then <b className="font-medium text-ink">Allow</b>.</li>
             </ol>
@@ -96,7 +90,7 @@ export default async function Settings() {
               {v.members.map((m) => (
                 <li key={m.key} className={cn(row, "items-center")}>
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <Avatar name={m.name} src={m.avatar} className="size-6" />
+                    <Avatar name={m.name} src={m.avatar} size={24} />
                     <span className="truncate text-[13.5px] font-medium text-ink">{m.name}</span>
                   </span>
                   <span className={cn("text-[13px]", m.mcpAt ? "text-ink-2" : "text-ink-3")}>{m.mcpAt ? `Last active ${at(m.mcpAt)}` : "Not connected yet"}</span>
@@ -116,54 +110,10 @@ export default async function Settings() {
           {!v.me.owner && <p className="text-[13px] text-ink-3">Only the owner can change the team.</p>}
         </Section>
 
-        <Section
-          id="sources"
-          title="Sources"
-          about="What fills your CRM. Each source is read every 15 minutes, and your assistants log the rest as they work."
-          state={<StatePill on={broken === 0}>{broken === 0 ? "All read" : `${broken} late`}</StatePill>}
-        >
-          <Part title="Read every 15 minutes">
-            {v.sources.length ? (
-              <ul aria-label="Sources read by each pass" className={list}>
-                {v.sources.map((x) => (
-                  <li key={x.name} className="px-3.5 py-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <span className="min-w-0 text-[13.5px] font-medium text-ink">
-                        {SOURCE_WORDS[x.type] ?? x.type}
-                        {x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}
-                      </span>
-                      <StatePill on={!x.stale}>{!x.lastSuccessAt ? "Never read" : x.stale ? `Late · read ${at(x.lastSuccessAt)}` : `Read ${at(x.lastSuccessAt)}`}</StatePill>
-                    </div>
-                    {x.location && <p className="mt-1 font-mono text-[13px] text-ink-2 [overflow-wrap:anywhere]">{x.location}</p>}
-                    {x.lastError && x.lastAt !== x.lastSuccessAt && <p className="mt-1 line-clamp-2 text-[13px] text-destructive" title={x.lastError}>Last pass {at(x.lastAt)}: {x.lastError}</p>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={fine}>No source yet.</p>
-            )}
-          </Part>
-          <Part title="Logged by your assistants" about="What each teammate's assistant read in their own mailbox, WhatsApp and calls, then logged here.">
-            {v.channels.length ? (
-              <ul aria-label="Lines logged by channel" className={list}>
-                {v.channels.map((c) => (
-                  <li key={c.channel} className={row}>
-                    <span className="text-[13.5px] font-medium text-ink">{CHANNEL_WORDS[c.channel] ?? c.channel} <span className="ml-1 font-normal text-ink-3">{n(c.lines)} {c.lines === 1 ? "line" : "lines"}</span></span>
-                    <span className="text-[13px] text-ink-2">Last logged {at(c.lastAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={fine}>Nothing logged yet. It starts with your first conversation.</p>
-            )}
-          </Part>
-        </Section>
-
         <Section id="workspace" title="Workspace" about={`Its name, and the time zone that decides when "today" starts.`}>
           <WorkspaceForm name={v.workspace.name} timezone={v.workspace.timezone} owner={v.me.owner} />
           <ShortName slug={v.workspace.slug} owner={v.me.owner} />
           <YourName name={v.me.name ?? ""} />
-          <AutoAdd on={v.workspace.autoAdd} owner={v.me.owner} />
           <Part title="Notifications">
             <ul className={list}>
               <li className={cn(row, "items-center")}>

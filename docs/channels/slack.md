@@ -37,7 +37,7 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
 }
 ```
 
-The shape it reads is the one Slack's documentation shows: https://docs.slack.dev/reference/events/message.channels
+The shape it reads is the one Slack's documentation shows: https://docs.slack.dev/reference/events/message.channels/
 
 Also read: https://docs.slack.dev/reference/events/message
 

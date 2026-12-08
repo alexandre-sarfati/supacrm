@@ -56,6 +56,27 @@ Doubt whether it is a case: treat it as one. Logging a case that turns out ordin
 | Messaging (WhatsApp and the like) | Read only; the case is logged and named; nothing is sent by the assistant | Voice notes carry claims too: read the transcript; none, say so |
 | Calls | The notes and transcript are read like a message; a claim said on a call is logged as a case with the call as proof | A voice agent on a call commits to nothing on these: it says the founder will answer, and the call's notes carry the claim |
 
+## Personal, not business
+
+A friend, a brother, a co-founder's private chat: a founder talks to them on the same WhatsApp and the same mailbox as his customers, and nothing automatic can tell which is which. A model that reads the conversation to find out has already read it. So it is a member's decision, said in his own words, and nothing else sets it.
+
+| He says | The one call |
+|---|---|
+| "X is personal" / "X is a friend, not business" / "take X out of the CRM, it's personal" | `log {"person": "X", "personal": {"channel": "all"}, "by": "human"}` |
+| "my WhatsApp with X is personal" (business goes on with them elsewhere) | `log {"person": "X", "personal": {"channel": "whatsapp"}, "by": "human"}` |
+| "X is business after all" | the same call with `"off": true` |
+
+What the book does with it, from that call on:
+
+- **Nothing is read again.** `collect.cjs`, `history.cjs`, `fresh.cjs` and `brief.cjs` leave the covered conversation unread (`personal, not business (<who> said so on <day>)`); the book itself drops a collected line or a checkpoint that still arrives for it.
+- **Nothing quotes it.** Every line of their story that came from it is taken out, superseded in the ledger like any correction (nothing is deleted); a channel said personal reads `not read` in a brief, and somebody wholly personal gets no brief and no `next` from an assistant.
+- **Off the to-do.** Somebody wholly personal is on no short list and no board. One channel personal: they stay, ranked on what the other channels hold.
+- **Shown and reversible.** The person's answer carries `personal` (what, who decided, the day); their page shows the mark, and its menu takes it back.
+
+Never set it yourself, and never propose it from what a conversation says: a long two-way chat with no business in it is a question for the founder ("is X personal?"), one line, his answer logged. The whatsapp tools of a session follow the same mark: a chat with somebody marked personal is not opened, searched or summarised.
+
+A teammate is not a person of the book either, by rule and without a decision: the instance file lists each member's own numbers (`members.<member>.phones`), and no reader gives the chat with one of them to the book, to the to-confirm list or to a model.
+
 ## Check before anything leaves
 
 - Does the text grant, refuse, estimate, explain, admit or promise anything on one of these kinds? Then a decision line must stand in the book, and the text says no more than it.

@@ -3,7 +3,7 @@ import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
 import { agoShort, plannedWords, safeHref } from "@gtmsync/core/web/page";
 import { n } from "@gtmsync/core/view/words";
 import { Avatar } from "./ui/avatar";
-import { Mark } from "./ring";
+import { Mark } from "./marks";
 import { OpenLink } from "./open";
 import { Empty, FirstRun } from "./shell";
 
@@ -32,7 +32,7 @@ function Row({ l, now, tz, cur, open }: { l: SupportLineView; now: Date; tz: str
         {l.kind && <span className="chip" data-warn={l.decide ? "" : undefined} title={l.decision ? `${l.decision.verdict} by ${l.decision.by?.name ?? "a member"}: ${l.decision.what}` : l.decide ? "A member decides before anything is planned or sent" : undefined}>{l.kind.replace("_", " ")}</span>}
         {l.missing.length > 0 && <span className="chip" data-outline="" title={l.missing.join("; ")}>unverified</span>}
       </span>
-      <span className="ppl-owner">{l.owner && <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} className="size-5 text-[9px]" />}</span>
+      <span className="ppl-owner">{l.owner && <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} size={20} labelled />}</span>
     </li>
   );
 }

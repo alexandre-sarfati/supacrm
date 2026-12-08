@@ -363,9 +363,7 @@ async function evidence(item, { blind = false, ev } = {}) {
 
 /** One model answer on a prompt, as the JSON the system prompt asks for. */
 async function ask(prompt, model = MODEL) {
-	const run = await x.claude(prompt, system(), model);
-	const json = String(run.result ?? "").replace(/^```(?:json)?\s*|\s*```$/g, "");
-	return JSON.parse(json.slice(json.indexOf("{"), json.lastIndexOf("}") + 1));
+	return x.jsonOf((await x.claude(prompt, system(), model)).result);
 }
 
 async function decide(item) {
@@ -450,20 +448,16 @@ async function main() {
 	const pushed = doorItems((await crm.book(names.ask, { lane: "channels" }).catch(e => { console.error(`the app's channels not read (their strangers wait): ${String(e.message).slice(0, 160)}`); return null; }))?.toConfirm);
 	const list = [...local, ...pushed.filter(p => !local.some(l => l.handle === p.handle))];
 	const decisions = readJson("reconcile.json", {});
-	const only = process.env.KIT_RECONCILE_ONLY?.split(",");
-	const todo = list.filter(i => i.handle !== "no phone" && !decisions[i.handle] && (!only || only.includes(i.handle)));
-	let failed = 0, next = 0;
-	await Promise.all(Array.from({ length: 4 }, async () => {
-		while (next < todo.length) {
-			const item = todo[next++];
-			try {
-				const d = await decide(item);
-				decisions[item.handle] = { ...d, name: item.name, account: item.account, messages: item.messages, last: item.last, ...(item.door ? { door: item.door, ...(item.tool ? { tool: item.tool } : {}) } : {}), decidedAt: new Date().toISOString() };
-				writeJson("reconcile.json", decisions);
-				console.error(`${d.decision.padEnd(7)} ${item.handle} ${item.name ?? ""} ${d.person ?? ""} — ${d.why}`);
-			} catch (e) { failed++; console.error(`failed ${item.handle}: ${String(e.message).slice(0, 200)}`); }
-		}
-	}));
+	const todo = list.filter(i => i.handle !== "no phone" && !decisions[i.handle]);
+	let failed = 0;
+	await x.mapLimited(todo, async item => {
+		try {
+			const d = await decide(item);
+			decisions[item.handle] = { ...d, name: item.name, account: item.account, messages: item.messages, last: item.last, ...(item.door ? { door: item.door, ...(item.tool ? { tool: item.tool } : {}) } : {}), decidedAt: new Date().toISOString() };
+			writeJson("reconcile.json", decisions);
+			console.error(`${d.decision.padEnd(7)} ${item.handle} ${item.name ?? ""} ${d.person ?? ""} — ${d.why}`);
+		} catch (e) { failed++; console.error(`failed ${item.handle}: ${String(e.message).slice(0, 200)}`); }
+	});
 	const discarded = readJson("discarded.json", {});
 	let written = 0;
 	const entries = Object.entries(decisions).sort(([, a], [, b]) => Boolean(a.sameAs) - Boolean(b.sameAs));

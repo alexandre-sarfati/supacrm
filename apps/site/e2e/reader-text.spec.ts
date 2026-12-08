@@ -23,7 +23,8 @@ test("no page and no file for assistants says a banned word", async ({ page }) =
     xml = await page.content();
   }
   const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
-  expect(paths.length).toBeGreaterThan(10);
+  // The sitemap is read whole: one page per topic since 2026-12-08 (the channels and the CRMs compared are one page each).
+  expect(paths).toEqual(expect.arrayContaining(["/", "/docs", "/channels", "/compare"]));
   const said: string[] = [];
   for (const path of paths) {
     await page.goto(path, { waitUntil: "domcontentloaded" });

@@ -15,7 +15,6 @@ declare const names: {
   server: string;
   ask: string;
   log: string;
-  was: { ask: string; log: string };
   tokens: string;
   label: string;
 };

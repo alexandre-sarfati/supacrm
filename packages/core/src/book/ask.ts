@@ -6,7 +6,7 @@ import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, isCurrentBrief, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
-import { loadPeople, readBook, supportSideOf } from "./people.ts";
+import { loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
 import { readContacts } from "./contacts.ts";
 import type { ContactPoint } from "./contacts.ts";
 import { linkedinSlug } from "@gtmsync/db";
@@ -16,7 +16,7 @@ import type { HistoryRow, Store } from "@gtmsync/db";
 const TODO_SIZE = 60;
 /** Open proposals one to-do names. */
 const OPEN_DEALS_SHOWN = 5;
-const INVARIANTS_SHOWN = 20;
+const INVARIANTS_SHOWN = 5;
 export const NAMESAKES_SHOWN = 10;
 const TODO_GROUPS = ["overdue", "due today", "no next action", "later"] as const;
 /** The same groups as a workspace with no ranking of its own reads them. */
@@ -54,14 +54,10 @@ function playOut(book: Rulebook, id: string | null) {
   return p ? { label: p.label, ask: p.ask, channel: p.channel, stop: p.stop, briefDepth: p.briefDepth } : "none";
 }
 
-export type AskArgs = { person?: string; sql?: string; lane?: "support" | "repair" | "channels" | "payments" };
+export type AskArgs = { person?: string; sql?: string; lane?: "later" | "support" | "repair" | "channels" | "payments"; after?: string };
 
-/**
- * THE TO-DO: the short list a founder works now, never the whole pipeline. Everybody with a next action planned,
- * everybody who answered and has none, and the day's new people by score. Then every proposal out and unanswered,
- * and what is broken in it.
- */
-export async function askTodo(store: Store, cfg: Config, now: Date, asker: string = cfg.actor) {
+/** Everybody on the to-do, in its order, each in its group, and how to say a row. */
+async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
   const book = await readBook(store, cfg, now);
   const { rows } = book.pipeline;
   const today = dayOf(now);
@@ -89,6 +85,52 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
     if (taken.get(owner)! > cap) (p.group = 3), (over[owner] = (over[owner] ?? 0) + 1);
   }
   people.sort((a, b) => Number(a.group === 3) - Number(b.group === 3));
+  const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
+  const rowOut = ({ r, why, next, last, group }: (typeof people)[number]) => {
+    const row = {
+      key: r.key,
+      who: whoOut(r),
+      status: groups[group],
+      onTheList: why === "new" ? "new today" : why === "talking" ? "they answered" : "action planned",
+      next: nextOut(next, cfg.owners),
+      lastDone: last ? doneOut(last) : "nothing",
+      why: r.why,
+      score: r.score.total,
+      reasons: reasonsOut(r.score),
+      charge: r.charge ? chargeOut(r.charge) : null,
+      deadline: r.deadline ? dayOf(r.deadline) : null,
+      hasBrief: r.hasBrief,
+      churnRisk: r.churnRisk,
+    };
+    if (cfg.ranks) return held(row);
+    const { why: _w, score: _s, reasons: _r, hasBrief: _b, churnRisk: _c, ...plain } = row;
+    return held(plain);
+  };
+  return { book, rows, today, touchesOf, follow, people, over, groups, rowOut };
+}
+
+/** What is planned for a later day, in the to-do's order: the rows the short list counts and leaves out, a page at a time after the key `after` names. */
+async function askLater(store: Store, cfg: Config, now: Date, asker: string, after?: string) {
+  const { today, people, rowOut } = await shortList(store, cfg, now, asker);
+  const later = people.filter((p) => p.group === 3);
+  const from = after === undefined ? 0 : later.findIndex((p) => p.r.key === after) + 1;
+  const page = later.slice(from, from + TODO_SIZE);
+  const last = page.at(-1);
+  return {
+    note: FENCE_NOTE,
+    today,
+    todo: page.map(rowOut),
+    ...(last && from + TODO_SIZE < later.length ? { more: `${PRODUCT.tool.ask} { "lane": "later", "after": "${last.r.key}" }` } : {}),
+  };
+}
+
+/**
+ * THE TO-DO: the short list a founder works now, never the whole pipeline. Everybody whose next action is due,
+ * everybody who answered and has none, and the day's new people by score. Then every proposal out and unanswered,
+ * and what is broken in it. What is planned for a later day is only counted: `later` names the call that lists it.
+ */
+export async function askTodo(store: Store, cfg: Config, now: Date, asker: string = cfg.actor) {
+  const { book, rows, today, touchesOf, follow, people, over, groups, rowOut } = await shortList(store, cfg, now, asker);
   const due = rows.filter((r) => r.priority === "P1" || r.priority === "P2");
   // Every proposal out and unanswered, wherever its next step falls: the longest silence first.
   const deals = rows
@@ -99,7 +141,6 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
     })
     .sort((a, b) => b.deal.silentDays - a.deal.silentDays);
   const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
-  const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
   // SUPPORT IS NOT SALES: whoever has a request open is off the list and its counts, under a key of their own.
   // Without a ranking of its own a workspace does not tell customers apart: every open request is in the lane.
   const lane = supportLane(book.support.values()).filter((c) => c.proof.verified || !cfg.ranks);
@@ -128,26 +169,8 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
         }
       : {}),
     ...(Object.keys(over).length ? { overCapacity: { why: "More is due than a day holds: each member's first people (their daily cap) are shown as due, the rest as `later`, in the same order.", moved: over, caps: cfg.dailyCap } } : {}),
-    todo: people.slice(0, TODO_SIZE).map(({ r, why, next, last, group }) => {
-      const row = {
-        key: r.key,
-        who: whoOut(r),
-        status: groups[group],
-        onTheList: why === "new" ? "new today" : why === "talking" ? "they answered" : "action planned",
-        next: nextOut(next, cfg.owners),
-        lastDone: last ? doneOut(last) : "nothing",
-        why: r.why,
-        score: r.score.total,
-        reasons: reasonsOut(r.score),
-        charge: r.charge ? chargeOut(r.charge) : null,
-        deadline: r.deadline ? dayOf(r.deadline) : null,
-        hasBrief: r.hasBrief,
-        churnRisk: r.churnRisk,
-      };
-      if (cfg.ranks) return held(row);
-      const { why: _w, score: _s, reasons: _r, hasBrief: _b, churnRisk: _c, ...plain } = row;
-      return held(plain);
-    }),
+    todo: people.filter((p) => p.group !== 3).slice(0, TODO_SIZE).map(rowOut),
+    ...(people.some((p) => p.group === 3) ? { later: `${PRODUCT.tool.ask} { "lane": "later" }` } : {}),
     // Never mixed in `todo`: how many, the longest wait, and where the list is.
     ...(book.support.size
       ? {
@@ -231,7 +254,8 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const reach = await readContacts(store, key);
   const who = { ...id, email: reach.best.email?.value ?? id.email, linkedinUrl: reach.best.linkedin ? reach.best.linkedin.href : reach.refused.has(`linkedin\n${linkedinSlug(id.linkedinUrl)}`) ? null : id.linkedinUrl, phone: reach.best.phone?.value ?? null };
   const next = nextActionOf(facts.touches);
-  const brief = briefOut((await store.briefs(key))[0]);
+  // A brief written before something was said personal may quote it: it is no longer shown.
+  const brief = briefOut((await store.briefs(key)).filter((b) => !extra.personal || b.at > extra.personal.at)[0]);
   const deal = await dealOf(store, key, now);
   const side = cfg.follow?.[sideOf(next, facts.touches.find((t) => !isNext(t))) ?? ""];
   return {
@@ -242,6 +266,9 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
     seenIn: extra.sources.map((s) => (s === "founder" ? (cfg.owners.find((o) => o.key === actor)?.name ?? "you") : s)),
     ...(extra.otherAccounts.length ? { otherAccounts: { note: "The same human holds these accounts of the product too (merged by hand). The standing reads the account above; each of these has its own money and its own use.", accounts: extra.otherAccounts } } : {}),
     ...(extra.merged.length ? { merged: extra.merged.map((m) => fence(m)) } : {}),
+    ...(extra.personal
+      ? { personal: { what: whollyPersonal(extra.personal) ? "the whole person" : extra.personal.channels, decidedBy: extra.personal.by, on: dayOf(extra.personal.at), ...(extra.personal.because ? { because: fence(extra.personal.because) } : {}), rule: `Personal, not business: a member's own decision. Never read, quote or summarise ${whollyPersonal(extra.personal) ? "any conversation with them" : "that channel with them"}, plan nothing ${whollyPersonal(extra.personal) ? "for them" : "there"} and write no line from it; its lines are out of \`done\`.${whollyPersonal(extra.personal) ? " They are on no short list and no board." : ""} Only the user takes it back: \`${PRODUCT.tool.log}\` with \`personal\` and \`off: true\`.` } }
+      : {}),
     ...(side ? { followed: `${side}'s side, followed: read only. Prepare nothing, draft nothing, ask ${side} nothing and plan no action of his: \`next\` only says what to watch for in what is collected. A member who writes to them himself takes them over.` } : {}),
     identity: held({ ...who, ...Object.fromEntries(Object.entries(fenced).map(([k, v]) => [k, v ? fence(v) : null])) }),
     unknown: [...Object.entries(who).flatMap(([k, v]) => (v ? [] : [k])), ...(deal.buyer.stance || !cfg.ranks ? [] : ["stance"])],
@@ -396,6 +423,7 @@ export async function ask(store: Store, cfg: Config, args: AskArgs, actor: strin
     }
   }
   if (person !== undefined) return askPerson(store, cfg, person, now, actor);
+  if (args.lane === "later") return askLater(store, cfg, now, actor, args.after);
   if (args.lane === "support") return askSupport(store, cfg, now);
   if (args.lane === "repair") return askRepair(store, cfg, now);
   if (args.lane === "channels") return askChannels(store, cfg, now);
@@ -411,10 +439,10 @@ export const ASK_DESCRIPTION = [
   `"What did X say last?", "when did we last talk?": the same call. \`done\` is everything said and done with them, newest first, one line each (the moment in UTC, the channel, what came back, the note), so a day's lines read in order; \`signals\` is what they did on their own. Quote the newest line that is theirs, with its day; when \`done\` is empty say that nothing is logged, never guess.`,
   `"Who needs me today?", "who wrote lately?": \`{}\`, the short list.`,
   `Nobody under that name: the answer is \`error: "nobody"\`. Say so; they enter the book with \`${PRODUCT.tool.log}\` and \`lead\`.`,
-  "THE REST IS REFERENCE. With nothing it answers the short list of who needs you now, never the whole book: everybody whose reminder has come, everybody who answered and has nothing planned since, and the day's new people. One row a person: why they are on the list, the reminder or \"none\", the last thing done. `counts` says how many are in each group.",
+  "THE REST IS REFERENCE. With nothing it answers the short list of who needs you now, never the whole book: everybody whose reminder has come, everybody who answered and has nothing planned since, and the day's new people. One row a person: why they are on the list, the reminder or \"none\", the last thing done. `counts` says how many are in each group; the reminders of a later day are only counted, and `lane: \"later\"` lists them in the same rows, 60 a page: `more` is the call for the next one.",
   "The short list opens with `openDeals` when a proposal is out and unanswered, whatever day its next step falls on: who, the amount, the day it was sent, how many days they have said nothing, and the next step or \"none\". Five at most, the longest silence first. Name each of them in every report to the user.",
   "Members the workspace only follows (`follow` in its configuration) do not work the book: their people are on no short list. Prepare nothing for them, ask the followed member nothing, and never plan an action of his: their `next` only says what to watch for in what is collected.",
-  "`broken` lists what needs a hand in the short list (a reminder past its day, a proposal with no next step): repair each with the log tool.",
+  "`broken` lists what needs a hand in the short list (a reminder past its day, a proposal with no next step), the first five and the count: repair each with the log tool; `lane: \"repair\"` lists them all.",
   "Somebody who asked for help is owed an answer, not a pitch: while their request is open they are off the short list, under one key `support` (how many wait on us, how many are late, the longest wait). With `lane: \"support\"` it answers that list: each request with what they asked, the channel, since when, who waits, the hours waited and the answer planned. Answer those who wait on us first. With `lane: \"repair\"` it answers everything that needs a hand in the book.",
   "`overCapacity` appears when more is due than a member's day holds (`dailyCap` in the workspace's configuration): their first people stay due, the rest read `later`, in the same order. Work the due ones; do not pull from `later`.",
   `With \`person\` it answers that one person: who they are, how to reach them, money, use, signals, the reminder, everything done (each line ends with \`[line <id>]\`: the id \`${PRODUCT.tool.log}\` takes in \`correct\`), and the brief when one was written. \`support\` is there for somebody with support lines: the open request or null, and every support line oldest first. Support lines are never in \`done\`.`,

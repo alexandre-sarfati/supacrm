@@ -289,11 +289,14 @@ html:has(.sq[open]) { overflow: hidden; }
 
 /* MOTION ON SCROLL, ONCE (components/home/scroll-reveal.tsx): only once script ran and
    motion is welcome (data-motion="on"), so the server's drawing is the final one. Rises 18px over .6s; what is marked
-   `data-arrive` comes in after it, one by one, 60ms apart. */
-.sm-reveal[data-motion="on"] { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); transition-delay: var(--sm-delay, 0ms); }
-.sm-reveal[data-motion="on"][data-in] { opacity: 1; transform: none; }
-.sm-reveal[data-motion="on"] [data-arrive] { opacity: 0; transform: translateX(-10px); transition: opacity .45s ease, transform .45s ease; transition-delay: calc(var(--arrive, 0) * 60ms + 250ms); }
-.sm-reveal[data-motion="on"][data-in] [data-arrive] { opacity: 1; transform: none; }
+   `data-arrive` comes in after it, one by one, 35ms apart. NOT ON A PHONE: there a thumb scrolls the page, and a box
+   that rises under it reads as the page moving by itself. */
+@media (min-width: 700px) {
+  .sm-reveal[data-motion="on"] { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); transition-delay: var(--sm-delay, 0ms); }
+  .sm-reveal[data-motion="on"][data-in] { opacity: 1; transform: none; }
+  .sm-reveal[data-motion="on"] [data-arrive] { opacity: 0; transform: translateX(-10px); transition: opacity .35s ease, transform .35s ease; transition-delay: calc(var(--arrive, 0) * 35ms + 60ms); }
+  .sm-reveal[data-motion="on"][data-in] [data-arrive] { opacity: 1; transform: none; }
+}
 
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 svg { shape-rendering: geometricPrecision; }
@@ -405,14 +408,20 @@ svg { shape-rendering: geometricPrecision; }
 .halo-pager { display: flex; gap: 6px; margin-top: 10px; }
 .halo-pager i { width: 6px; height: 6px; border-radius: 99px; background: var(--color-line); transition: width .4s, background .4s; }
 .halo-pager i[data-on] { width: 18px; background: var(--color-ink); }
+/* ON A PHONE THE PICTURE IS ONE IDEA: one person, the ring of the channels they are reached on, and what each channel
+   said, one bubble at a time. The orbit, the people in the corners, your AI and its line are a wide screen's. The
+   box is the bubble's row, the ring and the name's two lines: the same height whoever is in it. */
 @media (max-width: 759px) {
-  .halo { --u: min(.46px, calc(100cqi / 660)); height: calc(640 * var(--u) + 44px); }
-  /* a phone has no room for the chip and the two top corners: they go, the bottom corner and your AI stay */
-  .halo-corner-0, .halo-corner-1 { display: none; }
-  .halo-tag { top: calc(var(--cy) - 172 * var(--u) - 44px); font-size: 12px; padding: 4px 11px 4px 8px; }
-  .halo-agent b { font-size: 11px; }
-  .halo-name { top: calc(640 * var(--u) + 16px); display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 8px; }
-  .halo-name b { font-size: 18px; }
+  .halo { --u: .62px; --cy: calc(170 * var(--u) + 64px); width: 100%; height: calc(340 * var(--u) + 150px); }
+  .halo-orbit, .halo > .halo-side, .halo .halo-agent, .halo-fetch, .halo-dot, .halo-tile::after { display: none; }
+  .halo .halo-glow { width: calc(520 * var(--u)); height: calc(520 * var(--u)); animation: none; }
+  .halo-tile { --s: 36px !important; }
+  .halo-tag { top: 0; max-width: 100%; box-sizing: border-box; padding: 4px 11px 4px 8px; }
+  .halo-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .halo-name { top: calc(var(--cy) + 170 * var(--u) + 26px); }
+  .halo-name b { font-size: 20px; }
+  .halo-pager { margin-top: 8px; }
+  .halo-wrap { margin-top: 16px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-on] .halo-big .rg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: seg-draw .6s cubic-bezier(.3,.7,.2,1) forwards, seg-ring calc(var(--turn) * var(--n)) ease-in-out infinite; animation-delay: calc(var(--i) * var(--fill) + .45s), calc(var(--i) * var(--turn) + var(--intro)); }
@@ -471,14 +480,15 @@ svg { shape-rendering: geometricPrecision; }
   .book-last { grid-column: auto; }
 }
 
-/* THE PIPELINE BOARD (components/home/board.tsx): the app's board as a picture, its stages and its tile. Every column
-   has one height (`--kb-col`) whatever stands in it: its tiles, then the rest of it one line each, cut where the room
-   ends. So a person moving leaves the page still. */
-.kb { --kb-col: 372px; --kb-gap: 8px; border-radius: 24px; background: var(--color-wash); box-shadow: inset 0 0 0 1px rgb(20 19 17 / 6%); padding: 12px; }
+/* THE PIPELINE BOARD (components/home/board.tsx): the app's board as a picture, its stages and its tile, from 700px.
+   Every column has one height (`--kb-col`) whatever stands in it: its tiles, then the rest of it one line each, cut
+   where the room ends. So a person moving leaves the page still. A phone reads the three moves instead (`.kbp`). */
+.kb { display: none; --kb-col: 400px; --kb-gap: 8px; border-radius: 24px; background: var(--color-wash); box-shadow: inset 0 0 0 1px rgb(20 19 17 / 6%); padding: 12px; }
+@media (min-width: 700px) { .kb { display: block; } }
 .kb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; padding: 2px 6px 10px; }
 .kb-bar > b { font-weight: 600; font-size: var(--t-body); color: var(--color-ink); }
 .kb-bar > b span { margin-left: 8px; font-weight: 400; font-size: var(--t-small); color: var(--color-ink-3); }
-.kb-live { display: none; align-items: center; gap: 6px; font-size: var(--t-small); line-height: var(--lh-small); color: var(--color-ink-2); }
+.kb-live { display: flex; align-items: center; gap: 6px; font-size: var(--t-small); line-height: var(--lh-small); color: var(--color-ink-2); }
 .kb-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #1f9d55; }
 .kb-side { display: flex; align-items: center; gap: 14px; min-width: 0; max-width: 100%; }
 .kb-events { display: grid; justify-items: end; min-width: 0; max-width: 100%; }
@@ -487,7 +497,7 @@ svg { shape-rendering: geometricPrecision; }
 .kb-events > span[data-on] { opacity: 1; transform: none; }
 .kb-events .tile { box-shadow: none; background: var(--color-wash); }
 .kb-events em { font-style: normal; color: var(--color-rule-ink); }
-.kb-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; transition: opacity .3s ease; }
+.kb-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; transition: opacity .3s ease; }
 .kb[data-dip] .kb-cols { opacity: .35; }
 .kb-col { display: flex; flex-direction: column; min-width: 0; height: var(--kb-col); }
 .kb-col ul { margin: 0; padding: 0; list-style: none; }
@@ -525,9 +535,21 @@ svg { shape-rendering: geometricPrecision; }
 .kb-more time { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 .kb-rest { flex: none; margin: 0; padding: 4px 8px 0; font-size: 12px; line-height: 16px; color: var(--color-ink-3); }
 .kb-lost { display: none; }
-/* On a phone a column shows two people whole; a third, there only while somebody passes through, is cut at its foot. */
-@media (max-width: 699px) { .kb-col { clip-path: inset(-600px -400px 0 -400px); } }
-@media (min-width: 700px) { .kb { --kb-col: 400px; } .kb-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; } .kb-live { display: flex; } }
+/* THE BOARD ON A PHONE (board.tsx BoardPhone): a still, the board on its side. A stage is a row: its name, how many
+   stand in it, their faces; under it whoever just moved there, with what moved them, in the accent. */
+.kbp { display: grid; gap: 6px; margin: 0; padding: 10px; list-style: none; border-radius: 24px; background: var(--color-wash); box-shadow: inset 0 0 0 1px rgb(20 19 17 / 6%); text-align: left; }
+.kbp li { display: grid; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 14px; }
+.kbp li:has(.kbp-in) { padding: 10px; background: var(--color-surface); box-shadow: 0 0 0 1.5px var(--color-rule), 0 14px 26px -16px rgb(212 71 15 / 55%); }
+.kbp-head { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font-size: var(--t-body); line-height: 20px; color: var(--color-ink); }
+.kbp-head > span:not(.kbp-faces) { font-size: var(--t-small); color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
+.kbp-faces { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.kbp-faces i { min-width: 30px; margin-left: 4px; font-style: normal; font-size: var(--t-small); color: var(--color-ink-3); font-variant-numeric: tabular-nums; }
+.kbp-in { display: flex; align-items: center; gap: 10px; margin: 0; min-width: 0; }
+.kbp-in > span:last-child { display: grid; min-width: 0; }
+.kbp-in b { font-weight: 600; font-size: var(--t-body); line-height: 20px; color: var(--color-ink); }
+.kbp-in b + span { display: flex; align-items: center; gap: 6px; font-size: var(--t-small); line-height: var(--lh-small); color: var(--color-rule-ink); }
+.kbp-in b + span svg { flex: none; width: 14px; height: 14px; fill: currentColor; }
+@media (min-width: 700px) { .kbp { display: none; } }
 @media (min-width: 900px) { .kb { --kb-gap: 10px; padding: 16px; border-radius: 28px; } .kb-bar { padding: 2px 8px 14px; } .kb-card { padding: 12px; } }
 @media (min-width: 1100px) {
   .kb { --kb-col: 476px; }
@@ -537,8 +559,6 @@ svg { shape-rendering: geometricPrecision; }
   .kb-lost span { writing-mode: vertical-rl; font-weight: 600; color: var(--color-ink-2); }
 }
 @media (min-width: 1280px) { .kb { padding: 20px; } .kb-cols { gap: 12px; } }
-@media (max-width: 379px) { .kb-events em { display: none; } .kb-head { overflow: hidden; } .kb-head span { display: none; } }
-@media (max-width: 520px) { .kb-head { gap: 5px; padding-inline: 2px; } .kb-head::before { display: none; } .kb-bar > b { display: none; } .kb-side { flex: 1; } .kb-events { flex: 1; justify-items: start; } }
 
 /* THE RING TURNS under a mouse: on a person of the board, a face of the demo, a channel's tile. */
 .ringed .rg { transition: rotate .7s cubic-bezier(.2,.8,.2,1); }
@@ -551,24 +571,24 @@ svg { shape-rendering: geometricPrecision; }
   .vs-new:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px rgb(20 19 17 / 8%), 0 36px 60px -36px rgb(20 19 17 / 50%); }
 }
 
-/* THE STORY ON SCROLL (components/home/story.tsx): the picture stays on screen while the three steps scroll past.
-   Side by side from 900px (the picture sticks beside the steps); on a phone the picture sticks under the bar and the
-   steps pass below it. `data-step` (0, 1, 2) is set by script only; without it everything is drawn, the last step. */
+/* THE STORY ON SCROLL (components/home/story.tsx): from 900px the picture sticks beside its three steps while they
+   scroll past, and shows the step being read: `data-step` (0, 1, 2), set by script only there; without it everything
+   is drawn, the last step. On a phone the picture stands whole above its three steps and nothing moves. */
 .story { display: grid; gap: 0; }
-.story-stage { position: sticky; top: var(--bar-h); z-index: 2; padding: 10px 0 14px; background: linear-gradient(var(--color-paper) 92%, transparent); }
+.story-stage { padding-bottom: 16px; }
 .story-steps { margin: 0; padding: 0; list-style: none; }
-.story-steps li { position: relative; padding: 18px 0 18px 52px; min-height: 46vh; transition: opacity .3s; }
-.story-steps li:last-child { min-height: 30vh; }
+.story-steps li { position: relative; padding: 14px 0 14px 52px; }
+.story-steps li:last-child { padding-bottom: 0; }
 .story-n { transition: background-color .3s, color .3s; }
 .story-t { transition: color .3s; font-size: clamp(1.625rem, 2.9vw, 2.5rem); line-height: 1.08; letter-spacing: -0.015em; }
 .story[data-step] .story-steps li:not([data-on]) .story-t { color: var(--color-ink-2); }
 .story[data-step] .story-steps li:not([data-on]) .story-n { background: var(--color-wash); color: var(--color-ink-2); box-shadow: inset 0 0 0 1px var(--color-line); }
-.story-n { position: absolute; left: 0; top: 16px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-action); color: var(--color-action-content); font-weight: 600; }
+.story-n { position: absolute; left: 0; top: 12px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-action); color: var(--color-action-content); font-weight: 600; }
 @media (min-width: 900px) {
   .story { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: start; }
-  .story-stage { order: 2; top: calc(var(--bar-h) + max(24px, (100vh - var(--bar-h) - 640px) / 2)); padding: 0; background: none; }
-  .story-steps li { min-height: 44vh; display: flex; flex-direction: column; justify-content: center; padding-left: 60px; }
-  .story-steps li:last-child { min-height: 52vh; }
+  .story-stage { position: sticky; z-index: 2; order: 2; top: calc(var(--bar-h) + max(24px, (100vh - var(--bar-h) - 640px) / 2)); padding: 0; }
+  .story-steps li { min-height: 44vh; display: flex; flex-direction: column; justify-content: center; padding: 18px 0 18px 60px; }
+  .story-steps li:last-child { min-height: 52vh; padding-bottom: 18px; }
   .story-n { top: calc(50% - 54px); }
   /* The first step starts level with her card's name, not in the middle of an empty screen beside it. */
   .story-steps li:first-child { justify-content: flex-start; padding-top: 108px; }
@@ -598,24 +618,16 @@ svg { shape-rendering: geometricPrecision; }
 .sp-chat { display: grid; gap: 8px; }
 .sp-chat .ask-q { justify-self: end; }
 .sp-a { justify-self: start; margin: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--color-surface); font-size: var(--t-small); line-height: 1.5; box-shadow: 0 12px 26px -16px rgb(20 19 17 / 50%); max-width: 26rem; }
-.sp .s1, .sp .s2, .sp .s3 { transition: opacity .45s ease, transform .45s cubic-bezier(.2,.8,.2,1), background-color .45s; }
+.sp .s1, .sp .s2, .sp .s3 { transition: opacity .45s ease, transform .45s cubic-bezier(.2,.8,.2,1), background-color .45s, border-color .45s, color .45s; }
 /* THE PICTURE MOVES WITH THE STEPS ONLY BESIDE THEM (from 900px, where it stays on screen while they scroll): what the
-   message adds, her newest line and the answer, is not there yet, and the space they will take is not held either,
-   so no hole opens in the card or under it (the picture's height moves nothing: its column is the shorter one). On a
-   phone the picture sits above the steps, whole, and never covers them. */
+   message adds, her newest line and the answer, fades in where its room was kept, so the picture has one size at
+   every step and nothing under or beside it moves. On a phone the picture sits above the steps, whole. */
 @media (min-width: 900px) {
   .story:not([data-step="0"]) .sp .id.s2 { background: var(--color-rule-soft); border-color: var(--color-rule); color: var(--color-rule-ink); }
-  .sp .touches li.s2, .sp .sp-chat { interpolate-size: allow-keywords; overflow: hidden; transition: opacity .45s ease, height .45s cubic-bezier(.2,.8,.2,1), padding .45s, border-color .45s; }
-  .story[data-step="0"] .sp .touches li.s2 { opacity: 0; height: 0; padding-block: 0; border-top-color: transparent; }
-  .story[data-step="0"] .sp .s3, .story[data-step="1"] .sp .s3 { opacity: 0; height: 0; }
-  .story[data-step="0"] .sp .s1 { animation: knock 1.6s ease-in-out infinite; }
+  .story[data-step="0"] .sp .touches li.s2 { opacity: 0; transform: translateY(-8px); }
+  .story[data-step="0"] .sp .s3, .story[data-step="1"] .sp .s3 { opacity: 0; transform: translateY(8px); }
   .story[data-step="1"] .sp .s1, .story[data-step="2"] .sp .s1 { opacity: .45; }
 }
-@media (max-width: 899px) {
-  .story-stage { position: static; padding-bottom: 8px; background: none; }
-  .story-steps li, .story-steps li:last-child { min-height: 0; }
-}
-@keyframes knock { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(4px); } 80% { transform: translateY(-2px); } }
 @media (min-width: 900px) { .sp { padding: 28px; gap: 14px; border-radius: 28px; } .sp-card { padding: 18px; } .touches li { padding: 10px 0; } }
 
 /* THE DARK BAND ("You ask"): white headline, its phrase in the light red. */
@@ -628,11 +640,16 @@ svg { shape-rendering: geometricPrecision; }
 .ask-pick { min-height: 44px; padding: 0 14px; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%); color: #e8e6e1; font-size: var(--t-small); text-align: left; cursor: pointer; transition: background-color .15s, color .15s; }
 .ask-pick:hover { background: rgb(255 255 255 / 10%); }
 .ask-pick[aria-pressed="true"] { background: var(--color-surface); color: var(--color-ink); box-shadow: none; }
-.ask-chat { display: grid; align-content: start; gap: 10px; min-height: 252px; padding: 14px; border-radius: 16px; background: var(--color-paper); }
+/* Every answer stands in the chat's one cell, unseen but the one asked (`.ask-turn`): the box has the tallest one's
+   height from the start, so an answer writing itself moves nothing under it. */
+.ask-chat { display: grid; padding: 14px; border-radius: 16px; background: var(--color-paper); }
+.ask-turn { grid-area: 1 / 1; display: grid; align-content: start; gap: 10px; min-width: 0; }
+.ask-turn[aria-hidden] { visibility: hidden; }
 .ask-q { justify-self: end; margin: 0; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: var(--color-action); color: var(--color-action-content); font-size: var(--t-small); line-height: 1.4; max-width: 90%; }
+.ask-turn .ask-q { box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ask-a { justify-self: start; display: grid; gap: 6px; padding: 12px 14px; border-radius: 16px 16px 16px 4px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 6%); font-size: var(--t-body); line-height: 1.5; max-width: 34rem; }
 .ask-a p { margin: 0; }
-.ask-a[data-writing] p:last-child::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -2px; background: var(--color-rule); animation: caret .7s steps(2) infinite; }
+.ask-a[data-writing] p:last-child::after { content: ""; display: inline-block; width: 7px; height: 1em; margin: 0 -10px 0 3px; vertical-align: -2px; background: var(--color-rule); animation: caret .7s steps(2) infinite; }
 @keyframes caret { 50% { opacity: 0; } }
 .ask-from { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 1px 8px 1px 6px; border-radius: 999px; background: var(--color-wash); font-size: 12.5px; color: var(--color-ink-2); white-space: nowrap; vertical-align: 1px; }
 .ask-from svg { width: 12px; height: 12px; fill: var(--c); }
@@ -643,7 +660,7 @@ svg { shape-rendering: geometricPrecision; }
 .ask-form button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
 .ask-form svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (min-width: 900px) { .ask { padding: 22px; } .ask-chat { padding: 20px; min-height: 270px; } }
+@media (min-width: 900px) { .ask { padding: 22px; } .ask-chat { padding: 20px; } }
 
 /* THE MEMORY BAND (app/page.tsx #memory): the owner's line, full width on the dark, and four things it remembers. */
 .memory { background: var(--color-action); color: var(--color-action-content); padding: calc(2 * var(--section-y)) 0; overflow: hidden; }
@@ -668,14 +685,14 @@ svg { shape-rendering: geometricPrecision; }
 .wall-chip:hover svg, .wall-chip:focus-visible svg { color: var(--c); }
 .wall-me { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 250px; height: 250px; border-radius: 50%; background: radial-gradient(circle, var(--color-wash) 55%, transparent 71%); }
 .wall-more { font-size: var(--t-title); line-height: var(--lh-title); font-weight: 600; }
+/* On a phone the person stands above the rows: a disc over a 390px row would hide half its chips. */
 @media (max-width: 700px) {
-  .wall { margin: 32px 0 28px; }
+  .wall { display: flex; flex-direction: column-reverse; gap: 20px; margin: 28px 0; }
   .wall-rows { gap: 8px; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
   .wall-track li { margin-right: 8px; }
   .wall-chip { height: 48px; padding: 0 16px; gap: 8px; font-size: 15px; }
   .wall-chip svg { width: 18px; height: 18px; }
-  .wall-me { width: 190px; height: 190px; }
-  .wall-me .ringed { scale: .76; }
+  .wall-me { position: static; translate: none; align-self: center; width: auto; height: auto; background: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wall-track { animation: wall-drift var(--wall-t, 80s) linear infinite; }
@@ -720,24 +737,23 @@ svg { shape-rendering: geometricPrecision; }
 .form p:nth-child(n+3) b { background: var(--color-wash); }
 .form p[data-typing] b { border-color: var(--color-ink-3); }
 .form p[data-typing] b::after { content: ""; width: 1.5px; height: 16px; margin-left: 1px; background: var(--color-ink); }
-.form i { justify-self: end; margin-top: 4px; padding: 7px 14px; border-radius: 8px; background: var(--color-row); font-style: normal; font-size: var(--t-small); font-weight: 600; color: var(--color-ink-3); }
+.form i { justify-self: end; margin-top: 4px; padding: 7px 14px; border-radius: 8px; background: var(--color-row); font-style: normal; font-size: var(--t-small); font-weight: 600; color: var(--color-ink-2); }
 .filled { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; margin-top: 18px; }
 .filled ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .filled li { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--color-wash); font: 13px/1.4 var(--font-mono); color: var(--color-ink); }
 .filled li svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
 .filled li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filled li em { margin-left: auto; padding-left: 8px; font: normal var(--t-small)/1.4 var(--font-sans, inherit); color: var(--color-ink-3); white-space: nowrap; }
-@media (prefers-reduced-motion: no-preference) { .form p[data-typing] b::after { animation: caret 1.1s steps(1) infinite; } }
-@keyframes caret { 50% { opacity: 0; } }
 @media (min-width: 800px) { .filled { grid-template-columns: auto minmax(0, 1fr); justify-items: stretch; align-items: center; gap: 22px; min-height: 226px; } }
 .cast { display: flex; gap: 18px; margin: 28px 0 0; padding: 0; list-style: none; }
 .cast li { display: grid; justify-items: center; gap: 6px; font-size: var(--t-small); color: rgb(255 255 255 / 80%); }
 
 /* THE FOUNDER'S CALENDAR (components/home/cal.tsx): a box of the calendar's own height, a still month in it until
-   cal.com's frame is ready. */
+   cal.com's frame is ready. Under 1024px cal.com stacks the day's times under the month, as tall as that day is
+   busy: no box can hold that height in advance, so there the calendar opens on a press and the box is its button. */
 .founder { display: flex; align-items: center; gap: 14px; text-align: left; }
 .founder img { width: 56px; height: 56px; border-radius: 50%; box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-rule); }
-.cal-box { position: relative; min-height: 570px; width: 100%; max-width: 1000px; }
+.cal-box { position: relative; min-height: 600px; width: 100%; max-width: 1000px; }
 .cal-skeleton { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 14rem; overflow: hidden; border-radius: var(--radius-card); border: 1px solid var(--color-line); background: var(--color-surface); pointer-events: none; transition: opacity 300ms; }
 [data-cal-ready] > .cal-skeleton { opacity: 0; }
 .cal-skeleton i { display: block; border-radius: var(--radius-tag); background: var(--color-wash); }
@@ -745,13 +761,18 @@ svg { shape-rendering: geometricPrecision; }
 .cal-month i { aspect-ratio: 1; border-radius: var(--radius-control); }
 .cal-slots { display: flex; flex-direction: column; gap: 8px; padding: 64px 24px 24px; }
 .cal-slots i { height: 36px; border-radius: var(--radius-control); }
-.cal-live { position: relative; min-height: 570px; }
+.cal-live { position: relative; min-height: 600px; }
+/* cal.com's element is a wrapping flex box as tall as the box: its frame would sit in the middle and slide up as it
+   grows (desktop CLS 0.04). Held at the top, the frame only grows down, inside the box. */
+.cal-live cal-inline { align-content: flex-start; }
 .cal-link { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-weight: 500; }
 @media (max-width: 1023px) {
-  .cal-box, .cal-live { min-height: 560px; }
-  .cal-skeleton { grid-template-columns: minmax(0, 1fr); }
+  .cal-box:not([data-open]), .cal-box:not([data-open]) .cal-live { min-height: 0; }
+  .cal-box:not([data-open]) .cal-skeleton { display: none; }
+  .cal-box:not([data-open]) .cal-link { position: static; min-height: 52px; margin: 0; padding: 0 20px; border-radius: var(--radius-control); background: var(--color-action); color: var(--color-action-content); text-decoration: none; font-weight: 600; }
+  .cal-skeleton { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .cal-slots { display: none; }
-  .cal-month { border: 0; padding: 56px 16px 16px; }
+  .cal-month { border: 0; padding: 28px 16px 16px; }
 }
 
 /* ───────────── ON A PHONE ─────────────
@@ -837,16 +858,7 @@ html { -webkit-tap-highlight-color: rgb(20 19 17 / 8%); }
   .halo { --cy: 178px; height: 356px; margin-top: 8px; }
 }
 
-/* THE STORY ON A PHONE (components/home/story.tsx): the picture sticks only when a step can be read whole under it
-   (`--story-room`, measured); on a short screen (`data-flat`) the picture stands whole and the steps follow it. */
-@media (max-width: 899px) {
-  .sp { gap: 8px; padding: 12px; }
-  .story-stage { padding: 8px 0 10px; }
-  .story .story-steps li, .story .story-steps li:last-child { min-height: max(150px, var(--story-room, 46vh)); }
-  .story .story-steps li:last-child { min-height: 0; padding-bottom: 0; }
-  .story[data-flat] .story-stage { position: static; padding: 0 0 12px; background: none; }
-  .story[data-flat] .story-steps li { min-height: 0; }
-}
+@media (max-width: 899px) { .sp { gap: 8px; padding: 12px; } }
 @media (max-width: 359px) { .sp-who span span { font-size: 13px; } .sp-card { padding: 12px; } }
 
 /* ASK IT, on a phone: the dark band runs edge to edge (one gutter, like the band above it), and nothing in it is
@@ -868,16 +880,6 @@ html { -webkit-tap-highlight-color: rgb(20 19 17 / 8%); }
 @media (max-width: 359px) { .form { padding: 12px; } .form p { grid-template-columns: 76px minmax(0, 1fr); } .form p span { white-space: nowrap; } .form p b { white-space: nowrap; overflow: hidden; } .vs > div { padding: 16px; } }
 @media (min-width: 800px) and (max-width: 1023px) { .filled { grid-template-columns: minmax(0, 1fr); justify-items: center; min-height: 0; } }
 
-/* WHAT ARRIVES ON SCROLL arrives fast: a list is whole within half a second of its box. */
-.sm-reveal[data-motion="on"] [data-arrive] { transition-duration: .35s; transition-delay: calc(var(--arrive, 0) * 35ms + 60ms); }
-
-
-/* THE FOUNDER'S CALENDAR on a phone: the still picture is the calendar's own phone layout, who and what above the
-   month. */
-@media (max-width: 1023px) {
-  .cal-skeleton { align-content: start; }
-  .cal-month { padding-top: 28px; }
-}
 
 /* ON A WIDE SCREEN the memory card's lines keep their whole value: the source sits under it, never cut. */
 @media (min-width: 1024px) {

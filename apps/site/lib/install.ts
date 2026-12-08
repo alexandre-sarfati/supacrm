@@ -28,7 +28,7 @@ export const ASSISTANTS: readonly Assistant[] = [
     hosted: true,
     line: MCP_URL,
     kind: "address",
-    steps: "In Claude, open Settings, then Connectors, then Add custom connector. Paste the address, click Connect and sign in.",
+    steps: "In Claude, open Customize, then Connectors. Press Add, then Add custom connector. Paste the address, click Add, then Connect and sign in.",
   },
   {
     id: "chatgpt",
@@ -37,7 +37,7 @@ export const ASSISTANTS: readonly Assistant[] = [
     hosted: true,
     line: MCP_URL,
     kind: "address",
-    steps: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode. Create a connector with this address and OAuth, then sign in.",
+    steps: "On chatgpt.com, open Plugins, press +, then Add custom MCP server. Paste the address, choose OAuth, accept the warning, then Create as a plugin and sign in.",
   },
   {
     id: "claude-code",

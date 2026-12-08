@@ -13,6 +13,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const names = require("./names.cjs");
 const next = require("./next.cjs");
+const { mapLimited } = require("./conversations.cjs");
 const { lint } = require("./lint.cjs");
 
 const FLOOR = { rules: 13, of: 14 };
@@ -34,7 +35,7 @@ async function main() {
 	console.log(`cases: ${file}${file === own ? "" : ` (invented; the owner's own go in ${own})`}\n`);
 	const cases = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(c => !only || only.includes(c.id));
 	const decisions = cases.filter(c => c.kind === "decision"), system = args.includes("--rules") ? null : next.kit(blindVoice());
-	const got = await next.pool(decisions, 4, async c => {
+	const got = await mapLimited(decisions, async c => {
 		try { return await next.decide(c.person, { today: c.person.today, system, agent: system !== null }); } catch (e) { return { failed: String(e.message).slice(0, 200) }; }
 	});
 	let rules = 0, agent = 0, agreed = 0, agreedRight = 0, split = 0, splitHeld = 0, other = 0, otherRight = 0;

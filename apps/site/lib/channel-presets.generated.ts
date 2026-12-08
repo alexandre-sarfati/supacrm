@@ -217,7 +217,7 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
       "phone"
     ],
     "keepsText": true,
-    "docs": "https://support.zendesk.com/hc/en-us/articles/4408886858138"
+    "docs": "https://support.zendesk.com/hc/en-us/articles/4408886858138-Placeholder-reference-for-business-rules"
   },
   {
     "slug": "hubspot",
@@ -375,7 +375,7 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
       "phone"
     ],
     "keepsText": false,
-    "docs": "https://developer.aircall.io/api-references/"
+    "docs": "https://developers.aircall.io/api-references"
   },
   {
     "slug": "ringover",
@@ -425,7 +425,7 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
       "handle"
     ],
     "keepsText": true,
-    "docs": "https://docs.slack.dev/reference/events/message.channels"
+    "docs": "https://docs.slack.dev/reference/events/message.channels/"
   },
   {
     "slug": "telegram",

@@ -12,14 +12,16 @@
  *
  * What is kept of a message is a GIST, its first words: the text itself never reaches the book.
  */
-import { CHANNELS } from "@gtmsync/rules";
+import { CHANNELS, isEmail } from "@gtmsync/rules";
 import type { Channel } from "@gtmsync/rules";
+import { momentOf, profileUrl } from "./types.ts";
 
 /** The outcomes a pushed event may have: what they did, or what was done with them, as a fact. */
-export const LINE_OUTCOMES = ["replied", "sent", "booked", "talked", "no_answer"] as const;
+const LINE_OUTCOMES = ["replied", "sent", "booked", "talked", "no_answer"] as const;
+export type LineOutcome = (typeof LINE_OUTCOMES)[number];
 export type LineSpec = {
   channel: Channel;
-  outcome: (typeof LINE_OUTCOMES)[number];
+  outcome: LineOutcome;
   /** The line's first words: "Booked a meeting", "Form submitted". */
   says: string;
   /** The signal this event also is (`call_booked`, `payment`): any kind is kept; one of the rulebook also moves their standing. */
@@ -28,20 +30,18 @@ export type LineSpec = {
   from?: "them" | "us";
 };
 
-/** Whose act a line is: what its mapping says, else its outcome (they replied, they booked; the rest is ours). */
-export const lineFrom = (line: { outcome: string; from?: "them" | "us" }): "them" | "us" => line.from ?? (line.outcome === "replied" || line.outcome === "booked" ? "them" : "us");
-
 /**
  * A line a channel wrote, read back with the channel's mapping (then its ready mapping, which may say more than the
- * one saved before it did): whose act it was. The line starts with its kind's `says`, and the kind is where the
- * payload's direction was read (`kind: "event + data.direction"`).
+ * one saved before it did): whose act it was: what the longest matching kind says, else its outcome (they replied,
+ * they booked; the rest is ours). The line starts with its kind's `says`, and the kind is where the payload's
+ * direction was read (`kind: "event + data.direction"`).
  */
 export function pushedFrom(mappings: (Mapping | null | undefined)[], line: { outcome: string; note: string | null }): "them" | "us" {
   const specs = mappings.flatMap((m) => Object.values(m?.lines ?? {})).filter((s): s is LineSpec => s !== null && s.outcome === line.outcome && (line.note ?? "").startsWith(s.says)).sort((a, b) => b.says.length - a.says.length);
-  return lineFrom(specs.find((s) => s.from) ?? specs[0] ?? line);
+  return specs.find((s) => s.from)?.from ?? (line.outcome === "replied" || line.outcome === "booked" ? "them" : "us");
 }
 
-export const PATH_FIELDS = ["email", "phone", "linkedin", "handle", "name", "at", "kind", "text", "subject", "externalId", "account"] as const;
+const PATH_FIELDS = ["email", "phone", "linkedin", "handle", "name", "at", "kind", "text", "subject", "externalId", "account"] as const;
 type PathField = (typeof PATH_FIELDS)[number];
 export type Mapping = Partial<Record<PathField, string>> & {
   /** The list of events when one request carries several: a path to it, or `.` when the body itself is the list. */
@@ -141,14 +141,6 @@ export function read(payload: unknown, expression: string | undefined): string |
   return null;
 }
 
-/** A moment as a tool writes it: ISO, or seconds or milliseconds since 1970. */
-export function momentOf(v: string | null): string | null {
-  if (!v) return null;
-  const n = /^\d{9,13}(\.\d+)?$/.test(v) ? Number(v) : NaN;
-  const d = Number.isNaN(n) ? new Date(v) : new Date(n < 1e11 ? n * 1000 : n);
-  return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2000 ? null : d.toISOString();
-}
-
 /** Text as words: tags and entities out, whitespace as one space. */
 const plain = (s: string) => s.replace(/<[^>]*>/g, " ").replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_, e: string) => ({ nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]!).replace(/\s+/g, " ").trim();
 
@@ -158,7 +150,6 @@ export function gistOf(text: string | null): string | null {
   return words.length ? `"${words.slice(0, GIST_WORDS).join(" ")}${words.length > GIST_WORDS ? "…" : ""}"` : null;
 }
 
-const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[a-z]{2,}$/i;
 /** An event no line of the mapping names: something that happened in that tool, said with the tool's own name. */
 const defaultLine = (door: string, kind: string | null): LineSpec => ({ channel: "event", outcome: "replied", says: `${door}${kind ? ` ${kind}` : ""}` });
 
@@ -175,7 +166,6 @@ export function eventsOf(body: unknown, mapping: Pick<Mapping, "each"> | null): 
 export function mapEvent(event: unknown, mapping: Mapping, door: string): Mapped {
   const get = (f: PathField) => read(event, mapping[f]);
   const email = get("email")?.toLowerCase() ?? null;
-  const linkedin = /linkedin\.com\/in\/[^/?#\s]+/i.exec(get("linkedin") ?? "")?.[0] ?? null;
   const kind = get("kind")?.slice(0, 120) ?? null;
   const lines = mapping.lines;
   const spec = lines ? (kind !== null && kind in lines ? lines[kind]! : "*" in lines ? lines["*"]! : defaultLine(door, kind)) : defaultLine(door, kind);
@@ -184,9 +174,9 @@ export function mapEvent(event: unknown, mapping: Mapping, door: string): Mapped
   const account = get("account")?.slice(0, 120) ?? null;
   return {
     externalId: get("externalId")?.slice(0, 200) ?? null,
-    email: email && EMAIL.test(email) ? email : null,
+    email: email && isEmail(email) ? email : null,
     phone: get("phone")?.slice(0, 40) ?? null,
-    linkedin: linkedin ? `https://www.${linkedin.toLowerCase()}` : null,
+    linkedin: profileUrl(get("linkedin")),
     handle: get("handle")?.slice(0, 120) ?? null,
     name: get("name")?.slice(0, VALUE_MAX) ?? null,
     at: momentOf(get("at")),

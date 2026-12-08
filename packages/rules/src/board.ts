@@ -22,7 +22,7 @@ export const ENTRANCES = ["signup", "customer", "cold"] as const;
 export type Entrance = (typeof ENTRANCES)[number];
 
 /** A signup that never paid (a trial too), a customer (paying, a failed card, or gone after paying), or somebody with no account. */
-export function entranceOf(row: Pick<PipelineRow, "stage">): Entrance {
+function entranceOf(row: Pick<PipelineRow, "stage">): Entrance {
   if (row.stage === "cold") return "cold";
   return row.stage === "paying" || row.stage === "card_failed" || row.stage === "churned" ? "customer" : "signup";
 }
@@ -60,7 +60,7 @@ export function isOverdue(next: Pick<Touch, "at">, now: Date, timeZone: string):
  *   to contact  due today, planned or briefed, nothing done yet
  * A paying row's deadline is its scheduled cancel (`priority.ts`): none means no cancel.
  */
-export function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
+function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
   const since = now.getTime() - BOARD_DAYS * 86_400_000;
   const recent = touches.filter((t) => t.outcome !== "skipped" && t.outcome !== "let_be" && t.outcome !== "planned" && t.at.getTime() >= since);
   const last = recent[0];
@@ -102,7 +102,6 @@ export function movedFrom(book: Rulebook, row: Pick<PipelineRow, "stage" | "prio
   const before = columnOf(book, row, known, null, then) ?? "to_contact";
   return today === before ? null : before;
 }
-export const movedThisWeek = (book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], now: Date): boolean => movedFrom(book, row, touches, now) !== null;
 
 export type BoardCard = {
   row: PipelineRow;
@@ -116,8 +115,6 @@ export type BoardCard = {
   owner: string | null;
   /** The proposal waiting for its answer, with their days of silence (`openDealOf`): its amount is the card's money. */
   proposal: OpenDeal | null;
-  /** In another column than a week ago (`movedThisWeek`). */
-  moved: boolean;
   /** The column they were in a week ago, when it is another one (`movedFrom`). */
   movedFrom: BoardColumn | null;
   /** The proposal they said yes to (`acceptedProposalOf`). */
@@ -132,8 +129,7 @@ export function boardCards(book: Rulebook, rows: readonly PipelineRow[], touches
     if (!column) return [];
     const next = nextActionOf(mine);
     const last = mine.find((t) => t.outcome !== "skipped" && t.outcome !== "let_be" && t.outcome !== "planned") ?? null;
-    const from = movedFrom(book, row, mine, now);
-    return [{ row, column, entrance: entranceOf(row), next, last, owner: next?.by ?? last?.by ?? null, proposal: openDealOf(mine, now), moved: from !== null, movedFrom: from, accepted: column === "won" ? acceptedProposalOf(mine) : null }];
+    return [{ row, column, entrance: entranceOf(row), next, last, owner: next?.by ?? last?.by ?? null, proposal: openDealOf(mine, now), movedFrom: movedFrom(book, row, mine, now), accepted: column === "won" ? acceptedProposalOf(mine) : null }];
   });
 }
 

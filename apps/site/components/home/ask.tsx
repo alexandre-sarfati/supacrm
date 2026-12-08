@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
  * nothing is sent anywhere. The server draws the first question answered in full, so the picture is whole without
  * script; with less motion asked, an answer appears at once.
  */
-export type AskLine = { text: string; from?: { id: string; label: string; color: string } };
+type AskLine = { text: string; from?: { id: string; label: string; color: string } };
 export type AskItem = { q: string; keys: readonly string[]; lines: readonly AskLine[] };
 
 const WORD_MS = 34;
@@ -49,7 +49,31 @@ export function Ask({ items, fallback, placeholder }: { items: readonly AskItem[
     setTyped("");
   };
 
-  let left = shown ?? Infinity;
+  // One turn of the chat: the question and the first `left` words of its answer.
+  const turn = (it: AskItem, q: string, left: number) => (
+    <>
+      <p className="ask-q">{q}</p>
+      <div className="ask-a" data-writing={left === Infinity ? undefined : ""}>
+        {it.lines.map((l) => {
+          const words = l.text.split(" ");
+          const take = Math.max(0, Math.min(words.length, left));
+          left -= words.length;
+          if (take === 0) return null;
+          return (
+            <p key={l.text}>
+              {words.slice(0, take).join(" ")}
+              {take === words.length && l.from ? (
+                <span className="ask-from" style={{ "--c": l.from.color } as CSSProperties}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href={`/channels.svg#${l.from.id}`} /></svg>
+                  {l.from.label}
+                </span>
+              ) : null}
+            </p>
+          );
+        })}
+      </div>
+    </>
+  );
   return (
     <div className="ask">
       <div className="ask-picks" role="group" aria-label="Questions to try">
@@ -59,27 +83,12 @@ export function Ask({ items, fallback, placeholder }: { items: readonly AskItem[
           </button>
         ))}
       </div>
-      <div className="ask-chat" aria-live="polite">
-        <p className="ask-q">{asked}</p>
-        <div className="ask-a" data-writing={shown === null ? undefined : ""}>
-          {item.lines.map((l) => {
-            const words = l.text.split(" ");
-            const take = Math.max(0, Math.min(words.length, left));
-            left -= words.length;
-            if (take === 0) return null;
-            return (
-              <p key={l.text}>
-                {words.slice(0, take).join(" ")}
-                {take === words.length && l.from ? (
-                  <span className="ask-from" style={{ "--c": l.from.color } as CSSProperties}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href={`/channels.svg#${l.from.id}`} /></svg>
-                    {l.from.label}
-                  </span>
-                ) : null}
-              </p>
-            );
-          })}
-        </div>
+      <div className="ask-chat">
+        {/* Every answer, whole and unseen, in the chat's one cell: they give the box its height (app/globals.css). */}
+        {[...items, fallback].map((it) => (
+          <div key={it.q} className="ask-turn" aria-hidden="true">{turn(it, it.q || placeholder, Infinity)}</div>
+        ))}
+        <div className="ask-turn" aria-live="polite">{turn(item, asked, shown ?? Infinity)}</div>
       </div>
       <form className="ask-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="ask-input">Ask about a person</label>

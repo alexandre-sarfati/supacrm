@@ -29,9 +29,12 @@ const iso = t => new Date(t).toISOString();
 /** A channel that cannot be read now, and why: said, never a failure. */
 const notRead = why => Object.assign(new Error(why), { notRead: true });
 
-async function mapLimited(items, fn, width) {
+/** `fn` on each item, `width` at a time; its answers in the items' order. */
+async function mapLimited(items, fn, width = 4) {
+	const out = new Array(items.length);
 	let next = 0;
-	await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } }));
+	await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } }));
+	return out;
 }
 
 // ---- WhatsApp: the bridge's store, read-only
@@ -54,7 +57,7 @@ const whatsappCopyAt = () => new Date(Math.max(...["messages.db", "messages.db-w
  * (LID), joined here by the bridge's map, so a conversation holds both handles (`phone`, `whatsapp` = the LID).
  * And each group made for one customer ("<name> and <Company>": named with the company, three outside members at most),
  * given to its outside members: what a teammate wrote there counts as ours. A teammate is who writes in three such
- * groups or more; the founder's number and the team's never stand for a counterpart. Broadcasts and other groups are left out.
+ * groups or more, and every number the instance file lists for a member (`phones`); the founder's number and the team's never stand for a counterpart. Broadcasts and other groups are left out.
  */
 function whatsappConversations() {
 	const dir = whatsappStore();
@@ -87,7 +90,7 @@ function whatsappConversations() {
 	}
 	const seen = new Map();
 	for (const members of forOne.values()) for (const m of members) seen.set(m, (seen.get(m) ?? 0) + 1);
-	const team = new Set([own, ...[...seen].filter(([, n]) => n >= 3).map(([m]) => m)]);
+	const team = new Set([own, ...names.team().map(h => h.slice(1)), ...[...seen].filter(([, n]) => n >= 3).map(([m]) => m)]);
 	const outsideOf = new Map([...forOne].map(([jid, members]) => [jid, [...members].filter(m => !team.has(m))]).filter(([, o]) => o.length >= 1 && o.length <= 3));
 	const account = `whatsapp:+${own}`;
 	const by = new Map();
@@ -389,6 +392,19 @@ async function whatsappPoints(people) {
 	return out;
 }
 
+/** A reader's channel as the book's lines name it: what a personal mark is said in. */
+const LINE_CHANNEL = { gmail: "email", campaigns: "email", calls: "call", calendar: "meeting" };
+/** Whether a personal mark (`{ channels }`, the book's words, or `all`) covers a reader's channel. */
+const covered = (mark, channel) => !!mark && (mark.channels.includes("all") || mark.channels.includes(LINE_CHANNEL[channel] ?? channel));
+/** What a member said is personal, not business (the book's `personal`, a human decision): person → `{ channels, by, on }`.
+ *  No reader gives a covered conversation: it is neither written, nor counted, nor shown to a model. */
+async function personal() {
+	const rows = await sql(`SELECT person, value, actor, at FROM fact f WHERE field = 'personal' AND seq = (SELECT max(seq) FROM fact x WHERE x.person = f.person AND x.field = 'personal')`);
+	return new Map(rows.filter(r => r.value).map(r => [r.person, { channels: String(r.value).split(" "), by: r.actor, on: String(r.at).slice(0, 10) }]));
+}
+/** The same, read in one person's answer. */
+const personalOf = answer => answer?.personal ? { channels: Array.isArray(answer.personal.what) ? answer.personal.what : ["all"], by: answer.personal.decidedBy, on: answer.personal.on } : null;
+
 /** What the founder settled from the list: `{ "<phone, email or WhatsApp id>": "<person key>" }`, for a handle several people hold. */
 function confirmed() {
 	const f = path.join(STATE, "confirmed.json");
@@ -405,18 +421,20 @@ function discarded() {
  * Each conversation to its one person, or to the to-confirm list (a conversation with a discarded handle to neither,
  * unless the book holds one of its handles: a person in the book wins over an older verdict): `units` (person + account
  * → one conversation, its events merged and sorted) and `toConfirm`. A conversation the book already gave its person
- * (`person`, a call) is theirs. `skip(c)`: a conversation left off the list (decided elsewhere).
+ * (`person`, a call) is theirs. `skip(c)`: a conversation left off the list (decided elsewhere). `marks` (`personal()`):
+ * a conversation a member said is personal goes nowhere, counted under `personal`.
  */
-function attach(all, held, settledBy = confirmed(), skip = () => false, dropped = discarded()) {
+function attach(all, held, settledBy = confirmed(), skip = () => false, dropped = discarded(), marks = new Map()) {
 	const units = new Map();
 	const toConfirm = [];
-	let gone = 0;
+	let gone = 0, kept = 0;
 	for (const c of all) {
 		const found = c.person ? [c.person] : [...new Set(c.handles.flatMap(h => held.get(handleKey(h)) ?? []))];
 		if (!found.length && c.handles.some(h => h.value in dropped)) { gone++; continue; }
 		const settled = c.handles.map(h => settledBy[h.value]).find(p => p && found.includes(p));
 		const people = settled ? [settled] : found;
 		if (people.length === 1) {
+			if (covered(marks.get(people[0]), c.channel)) { kept++; continue; }
 			const k = `${people[0]}\n${c.account}`;
 			const u = units.get(k) ?? units.set(k, { person: people[0], account: c.account, channel: c.channel, handles: [], events: [], points: [], fill: c.fill }).get(k);
 			u.events.push(...c.events);
@@ -435,7 +453,7 @@ function attach(all, held, settledBy = confirmed(), skip = () => false, dropped 
 		const seen = new Set();
 		u.events = u.events.filter(e => !seen.has(e.externalId) && seen.add(e.externalId)).sort((a, b) => a.at.localeCompare(b.at));
 	}
-	return { units, toConfirm, discarded: gone };
+	return { units, toConfirm, discarded: gone, personal: kept };
 }
 
 // ---- one person, read now: every channel's conversations that hold one of their handles
@@ -471,10 +489,12 @@ async function read(ref) {
 			return c ? [c] : [];
 		},
 	};
+	const mark = personalOf(found);
 	const channels = {};
 	const all = (await Promise.all(Object.entries(readers).map(async ([name, fn]) => {
 		const t = Date.now();
 		try {
+			if (covered(mark, name)) throw notRead(`personal, not business (${mark.by} said so on ${mark.on})`);
 			const got = await fn();
 			channels[name] = { ms: Date.now() - t, conversations: got.length };
 			return got;
@@ -488,7 +508,7 @@ async function read(ref) {
 	const unseen = all.flatMap(c => c.handles).filter(h => !held.has(handleKey(h)));
 	if (unseen.length) for (const [k, people] of await holders(unseen)) held.set(k, people);
 	const { units, toConfirm } = attach(all, held);
-	return { found, person, handles, have, stand, channels, units: [...units.values()].filter(u => u.person === person), toConfirm, matchMs: Date.now() - t };
+	return { found, person, handles, have, stand, channels, personal: mark, units: [...units.values()].filter(u => u.person === person), toConfirm, matchMs: Date.now() - t };
 }
 
 // ---- the model: one call, no tool
@@ -531,6 +551,20 @@ async function claude(prompt, system, model) {
 	return { result: j.result, model: Object.keys(j.modelUsage ?? {})[0] ?? model };
 }
 
+/** The first complete JSON object of a model's answer: what follows its closing brace is not read. */
+function jsonOf(text) {
+	const s = String(text ?? ""), a = s.indexOf("{");
+	let depth = 0, inString = false;
+	for (let i = a; a >= 0 && i < s.length; i++) {
+		const c = s[i];
+		if (inString) { if (c === "\\") i++; else if (c === '"') inString = false; }
+		else if (c === '"') inString = true;
+		else if (c === "{") depth++;
+		else if (c === "}" && --depth === 0) return JSON.parse(s.slice(a, i + 1));
+	}
+	throw new Error(`the model answered no JSON: ${s.slice(0, 160)}`);
+}
+
 /** The messages of a unit after its checkpoint: those after its checkpoint's moment (to the minute when the book's answer gave it so), or all of them. */
 const newSince = (u, before) => !before ? u.events : String(before.through).length <= 17 ? u.events.filter(e => e.at.slice(0, 16) > String(before.through).slice(0, 16)) : u.events.filter(e => e.at > before.through);
 
@@ -560,6 +594,6 @@ async function refresh(u, before, have) {
 module.exports = {
 	STATE, mask, notRead, mapLimited, sql, sqlText,
 	whatsappStore, whatsappConversations, whatsappCopyAt, gmailConversations, calendarConversations, callConversations, campaignConversations, instantly, linkedin,
-	handleKey, holders, ofAnswer, checkpoints, whatsappPoints, confirmed, discarded, attach, read,
-	claude, newSince, pointsMissing, refresh,
+	handleKey, holders, ofAnswer, checkpoints, whatsappPoints, confirmed, discarded, personal, covered, attach, read,
+	claude, jsonOf, newSince, pointsMissing, refresh,
 };

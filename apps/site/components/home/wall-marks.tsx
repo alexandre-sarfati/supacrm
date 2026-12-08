@@ -6,7 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
  * THE WALL'S MARKS LOAD LAST (components/home/logo-wall.tsx). Every chip is drawn by the server with its name and an
  * empty mark of its final size, its sprite address in `data-href`; the sprite (public/logos.svg) is asked for only once
  * the wall comes within a screen of view, so it never competes with the hero's fonts and portrait. Nothing moves when it
- * arrives: the mark's box was already there.
+ * arrives: the mark's box was already there. And the rows drift only while the wall is on screen (`data-paused`).
  */
 export function WallMarks({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -20,21 +20,20 @@ export function WallMarks({ children }: { children: ReactNode }) {
       show();
       late.observe(el, { childList: true, subtree: true });
     };
-    if (!("IntersectionObserver" in window)) {
-      on();
-      return () => late.disconnect();
-    }
-    const io = new IntersectionObserver(
+    const near = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
-        io.disconnect();
+        near.disconnect();
         on();
       },
       { rootMargin: "100% 0px" },
     );
-    io.observe(el);
+    near.observe(el);
+    const seen = new IntersectionObserver((entries) => el.toggleAttribute("data-paused", !entries.at(-1)!.isIntersecting));
+    seen.observe(el);
     return () => {
-      io.disconnect();
+      near.disconnect();
+      seen.disconnect();
       late.disconnect();
     };
   }, []);

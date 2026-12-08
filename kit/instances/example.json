@@ -16,12 +16,19 @@
   "ada": {
    "founder": "Ada Founder",
    "mailbox": "ada@acme.example",
+   "phones": [
+    "+447700900001"
+   ],
    "signatures": {
     "product": {
      "when": "to a customer of the product (trial, billing, support)",
      "text": "Ada Founder\nFounder, acme.example",
      "html": "<div>Ada Founder</div><div>Founder, <a href=\"https://acme.example\">acme.example</a></div>",
-     "seen": "Founder,\\s+acme\\.example"
+     "seen": "Founder,\\s+acme\\.example",
+     "spoken": {
+      "fr": "acme.example, l'outil de facturation des agences",
+      "en": "acme.example, the invoicing tool for agencies"
+     }
     }
    }
   }

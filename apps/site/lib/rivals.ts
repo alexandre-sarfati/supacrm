@@ -1,25 +1,19 @@
-import type { SitePage } from "@/lib/pages";
-import type { PersonId } from "@/lib/people";
 import { LICENSE, PRODUCT_NAME } from "@/lib/site";
 
-// /compare/<rival>: supacrm beside one named CRM that also has an MCP server, for "<rival> alternative" and "<rival> MCP"
-// searches. Every line about the other product comes from its own pages, read on the day in `checked` and listed in
+// THE NAMED CRMS ON /compare (one part each, owner 2026-12-08: one compare page, not one per CRM): supacrm beside a CRM
+// that also has an MCP server. Every line about the other product comes from its own pages, read on the day in `checked` and listed in
 // `sources`, so a reader (or an AI quoting the page) can check it. No price figures: plans are named, never priced, and
-// a fact that could not be read on their pages is not written. The supacrm column says only what /compare/classic-crm
-// and /docs already say. Re-read every source before changing `checked`.
+// a fact that could not be read on their pages is not written. The supacrm column says only what the classic-CRM
+// part (lib/pages.ts COMPARE_PAGE) and /docs already say. Re-read every source before changing `checked`.
 
 export type Rival = {
   slug: string;
   /** the product's own spelling */
   name: string;
-  title: string;
   description: string;
-  published: string;
-  updated: string;
   /** the day every line about the rival was read on its own pages */
   checked: string;
   h1: string;
-  accent: string;
   /** the quotable answer: what each one is, and when to pick which, in three sentences */
   answer: string;
   tldr: readonly string[];
@@ -29,8 +23,6 @@ export type Rival = {
   both: readonly string[];
   sources: readonly { label: string; url: string }[];
   faq: readonly { q: string; a: string }[];
-  /** the person of the close and of the share card */
-  who: PersonId;
 };
 
 const SUPA_MCP = `One MCP server for Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code and Windsurf. Paste one setup line in your assistant and sign in.`;
@@ -42,13 +34,9 @@ export const RIVALS: readonly Rival[] = [
   {
     slug: "attio",
     name: "Attio",
-    title: `${PRODUCT_NAME} vs Attio: which MCP CRM should your AI keep?`,
     description: `Attio and ${PRODUCT_NAME} both let Claude or ChatGPT read and write your CRM over MCP. What differs, row by row, every Attio fact read on its own pages.`,
-    published: "2026-12-07",
-    updated: "2026-12-07",
     checked: "2026-12-07",
     h1: `${PRODUCT_NAME} vs Attio: which CRM should your AI keep?`,
-    accent: "your AI keep",
     answer: `Attio is a full CRM with its own app, data model, reports and an MCP server your AI can use. ${PRODUCT_NAME} is an open-source CRM made only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick Attio for custom objects, reports and sequences; pick ${PRODUCT_NAME} when you want a CRM nobody has to keep.`,
     tldr: [
       `Attio builds records from your email and calendar; ${PRODUCT_NAME} also listens to WhatsApp, LinkedIn, calls, bookings and any tool with a webhook.`,
@@ -90,18 +78,13 @@ export const RIVALS: readonly Rival[] = [
       { q: `What does Attio do that ${PRODUCT_NAME} does not?`, a: `Custom objects, reports, sequences and an in-app agent. ${PRODUCT_NAME} has no reports and never sends.` },
       { q: `Can I import my Attio contacts into ${PRODUCT_NAME}?`, a: "Yes, the people. Export them from Attio and drop the file on the Channels page. A row needs an email or a LinkedIn address." },
     ],
-    who: "jon",
   },
   {
     slug: "folk",
     name: "folk",
-    title: `${PRODUCT_NAME} vs folk: a CRM your AI keeps by itself`,
     description: `folk and ${PRODUCT_NAME} both connect Claude, ChatGPT and Cursor to your contacts over MCP. Where they differ, row by row, every folk fact read on its own pages.`,
-    published: "2026-12-07",
-    updated: "2026-12-07",
     checked: "2026-12-07",
     h1: `${PRODUCT_NAME} vs folk: who keeps your contacts up to date?`,
-    accent: "up to date",
     answer: `folk is a contact-first CRM for small teams, with synced inboxes, a browser extension, pipelines, sequences and a hosted MCP server. ${PRODUCT_NAME} is an open-source CRM made only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick folk to build lists and send sequences in an app; pick ${PRODUCT_NAME} when you would rather ask than open anything.`,
     tldr: [
       `folk logs email, calendar and WhatsApp for the accounts each member syncs; ${PRODUCT_NAME} adds LinkedIn, calls, bookings and any tool with a webhook to the same row.`,
@@ -142,18 +125,13 @@ export const RIVALS: readonly Rival[] = [
       { q: `What does folk do that ${PRODUCT_NAME} does not?`, a: `A browser extension to save contacts, pipeline views you design, dashboards, email campaigns and sequences. ${PRODUCT_NAME} never sends.` },
       { q: `Can I import my folk contacts into ${PRODUCT_NAME}?`, a: "Yes. Export them as a CSV and drop the file on the Channels page." },
     ],
-    who: "aiko",
   },
   {
     slug: "hubspot",
     name: "HubSpot",
-    title: `${PRODUCT_NAME} vs HubSpot: the lighter MCP CRM for your AI`,
     description: `HubSpot opened its MCP server to every account in April 2026. How ${PRODUCT_NAME} differs, row by row, every HubSpot fact read on its own developer docs.`,
-    published: "2026-12-07",
-    updated: "2026-12-07",
     checked: "2026-12-07",
     h1: `${PRODUCT_NAME} vs HubSpot: a suite your AI reads, or a memory it keeps?`,
-    accent: "a memory it keeps",
     answer: `HubSpot is a full sales, marketing and service suite whose MCP server lets Claude, ChatGPT, Gemini or Copilot read and change its records. ${PRODUCT_NAME} is an open-source CRM made only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick HubSpot to run marketing and a sales team; pick ${PRODUCT_NAME} when you only need your AI to know people.`,
     tldr: [
       `HubSpot reads what reaches its own inbox and the records your team keeps; ${PRODUCT_NAME} fills itself from every channel with no one typing.`,
@@ -194,33 +172,37 @@ export const RIVALS: readonly Rival[] = [
       { q: `Can ${PRODUCT_NAME} and HubSpot run together?`, a: `Yes. A HubSpot workflow sends a webhook to ${PRODUCT_NAME} when a contact enters it, and you can import HubSpot's contacts export once.` },
       { q: `Does ${PRODUCT_NAME} write back to HubSpot?`, a: `No. ${PRODUCT_NAME} never writes to another CRM. With both connectors in your assistant, one chat reads both.` },
     ],
-    who: "lena",
   },
 ];
 
-export const rivalPath = (r: Rival) => `/compare/${r.slug}`;
+/** The names as a list, for "supacrm vs Attio, folk, HubSpot or …". */
+export const RIVAL_LIST = RIVALS.map((r) => r.name).join(", ");
 
-export const rivalSitePage = (r: Rival): SitePage => ({
-  path: rivalPath(r),
-  title: r.title,
-  description: r.description,
-  name: `${PRODUCT_NAME} vs ${r.name}`,
-  published: r.published,
-  updated: r.updated,
-  card: { pill: "Compare", lines: [`${PRODUCT_NAME} vs`], accent: `${r.name}.`, alt: `${PRODUCT_NAME} vs ${r.name}.`, who: r.who },
-  image: `${rivalPath(r)}/opengraph-image/card`,
-  changeFrequency: "monthly",
-  priority: 0.6,
-});
+/** The names, in the page's order, as a sentence: "Attio, folk and HubSpot". */
+export const RIVAL_NAMES = `${RIVALS.slice(0, -1).map((r) => r.name).join(", ")} and ${RIVALS.at(-1)!.name}`;
 
-export const rivalOf = (slug: string) => RIVALS.find((r) => r.slug === slug);
+// THE GLANCE: the compare page's first table, one short cell per CRM, each cell said at length in that CRM's part below.
+export const GLANCE = {
+  cols: [PRODUCT_NAME, ...RIVALS.map((r) => r.name), "A classic CRM"],
+  rows: [
+    { what: "An MCP server for your AI", cells: ["Yes, for every assistant", "Yes, on every plan", "Yes, hosted", "Yes, its tools vary by plan", "Depends on the CRM"] },
+    { what: "Fills itself from", cells: ["Mail, WhatsApp, LinkedIn, calls, bookings and any webhook", "Email and calendar", "Email, calendar, WhatsApp and a browser extension", "Its forms, its inbox channels and its apps", "Your team, by hand"] },
+    { what: "Reports and custom fields", cells: ["No: you ask", "Yes", "Custom fields and pipeline views", "Yes, a full suite", "Yes"] },
+    { what: "Sends for you", cells: ["Never", "Email and sequences, on paid plans", "Emails and sequences", "Marketing email", "Often"] },
+    { what: "Open source", cells: [`Yes, ${LICENSE}`, "No", "No", "No", "Usually not"] },
+    { what: "Hosting", cells: ["Hosted free today, or your own Postgres", "Hosted by Attio", "Hosted by folk", "Hosted by HubSpot", "Usually hosted, per user"] },
+  ],
+} as const;
+
+/** A CRM's part of the one compare page (app/compare/page.tsx). */
+export const rivalPath = (r: Rival) => `/compare#${r.slug}`;
 
 /** The page's words for llms-full.txt, the same records the page renders. */
-export function rivalText(r: Rival, site: string, updated: string): string {
+export function rivalText(r: Rival, site: string, checked: string): string {
   return [
     `## ${r.h1} (${site}${rivalPath(r)})`,
     "",
-    `${updated}. Every ${r.name} fact read on ${r.name}'s own pages that day.`,
+    `Every ${r.name} fact read on ${r.name}'s own pages on ${checked}.`,
     "",
     r.answer,
     "",

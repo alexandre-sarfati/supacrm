@@ -21,7 +21,7 @@ A customer who writes for help must reach the Support tab without anybody notici
 
 | Source | Read | Keeps |
 |---|---|---|
-| WhatsApp | `list_chats` with `since` = the watermark and `include_groups: true`; for each chat kept `read_chat` with the same `since` (`group: true` for a group); `last_interaction` for one person: who owes an answer | messages not from us, in direct chats AND in the per-customer groups ("<name> et <product>"); voice notes come with their transcript |
+| WhatsApp | `list_chats` with `since` = the watermark and `include_groups: true`; for each chat kept `read_chat` with the same `since` (`group: true` for a group); `last_interaction` for one person: who owes an answer | messages not from us, in direct chats AND in the per-customer groups ("<name> et <product>"); voice notes come with their transcript. Never open, search or quote the chat of a teammate (`members.<member>.phones` in the instance file) or of somebody the book marks `personal` (`human-decisions.md`, Personal, not business) |
 | Gmail | `search_threads`, `query: after:<watermark as yyyy/mm/dd> -from:me -category:promotions -category:social`, then `get_thread` on each thread whose sender is in the book | each message not ours |
 | Calls | the book's own, already lined on whoever it was with: `ask {sql: "SELECT external_id, at, summary FROM call WHERE answered = 1 AND at > '<watermark>'"}` | a call with a report or a transcript |
 

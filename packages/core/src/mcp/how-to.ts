@@ -19,8 +19,9 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                          \`next\` when a reminder was set. Somebody new: \`lead\` {name, email, company} instead of \`person\`.
 
 ## Two tools
-- ${ask} {}            who needs you now: who wrote, whose reminder has come, open proposals, customers in support, what is broken.
-- ${ask} {lane}        "support": everybody with an open request, who waits on us first. "repair": everything broken, by invariant.
+- ${ask} {}            who needs you now: who wrote, whose reminder is due, open proposals, customers in support, what is broken.
+- ${ask} {lane}        "later": the reminders of a later day, which {} only counts. "support": everybody with an open request,
+                       who waits on us first. "repair": everything broken, by invariant.
                        "channels": the channels any tool pushes to, the payloads that wait for a mapping, who waits to be confirmed.
                        "payments": who paid in the last 31 days: who, when, how much. "Who paid this week?" is this call.
 - ${ask} {person}      one person: identity, every id and where it was seen, money, use, signals, their reminder, everything done, the support story, brief.

@@ -7,7 +7,7 @@
    - Actions wear the ink (a dark button), never the accent.
    - Three radii, each pinned to a role: tag (4px), control (the button, the field: 10px), card (16px). rounded-full
      survives on genuine circles and on a pill that only labels (a badge, a filter).
-   - Type: Fraunces 400 for titles (its italic for the red phrase), Hanken Grotesk for the interface, DM Mono for
+   - Type: Hanken Grotesk for the interface, titles included (the landing's serif never comes in), DM Mono for
      labels, ids and code. */
 @theme static {
   --color-action: #141311;
@@ -42,6 +42,5 @@
 
 @theme inline {
   --font-sans: var(--font-hanken), "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-editorial: var(--font-fraunces), "Fraunces", "Fraunces Fallback", Georgia, serif;
   --font-mono: var(--font-dm-mono), "DM Mono", ui-monospace, monospace;
 }

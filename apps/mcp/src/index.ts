@@ -146,16 +146,16 @@ async function callback(req: Request, env: Env, url: URL): Promise<Response> {
   return new Response(null, { status: 302, headers: { location: redirectTo, "set-cookie": dropCookie } });
 }
 
-/** One MCP call, forwarded to the app as the grant's member. */
+/** One MCP call, forwarded to the app as the grant's member. The app is stateless (no session, no stream): only POST is a call. */
 async function mcp(req: Request, env: Env, ctx: ExecutionContext & { props: Props }): Promise<Response> {
+  if (req.method !== "POST") return Response.json({ jsonrpc: "2.0", error: { code: -32000, message: "method not allowed: send JSON-RPC with POST" }, id: null }, { status: 405, headers: { allow: "POST" } });
   const p = ctx.props;
   const headers = new Headers({ authorization: `Bearer ${p.key}`, accept: req.headers.get("accept") ?? "application/json, text/event-stream" });
-  for (const h of ["content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"]) {
+  for (const h of ["content-type", "mcp-protocol-version"]) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
-  const body = req.method === "POST" ? await req.text() : undefined;
-  const up = await fetch(new URL("/mcp", env.APP_BASE), { method: req.method, headers, body });
+  const up = await fetch(new URL("/mcp", env.APP_BASE), { method: "POST", headers, body: await req.text() });
   if (up.status === 401) {
     // The key was revoked, or the member left the workspace: the grant ends here too. A personal key has no grant.
     const user = p.user;
@@ -166,7 +166,7 @@ async function mcp(req: Request, env: Env, ctx: ExecutionContext & { props: Prop
     });
   }
   const out = new Headers();
-  for (const h of ["content-type", "retry-after", "mcp-session-id", "mcp-protocol-version", "allow"]) {
+  for (const h of ["content-type", "retry-after"]) {
     const v = up.headers.get(h);
     if (v) out.set(h, v);
   }

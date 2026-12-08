@@ -16,6 +16,9 @@
 // first 12 words of a LinkedIn or a WhatsApp message (a voice note: of its transcript), "Booked: <day hour> with <host>" for a meeting.
 // A booking notice in the mailbox ("RDV avec <name>, <day> à <hour>", a Google Calendar invitation or its cancellation)
 // becomes a meeting line (meeting:<their address>:<start>) for the address the book holds, or the exact name and company.
+// The notes Google Meet mails after a meeting (Gemini's "Take notes for me") become the line of the meeting held
+// (`meeting talked`, meet:<the meeting's id>, the notes' first 1200 characters and the document's address) on the
+// guest of the cal.com booking with the same Meet link; the transcript stays in the document, which nothing here reads.
 // A line read on another member's side (a thread of his campaign mailbox, a meeting he hosts, seen because this mailbox
 // is in copy) is written under his name (`names.ownerOf`): the book lists it on his side, read only when he is followed.
 // A line is written `collected`: a fact about what was exchanged. It never closes or changes anybody's next action
@@ -23,22 +26,18 @@
 // a person or by the run that plans. Each line written is also appended to collected.jsonl in the state folder.
 // Who: only a handle (email, phone, WhatsApp id, LinkedIn profile) the book holds for ONE person. Anybody else, on any
 // channel, goes to the to-confirm list (history/to-confirm.json), which the daily reconcile settles (one path:
-// to-confirm, reconcile, a question in today.md); nobody is created or guessed here. A cold lead of a campaign is listed only once
-// they answered.
+// to-confirm, reconcile, a question in today.md); nobody is created or guessed here. Somebody our outreach wrote to (a
+// campaign, LinkedIn) is listed only once they answered; one dropped while silent is listed again at their first answer.
 // The checkpoint of each channel (history/collect.json) is the moment of the last message read, with the ids read in
 // the day before it: a message that reaches the store late is still new, one already read never is. A channel that
 // cannot be read is said (`notRead`) and its checkpoint stays; a line the book did not take is tried again next time.
 // The first run starts 96 hours back, as far as REVIEW looks (review.cjs): a shorter start left a mail REVIEW saw
-// below the floor, a finding nobody could ever fix. Set it with `collectFirstHours` of the instance file (or
-// KIT_COLLECT_HOURS). The past before it is history.cjs's, or one pass of --backfill.
+// below the floor, a finding nobody could ever fix. The past before it is history.cjs's, or one pass of --backfill.
 //   node kit/collect.cjs           read and write; a second run writes 0
 //   node kit/collect.cjs --dry     read and say; nothing written, no checkpoint moved (an observe run is a --dry)
 //   node kit/collect.cjs --backfill <days>   one pass that reads every channel from <days> back, whatever its floor
 //                                  and checkpoint: what the book already holds is dropped by its id, the rest is
 //                                  written as old facts (not appended to collected.jsonl: nothing new to plan on)
-//   node kit/collect.cjs --gists <days>      the lines of <days> back that say nothing of what was said (a WhatsApp line
-//                                  that only says who wrote, a mail line that only gives its subject) get their gist,
-//                                  by a correction (the old line stays, superseded); --dry says how many
 //   node kit/collect.cjs --plist   print the launchd job that would run it every 5 minutes; installs nothing
 // It contacts nobody.
 const fs = require("node:fs");
@@ -51,14 +50,36 @@ const names = crm.names;
 const DRY = process.argv.includes("--dry") || process.env.KIT_RUN_MODE === "dry";
 const HOUR = 3600000;
 const OVERLAP = 24 * HOUR;
-const FIRST = Number(process.env.KIT_COLLECT_HOURS || names.instance().collectFirstHours || 96) * HOUR;
+const FIRST = 96 * HOUR;
 const BACKFILL = process.argv.includes("--backfill") ? Number(process.argv[process.argv.indexOf("--backfill") + 1]) * 24 * HOUR : 0;
 /** A channel read through somebody's rate limit, or pushed to the book as it happens, is not read at every run. */
 const EVERY = { linkedin: 30 * 60000, calendar: 30 * 60000, campaigns: 30 * 60000 };
 const LINES = 20; // the book takes this many `done` lines a call
 const BOOK_CHANNEL = { whatsapp: "whatsapp", gmail: "email", campaigns: "email", calendar: "meeting", linkedin: "linkedin" };
-/** A stranger left off the to-confirm list: a campaign's cold lead who never answered. */
-const unlisted = c => c.channel === "campaigns" && c.events.every(e => e.out);
+/** A stranger left off the to-confirm list: somebody our outreach wrote to (a campaign, LinkedIn) who never answered. Nobody is judged before they answer. */
+const unlisted = c => (c.channel === "campaigns" || c.channel === "linkedin") && c.events.every(e => e.out);
+
+/**
+ * A stranger dropped while silent who now answers our outreach for the first time (a campaign's thread, or a LinkedIn
+ * thread we opened): the verdict was made without their answer, so their handles leave discarded.json and
+ * reconcile.json and the thread is listed and decided again. Returns the handles lifted.
+ */
+function reopen(fresh) {
+	const dropped = x.discarded();
+	const lifted = fresh.flatMap(({ channel, conversation: c, events }) => {
+		const ours = channel === "campaigns" || (channel === "linkedin" && c.events[0]?.out);
+		const now = new Set(events.map(e => e.externalId)), theirs = c.events.filter(e => !e.out);
+		return ours && theirs.length && theirs.every(e => now.has(e.externalId)) ? c.handles.map(h => h.value).filter(v => v in dropped) : [];
+	});
+	if (lifted.length && !DRY) for (const name of ["discarded.json", "reconcile.json"]) {
+		const file = path.join(x.STATE, name);
+		if (!fs.existsSync(file)) continue;
+		const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+		for (const v of lifted) delete kept[v];
+		fs.writeFileSync(file, JSON.stringify(kept, null, 1));
+	}
+	return lifted;
+}
 const LAST = () => path.join(x.STATE, "collect-last.json");
 const FILE = () => path.join(x.STATE, "collect.json");
 const LABEL = `ai.${names.name}.collect${names.profile ? `-${names.profile}` : ""}`;
@@ -84,7 +105,6 @@ function gist(channel, e) {
  * rewritten): `They wrote: "…"`. A voice note gives its transcript's first words; a picture or a file with no caption
  * is named ("They wrote, an image"). The whole text never leaves this Mac.
  */
-const WHO_ONLY = /^(They wrote|The founder wrote|A teammate wrote)( in the group [^:"]*?)?(, a voice note)?$/;
 function whatsappGist(e) {
 	const group = /^\[group ([^\]]*?)(, teammate)?\]\s*/.exec(e.text ?? "");
 	let said = String(e.text ?? "").slice(group?.[0].length ?? 0);
@@ -173,6 +193,61 @@ async function meetings(conversations, me, from, seen) {
 	return [...out.values()];
 }
 
+// ---- the notes Google Meet mails its organiser after a meeting ("Take notes for me", by Gemini)
+
+const MEET_NOTES = "gemini-notes@google.com";
+const NOTES_CHARS = 1200;
+/** The mail's `X-Meet-Artifact-Email-Metadata` header, base64 of a flat list of strings: 1 the calendar event, 2 the meeting held, 3 its code, 4 the notes document. */
+function meetArtifact(value) {
+	const b = Buffer.from(String(value ?? ""), "base64"), out = {};
+	for (let i = 0; i + 1 < b.length;) {
+		const tag = b[i++];
+		if ((tag & 7) !== 2) break;
+		let len = 0, shift = 0, byte;
+		do { byte = b[i++]; len |= (byte & 127) << shift; shift += 7; } while (byte & 128 && i < b.length);
+		out[tag >> 3] = b.subarray(i, i + len).toString("utf8");
+		i += len;
+	}
+	return { held: out[2] ?? null, code: /^[a-z]{10}$/i.test(out[3] ?? "") ? out[3].toLowerCase().replace(/^(...)(....)(...)$/, "$1-$2-$3") : null, document: out[4] ?? null };
+}
+/** What the notes say: the mail's paragraphs between its four opening ones (title, who received them, the link, the
+ *  warning) and its closing ones (the documents, the survey, Google's address), whatever language Meet wrote in. */
+function notesText(body) {
+	const parts = String(body ?? "").split(/\n\s*\n/).map(p => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+	const end = parts.findIndex(p => /^Google LLC/.test(p));
+	return parts.slice(4, end < 0 ? undefined : Math.max(4, end - 2)).join(" ");
+}
+
+/** The notes of a meeting held become one `meeting talked` line (meet:<the meeting's id>) on each outside guest of the
+ *  cal.com booking that carries the same Meet link: the mail names nobody's address, the booking does. A meeting no
+ *  booking carries is left unread and looked up again at the next passes. The notes' sender is never a stranger. */
+async function meetNotes(conversations, me, from, seen) {
+	const out = new Map();
+	const found = [];
+	for (const c of conversations) if (c.handles[0].value === MEET_NOTES) { found.push(...c.events.filter(e => !e.out && Date.parse(e.at) > from && !seen.has(e.externalId))); c.events = []; }
+	for (const e of found) {
+		const m = await gmail.api(`/messages/${e.gmailId}?format=full`);
+		const a = meetArtifact(gmail.header(m, "X-Meet-Artifact-Email-Metadata"));
+		if (!a.code) continue;
+		const t = Date.parse(e.at);
+		const got = await crm.callTool("calcom", "get_bookings", { afterStart: new Date(t - 24 * HOUR).toISOString(), beforeEnd: new Date(t + HOUR).toISOString(), take: 250 });
+		const b = (got?.data ?? []).find(b => b.status !== "cancelled" && String(b.meetingUrl ?? b.location ?? "").endsWith(`meet.google.com/${a.code}`));
+		if (!b) continue;
+		const local = new Date(b.start).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16);
+		const said = notesText(gmail.bodyOf(m));
+		const note = [`Held ${local} ${TZ} with ${b.hosts?.[0]?.name?.split(" ")[0] ?? "the host"} (Google Meet, cal.com booking ${b.uid}).`,
+			said && `Notes by Gemini, read in ${me}: ${said.length > NOTES_CHARS ? `${said.slice(0, NOTES_CHARS).trimEnd()}…` : said}`,
+			a.document && `Document: https://docs.google.com/document/d/${a.document}`].filter(Boolean).join(" ");
+		for (const g of b.attendees ?? []) {
+			const email = g.email?.toLowerCase();
+			if (!email || gmail.INSIDE.test(email) || (b.hosts ?? []).some(h => h.email?.toLowerCase() === email)) continue;
+			const c = out.get(email) ?? out.set(email, { account: `gmail:${me}`, channel: "gmail", handles: [{ kind: "email", value: email }], name: g.name ?? null, events: [] }).get(email);
+			c.events.push({ externalId: e.externalId, at: e.at, skip: true }, { externalId: `meet:${a.held ?? a.code}`, at: e.at, channel: "meeting", outcome: "talked", note });
+		}
+	}
+	return [...out.values()];
+}
+
 // ---- the two channels read whole here: what changed since a moment, for everybody at once
 
 /** cal.com: each booking made since, and each cancelled since, by its outside guest (the instance's `calendarExclude` left out, as elsewhere). */
@@ -231,7 +306,8 @@ const READERS = {
 	gmail: async (from, seen) => {
 		const { account, conversations } = await x.gmailConversations();
 		const booked = await meetings(conversations, account.slice(6), from, seen);
-		return [...conversations.filter(c => c.events.length), ...booked];
+		const held = await meetNotes(conversations, account.slice(6), from, seen);
+		return [...conversations.filter(c => c.events.length), ...booked, ...held];
 	},
 	calendar: since => calendarSince(since),
 	campaigns: since => campaignsSince(since),
@@ -264,74 +340,10 @@ function plist() {
 </dict></plist>`;
 }
 
-// ---- the WhatsApp lines written before a line said what was said: each gets its gist, by a correction
-
-/** A mail line that gives its subject and nothing of what was written. */
-const SUBJECT_ONLY = /^Subject "(?:(?!": ").)*"(; mailbox \S+)?$/s;
-/** One mail read again where it lies, as the event its line was written from; null when it is gone or its reader has no key. */
-async function mailAgain(externalId) {
-	const id = externalId.slice(externalId.indexOf(":") + 1);
-	try {
-		if (externalId.startsWith("gmail:")) {
-			const m = await gmail.api(`/messages/${id}?format=full`);
-			return { subject: gmail.header(m, "Subject"), preview: gmail.bodyOf(m) };
-		}
-		const m = await x.instantly(`/emails/${id}`);
-		return { subject: m.subject, mailbox: m.eaccount, preview: m.body?.text || (m.body?.html ? gmail.htmlToText(m.body.html) : "") || m.content_preview || "" };
-	} catch { return null; }
-}
-
-/**
- * `--gists <days>`: the lines of the last <days> that say nothing of what was said are read again where the message
- * lies (a WhatsApp line that only says who wrote: the bridge's store; a mail line that only gives its subject: the
- * mailbox or the campaign tool) and corrected with their gist (the old line stays in the ledger, superseded). A fact
- * put right: it closes nothing, plans nothing, and a second run corrects 0.
- */
-async function gists(days) {
-	const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
-	const texts = new Map();
-	for (const c of x.whatsappConversations().conversations) for (const e of c.events) texts.set(e.externalId, e);
-	// The book answers 200 rows a read: page by page, in an order nothing written meanwhile moves.
-	const rows = [];
-	for (let offset = 0; ; offset += 200) {
-		const page = await x.sql(`SELECT t.seq, t.person, t.external_id, t.note FROM touch t WHERE t.removed = 0 AND (t.external_id LIKE 'whatsapp:%' OR t.external_id LIKE 'gmail:%' OR t.external_id LIKE 'instantly:%') AND t.at > ${x.sqlText(since)} AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) ORDER BY t.seq LIMIT 200 OFFSET ${offset}`);
-		rows.push(...page);
-		if (page.length < 200) break;
-	}
-	const byPerson = new Map();
-	let same = 0, gone = 0;
-	for (const r of rows) {
-		const mail = !r.external_id.startsWith("whatsapp:");
-		if (!(mail ? SUBJECT_ONLY : WHO_ONLY).test(String(r.note ?? "").trim())) continue;
-		const e = mail ? await mailAgain(r.external_id) : texts.get(r.external_id);
-		if (!e) { gone++; continue; }
-		const note = mail ? gist("gmail", e) : whatsappGist(e);
-		if (note === String(r.note).trim()) { same++; continue; }
-		(byPerson.get(r.person) ?? byPerson.set(r.person, []).get(r.person)).push({ line: String(r.seq), note });
-	}
-	let corrected = 0, failed = 0;
-	if (!DRY) await x.mapLimited([...byPerson], async ([person, lines]) => {
-		for (let i = 0; i < lines.length; i += LINES) {
-			const part = lines.slice(i, i + LINES);
-			try {
-				const res = await crm.log({ person, correct: part });
-				if (res?.ok === false) throw new Error(`${res.error}: ${res.message}`);
-				corrected += part.length;
-			} catch (e) { failed += part.length; console.error(`not corrected ${person}: ${String(e.message).slice(0, 200)}`); }
-		}
-	}, 4);
-	console.log(JSON.stringify({ mode: DRY ? "dry: nothing written" : "write", days, read: rows.length, people: byPerson.size, toCorrect: [...byPerson.values()].reduce((n, l) => n + l.length, 0), corrected, ...(failed ? { failed } : {}), nothingSaid: same, notInStore: gone }));
-}
-
 // ---- one pass
 
 async function main() {
 	if (process.argv.includes("--plist")) return console.log(plist());
-	if (process.argv.includes("--gists")) {
-		const days = Number(process.argv[process.argv.indexOf("--gists") + 1]);
-		if (!(days > 0)) throw new Error("--gists takes a number of days");
-		return gists(days);
-	}
 	if (process.argv.includes("--backfill") && !(BACKFILL > 0)) throw new Error("--backfill takes a number of days");
 	const start = Date.now();
 	fs.mkdirSync(x.STATE, { recursive: true });
@@ -363,7 +375,8 @@ async function main() {
 	// A log the book did not take earlier (the outbox) leaves first.
 	if (!DRY) await crm.flushOutbox().catch(() => {});
 	const held = fresh.length ? await x.holders(fresh.flatMap(f => f.conversation.handles)) : new Map();
-	const { units, toConfirm, discarded } = x.attach(fresh.map(f => f.conversation), held, x.confirmed(), unlisted);
+	const reopened = reopen(fresh.filter(f => !f.conversation.handles.some(h => held.get(x.handleKey(h))?.length)));
+	const { units, toConfirm, discarded, personal } = x.attach(fresh.map(f => f.conversation), held, x.confirmed(), unlisted, undefined, fresh.length ? await x.personal() : undefined);
 	// attach() merges a person's conversations of one account: the new events are found again by id, per channel.
 	const newIds = new Map();
 	for (const f of fresh) for (const e of f.events) (newIds.get(f.channel) ?? newIds.set(f.channel, new Set()).get(f.channel)).add(e.externalId);
@@ -445,13 +458,14 @@ async function main() {
 	const said = {
 		at: new Date(start).toISOString(), mode: DRY ? "dry: nothing written" : "write", ...(BACKFILL ? { backfillDays: BACKFILL / (24 * HOUR) } : {}), ...(notRead.length ? { notRead } : {}), channels,
 		people: byPerson.size, lines: { given, written, alreadyInBook: already, ...(failed.size ? { failed: failed.size } : {}) },
-		strangers: { new: strangers.length, ...(discarded ? { discarded } : {}), list: listFile }, ms: Date.now() - start,
+		...(personal ? { personal: { conversationsLeftUnread: personal } } : {}),
+		strangers: { new: strangers.length, ...(discarded ? { discarded } : {}), ...(reopened.length ? { answeredAfterDropped: reopened.length } : {}), list: listFile }, ms: Date.now() - start,
 	};
 	// The last pass, for the doctor and `run.sh status`.
 	if (!DRY) fs.writeFileSync(LAST(), JSON.stringify(said));
 	console.log(JSON.stringify(said));
 }
 
-module.exports = { meetings, campaignsSince, whatsappGist, gist };
+module.exports = { meetings, meetNotes, reopen, unlisted, campaignsSince, whatsappGist, gist };
 
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });

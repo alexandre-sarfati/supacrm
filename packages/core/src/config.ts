@@ -48,9 +48,10 @@ export interface Config {
    * tool is one line here. None: a brief's `read` is only checked for its shape.
    */
   channels?: { id: string; how: string }[];
-  /** The team's channel (a Discord or Slack webhook, by the name of the variable that holds it), the incidents' one, and the two daily hours in `timezone` (8 and 18). */
   /**
-   * `language`: the words of the posts, one of `NOTIFY_WORDS` (`en`, `fr`); English when left out.
+   * The team's channel (a Discord or Slack webhook, by the name of the variable that holds it), the incidents' one, and
+   * the two daily hours in `timezone` (8 and 18). `language`: the words of the posts, one of `NOTIFY_WORDS` (`en`,
+   * `fr`); English when left out.
    * `enabled: false`: nothing is posted, whatever the environment holds (a book running beside the system it
    * replaces, which still posts). The first pass after it is turned on tells nothing older than itself.
    */

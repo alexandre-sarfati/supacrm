@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
+import { ACTIVITY_PAGE } from "@gtmsync/core/view/activity";
 import type { ActivityQuery } from "@gtmsync/core/view/activity";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -15,14 +16,15 @@ import { setupLineHere } from "@/lib/setup";
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Activity · ${PRODUCT.title}` };
 
-/** The page's address with this change, the open person kept unless said. */
+/** The page's address with this change, the open person kept unless said; a new filter draws the first lines again. */
 function at(q: ActivityQuery, p: string | null, patch: Partial<ActivityQuery> & { p?: string | null } = {}): string {
-  const v = { ...q, p, ...patch };
+  const v = { ...q, p, ...(Object.keys(patch).every((k) => k === "p" || k === "shown") ? {} : { shown: ACTIVITY_PAGE }), ...patch };
   const out = new URLSearchParams();
   if (v.way) out.set("way", v.way);
   if (v.by) out.set("by", v.by);
   if (v.theirs) out.set("theirs", "1");
   if (v.q) out.set("q", v.q);
+  if (v.shown > ACTIVITY_PAGE) out.set("shown", String(v.shown));
   if (v.p) out.set("p", v.p);
   const text = out.toString();
   return text ? `/activity?${text}` : "/activity";

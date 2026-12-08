@@ -2,15 +2,16 @@
  * A BROWSER SIGNS IN: Continue with Google (`google.ts`), a link mailed to the address (`mail.ts`), or a key typed once (the fallback: a personal key `bk_`, or a
  * read key `br_` for the views). Either ends in the session cookie (`session.ts`). A Google account is a member by its
  * verified email (`member.emails`): one workspace, signed in; several, the browser picks; none, it names its own
- * workspace (a name, a slug) and lands on `/welcome`, when `GTMSYNC_SIGNUP=1`; else a page that says to ask the team,
+ * workspace (its team's name; the short name is made from it) and lands on `/welcome`, when `GTMSYNC_SIGNUP=1`; else a page that says to ask the team,
  * and nothing is made. A teammate joins by the owner's link (`/join/<slug>/<token>`, made in Settings): Google signs
  * them in and makes them a member.
  *
  *   GET /login, POST /login        the page; a typed key
- *   POST /login/google             Google's ID token, posted by Google's library from the page
+ *   POST /login/google             Google's ID token: `credential` from Google's library on the page, `id_token` from Google's picker (`relay`)
  *   POST /login/email              an email link asked for: a letter to that address (`mail.ts`), the same answer whoever it is
- *   GET, POST /login/email/<token>  the link: a page that asks to confirm (a mail scanner opening it uses nothing), then
- *                                  the address proven, as a verified Google email is (one use, 15 minutes)
+ *   GET, POST /login/email/<token>  the link: in the browser that asked for it, signed in at once; anywhere else a page
+ *                                  that asks to confirm (a mail scanner opening it uses nothing), then the address
+ *                                  proven, as a verified Google email is (one use, 15 minutes)
  *   POST /login/pick, /login/create   a ticket from the step before (signed, 10 minutes): one membership, or a new workspace
  *   GET /join/<slug>/<token>       an invitation: Continue with Google, then a member of that workspace
  *   POST /sign-out                 the cookie is dropped
@@ -21,12 +22,12 @@ import type { Db } from "@gtmsync/db";
 import { isDisposableEmail } from "@gtmsync/rules";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { publicOrigins } from "../config.ts";
-import { googleButton, googleSignIn, noNonce } from "./google.ts";
+import { googleButton, googleRedirect, googleSignIn, noNonce } from "./google.ts";
 import { mailOn, sendMail } from "./mail.ts";
 import { originOf } from "./oauth.ts";
 import { BOOK, esc, PITCH, shell } from "./pages.ts";
 import { allowed } from "./redis.ts";
-import { noCookie, opened, sessionCookie, signed } from "./session.ts";
+import { cookieOf, noCookie, opened, sessionCookie, signed } from "./session.ts";
 import { measure } from "./measure.ts";
 
 /** Calls a minute one address may make on a door that takes a secret. */
@@ -64,6 +65,10 @@ const seeOther = (location: string, cookies: string[] = []) => {
   return new Response(null, { status: 303, headers });
 };
 const hidden = (fields: Record<string, string>) => Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("");
+/** The link a browser asked for, kept in that browser for its 15 minutes: opened there, it needs no second press. */
+const LINK_COOKIE = `${PRODUCT.name}_link`;
+const linkCookie = (token: string) => `${LINK_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/login/email; Max-Age=900`;
+const noLink = `${LINK_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/login/email; Max-Age=0`;
 
 const LOGIN_ERRORS: Record<string, string> = {
   key: `That key opens nothing. A personal key starts with <code>bk_</code>, a read key with <code>br_</code>.`,
@@ -148,7 +153,7 @@ export function validZone(tz: string): boolean {
 }
 
 /** The page where a Google account that is nobody's names its workspace. The ticket carries the verified email. */
-function createPage(email: string, name: string | null, method: Method, v: { team?: string; slug?: string; me?: string; error?: string } = {}, next = WELCOME): Response {
+function createPage(email: string, name: string | null, method: Method, v: { team?: string; me?: string; error?: string } = {}, next = WELCOME): Response {
   const domain = email.split("@")[1]!.split(".")[0]!;
   const personal = ["gmail", "googlemail", "outlook", "hotmail", "yahoo", "icloud", "proton", "protonmail"].includes(domain);
   const team = v.team ?? (personal ? "" : domain.charAt(0).toUpperCase() + domain.slice(1));
@@ -157,15 +162,24 @@ function createPage(email: string, name: string | null, method: Method, v: { tea
     `<h1>Name <em>your workspace.</em></h1><p>Signed in as <b>${esc(email)}</b>. One workspace holds everyone your team talks to. You own it, and teammates join with a link you send.</p>${v.error ? `<p class="err" role="alert">${esc(v.error)}</p>` : ""}
 <form method="post" action="/login/create">${hidden({ ticket: signed({ e: email, name, n: next, m: method } satisfies Create, TICKET_MS), tz: "" })}
 ${name ? "" : `<label>Your name<input name="me" value="${esc(v.me ?? "")}" maxlength="80" placeholder="Jane Doe" autocomplete="name" required autofocus></label>\n`}<label>Team name<input name="team" value="${esc(team)}" maxlength="80" placeholder="Acme" required${name ? " autofocus" : ""}></label>
-<label>Short name, used in links<input name="slug" value="${esc(v.slug ?? slugOf(team))}" pattern="[a-z0-9][a-z0-9\\-]{1,30}[a-z0-9]" maxlength="32" placeholder="acme" autocapitalize="none" spellcheck="false" required></label>
 <p><button>Create my workspace</button></p></form>
 <p class="muted">${esc(FAIR_USE)}</p>
 <p class="muted">Your team is already here? Ask its owner for the invite link. <a href="/login">Use another account</a></p>
-<script>document.querySelector('[name=tz]').value=Intl.DateTimeFormat().resolvedOptions().timeZone||"";(function(){var t=document.querySelector('[name=team]'),s=document.querySelector('[name=slug]'),f=function(x){return x.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,32).replace(/-+$/,"")},own=s.value!==f(t.value);s.addEventListener("input",function(){own=s.value!==""});t.addEventListener("input",function(){if(!own)s.value=f(t.value)})})()</script>`,
+<script>document.querySelector('[name=tz]').value=Intl.DateTimeFormat().resolvedOptions().timeZone||""</script>`,
     v.error ? 400 : 200,
     { "set-cookie": noNonce },
     BOOK,
   );
+}
+
+/** A free short name for a new workspace, from its team's name: the name itself, else with a few random letters after it. */
+async function freeSlug(d: Db, team: string, email: string): Promise<string> {
+  const base = [slugOf(team), slugOf(email.split("@")[0]!), "team"].find((s) => SLUG.test(s) && !RESERVED.has(s))!.slice(0, 27).replace(/-+$/, "");
+  if (await slugFree(d, base)) return base;
+  for (;;) {
+    const slug = `${base}-${randomBytes(2).toString("hex")}`;
+    if (await slugFree(d, slug)) return slug;
+  }
 }
 
 /** What a verified Google email signs in as. `next` an invitation in force: a member of that workspace from now. */
@@ -211,16 +225,15 @@ const linkGone = () => shell("This link has expired", `<h1>This link has <em>exp
 
 /**
  * GOOGLE THROUGH ANOTHER ORIGIN OF THE APP (`googleHome` in `google.ts`), while Google does not list this one: the
- * listed origin draws Google's button for `to`, an origin of `PUBLIC_URL` only, and hands the verified email back
- * there as one link (`login_link`, one use) inside a ticket signed for that origin, alive one minute. Only that origin
- * redeems it; a second use, another origin, a late or forged ticket opens nothing.
+ * listed origin sends the browser straight to Google's account picker for `to`, an origin of `PUBLIC_URL` only, and
+ * hands the verified email back there as one link (`login_link`, one use) inside a ticket signed for that origin,
+ * alive one minute. Only that origin redeems it; a second use, another origin, a late or forged ticket opens nothing.
  */
-async function relayPage(req: Request, url: URL): Promise<Response> {
+function relay(req: Request, url: URL): Response {
   const to = url.searchParams.get("to") ?? "";
   const next = localPath(url.searchParams.get("next"));
-  const google = publicOrigins().includes(to) && to !== originOf(req) ? await googleButton(req, next, to) : null;
-  if (!google) return seeOther(loginAt(next));
-  return shell("Sign in", `<h1>One more <em>click.</em></h1><p>Continue with Google and you land back on <b>${esc(new URL(to).host)}</b>, signed in.</p>${google.html}`, 200, { "set-cookie": google.cookie });
+  const google = publicOrigins().includes(to) && to !== originOf(req) ? googleRedirect(req, next, to) : null;
+  return google ? seeOther(google.location, [google.cookie]) : seeOther(loginAt(next));
 }
 
 async function handBack(d: Db, req: Request, back: string, id: { email: string; name: string | null }, next: string): Promise<Response> {
@@ -256,13 +269,21 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
   const link = /^\/login\/email\/(bl_[0-9a-f]{48})$/.exec(path)?.[1];
   if (req.method === "GET" || req.method === "HEAD") {
     if (path === "/login") return loginPage(req, localPath(url.searchParams.get("next")));
-    if (path === "/login/google/relay") return relayPage(req, url);
+    if (path === "/login/google/relay") return relay(req, url);
     if (path === "/login/handoff") return handoff(d, req, url);
     if (!link) return null;
     const held = await loginLink(d, link);
-    return held
-      ? shell("One tap and you\u2019re in", `<h1>One tap and <em>you\u2019re in.</em></h1><p>Signing in as <b>${esc(held.email)}</b>.</p><form method="post" action="${esc(path)}"><p><button autofocus>Sign me in</button></p></form><p class="muted">Not you? Close this page. Nothing happens.</p>`)
-      : linkGone();
+    if (!held) return linkGone();
+    // Opened in the browser that asked for it: that browser holds the link already, so it signs in at once. Anywhere
+    // else (a mail scanner, another device) a page asks first, and opening it uses nothing.
+    if (cookieOf(req, LINK_COOKIE) === link) {
+      const used = await redeemLoginLink(d, link);
+      if (!used) return linkGone();
+      const res = await asMember(d, used.email, null, localPath(used.next), "email");
+      res.headers.append("set-cookie", noLink);
+      return res;
+    }
+    return shell("One tap and you\u2019re in", `<h1>One tap and <em>you\u2019re in.</em></h1><p>Signing in as <b>${esc(held.email)}</b>.</p><form method="post" action="${esc(path)}"><p><button autofocus>Sign me in</button></p></form><p class="muted">Not you? Close this page. Nothing happens.</p>`);
   }
   if (req.method !== "POST") return null;
   const form = new URLSearchParams(await req.text());
@@ -279,8 +300,9 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     if (!EMAIL.test(email)) return loginPage(req, next, "email");
     if (!(await allowed("link", ipOf(req), LINKS_AN_HOUR, 3_600)) || (isDisposableEmail(email) && !(await allowed("link-throwaway", ipOf(req), THROWAWAY_LINKS_AN_HOUR, 3_600)))) return shell("Give it an hour", `<h1>That\u2019s a lot <em>of links.</em></h1><p>Too many were asked from this network. Wait an hour, or continue with Google now.</p><p><a href="${esc(loginAt(next))}">Back to sign-in</a></p>`, 429);
     // The same answer whether the address is a member, new, or was sent a link a minute ago: nothing to learn here.
+    let token: string | null = null;
     if (await allowed("link", email, LINKS_AN_ADDRESS, 900)) {
-      const token = await issueLoginLink(d, email, next);
+      token = await issueLoginLink(d, email, next);
       const sent = await sendMail({
         to: email,
         subject: `Your ${PRODUCT.title} sign-in link`,
@@ -288,14 +310,14 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
       });
       if (!sent) return shell("The email didn\u2019t leave", `<h1>The email <em>didn\u2019t leave.</em></h1><p>Our side, not yours. Try again in a minute${(await googleButton(req, next)) ? ", or continue with Google" : ""}.</p><p><a class="go" href="${esc(loginAt(next))}">Try again</a></p>`, 502);
     }
-    return shell("Check your inbox", `<h1>Check <em>your inbox.</em></h1><p>Your sign-in link is on its way to <b>${esc(email)}</b>. Open it within 15 minutes. It works once.</p><p class="muted">Nothing yet? Look in spam, or <a href="${esc(loginAt(next))}">send another</a>.</p>`);
+    return shell("Check your inbox", `<h1>Check <em>your inbox.</em></h1><p>Your sign-in link is on its way to <b>${esc(email)}</b>. Open it within 15 minutes. It works once.</p><p class="muted">Nothing yet? Look in spam, or <a href="${esc(loginAt(next))}">send another</a>.</p>`, 200, token ? { "set-cookie": linkCookie(token) } : {});
   }
   if (link) {
     const held = await redeemLoginLink(d, link);
     return held ? asMember(d, held.email, null, localPath(held.next), "email") : linkGone();
   }
   if (path === "/login/google") {
-    const { id, next, back } = await googleSignIn(req, form.get("credential"));
+    const { id, next, back } = await googleSignIn(req, form.get("credential") ?? form.get("id_token"));
     if (!id) return seeOther(`${loginAt(localPath(next))}&error=google`, [noNonce]);
     if (back) return handBack(d, req, back, id, localPath(next));
     return asMember(d, id.email, id.name, localPath(next), "google");
@@ -313,22 +335,19 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     const method = t.m ?? "google";
     if ((await membersOfEmail(d, t.e)).length) return asMember(d, t.e, t.name, WELCOME, method);
     const team = (form.get("team") ?? "").trim();
-    const slug = (form.get("slug") ?? "").trim().toLowerCase();
     // An email link proves the address and no name: the owner types it.
     const me = t.name ?? (form.get("me") ?? "").trim();
-    const again = (error: string) => createPage(t.e, t.name, method, { team, slug, me, error }, t.n);
+    const again = (error: string) => createPage(t.e, t.name, method, { team, me, error }, t.n);
     if (!me || me.length > 80) return again("Type your name, 80 characters at most.");
     if (!team || team.length > 80) return again("Give your team a name, 80 characters at most.");
-    if (!SLUG.test(slug)) return again("The short name takes 3 to 32 lowercase letters, digits or hyphens, and starts and ends with a letter or a digit.");
-    if (RESERVED.has(slug) || !(await slugFree(d, slug))) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
     const ip = ipOf(req);
     const throwaway = isDisposableEmail(t.e);
     if ((throwaway && (!(await allowed("signup-throwaway", ip, THROWAWAY_A_DAY, 86_400)) || !(await allowed("signup-throwaway", "all", THROWAWAY_AN_HOUR, 3_600)))) || !(await allowed("signup", ip, SIGNUPS_A_DAY, 86_400)) || !(await allowed("signup", "all", SIGNUPS_AN_HOUR, 3_600))) return shell("Try again tomorrow", `<h1>Try again <em>tomorrow.</em></h1><p>Too many workspaces were created from this network today. Your team already has one? Ask its owner for the invite link.</p>`, 429);
     const tz = form.get("tz") ?? "";
     const member = memberKey(t.e);
     // Empty: no source, no catalogue, no channel, nothing of anybody else's. The rules are the core's own.
-    const id = await openWorkspace(d, { slug, name: team, config: { actor: member, timezone: tz && validZone(tz) ? tz : "UTC", autoAdd: true }, owner: { key: member, name: me, email: t.e } });
-    if (!id) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
+    let id: string | null = null;
+    while (!id) id = await openWorkspace(d, { slug: await freeSlug(d, team, t.e), name: team, config: { actor: member, timezone: tz && validZone(tz) ? tz : "UTC", autoAdd: true }, owner: { key: member, name: me, email: t.e } });
     measure("workspace_created", { method, via: t.n?.startsWith("/oauth/authorize?") ? "assistant" : "site" });
     measure("signup_completed", { method, via: "workspace" });
     // Back to an assistant's consent when that is where they came from; else the first steps.

@@ -1,5 +1,5 @@
 // The call brief: ten parts, one ladder per objection of the card, and the gate that refuses an amount neither quoted
-// nor approved and any card, source or tool name. The model is played by a function. No network.
+// nor approved, any card, source or tool name, and an opening without the founder's full name. The model is played by a function. No network.
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { callBrief, amountsIn } = require("./call.cjs");
@@ -35,6 +35,23 @@ describe("the call brief", () => {
 		assert.match(text, /Contenu de l'appel du 24 novembre : inconnu, Ada doit le dire avant d'appeler/);
 		assert.match(text, /« Ada peut l'ajuster avec vous en 20 minutes\. Quel jour vous irait \? » Aucun montant\./, "no approved offer: time, no amount");
 		assert.match(text, /Un non avec une raison = une objection : partie 8, deux réponses \(la preuve, puis le plus petit pas\)/);
+	});
+
+	it("introduces the voice with the founder's full name and the signature the person was written under, and answers who", async () => {
+		const signatures = { studio: { seen: "studio\\.example", spoken: F("studio.example, l'atelier de facturation", "studio.example, the invoicing studio") }, product: { seen: "Founder,\\s+acme\\.example", spoken: F("acme.example", "acme.example") } };
+		const done = ["2026-11-25T09:00Z email sent: Follow-up (studio.example signature). [line 10]", ...person().done];
+		const { text, failures } = await callBrief(person({ done }), { instance: { ...instance, product: "Acme", signatures }, write: prose() });
+		assert.deepEqual(failures, []);
+		assert.match(text, /## 1\. [^\n]+\n(?:- [^\n]+\n)*- Tu appelles de la part d'Ada Founder, de studio\.example, l'atelier de facturation\./);
+		assert.match(text, /- S'il demande « qui \? » ou « quel Ada \? » : « Ada Founder, de studio\.example, l'atelier de facturation\. Il vous a envoyé une proposition le 23 novembre\. »/);
+		assert.match(text, /## 7\. [^\n]+\n1\. Après ton bonjour, mot pour mot : « Je suis l'assistant IA d'Ada Founder, de studio\.example, l'atelier de facturation\. »\n2\. Ouverture\./);
+		const product = await callBrief(person(), { instance: { ...instance, product: "Acme", signatures }, write: prose() });
+		assert.match(product.text, /« Je suis l'assistant IA d'Ada Founder, d'Acme\. »/, "no signature seen in their lines: the product's name");
+	});
+
+	it("refuses a brief whose founder is a first name alone", async () => {
+		const { failures } = await callBrief(person(), { instance: { ...instance, founder: "Ada" }, write: prose() });
+		assert.ok(failures.some(f => f.includes("is not a full name")), failures.join("; "));
 	});
 
 	it("says an approved offer's amount on its objection, and refuses one the owner did not approve", async () => {

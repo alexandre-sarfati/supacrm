@@ -63,25 +63,12 @@ const days = (a, b) => Math.round((D(a) - D(b)) / 86400000);
 const plus = (d, n) => { const x = D(d); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
 function workingDays(d, n) { let x = iso(D(d)); while (n > 0) { x = plus(x, 1); if (![0, 6].includes(D(x).getUTCDay())) n--; } return x; }
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: names.instance().timezone || "Europe/Paris" }).format(new Date());
-const unfence = s => String(s ?? "").replace(/⟦\/?data⟧/g, "");
-const claude = (...a) => require("./conversations.cjs").claude(...a);
-/** The first complete JSON object of a model's answer: what follows its closing brace is not read. */
-function json(text) {
-	const s = String(text ?? ""), a = s.indexOf("{");
-	let depth = 0, inString = false;
-	for (let i = a; a >= 0 && i < s.length; i++) {
-		const c = s[i];
-		if (inString) { if (c === "\\") i++; else if (c === '"') inString = false; }
-		else if (c === '"') inString = true;
-		else if (c === "{") depth++;
-		else if (c === "}" && --depth === 0) return JSON.parse(s.slice(a, i + 1));
-	}
-	throw new Error(`the model answered no JSON: ${s.slice(0, 160)}`);
-}
+const x = require("./conversations.cjs");
+const { unfence } = require("./mcp/book.cjs");
 /** One model call whose answer is JSON; an answer that does not parse is asked once more. */
 async function askJson(prompt, system, model) {
-	try { return json((await claude(prompt, system, model)).result); }
-	catch (e) { if (!(e instanceof SyntaxError) && !/answered no JSON/.test(e.message)) throw e; return json((await claude(prompt, system, model)).result); }
+	try { return x.jsonOf((await x.claude(prompt, system, model)).result); }
+	catch (e) { if (!(e instanceof SyntaxError) && !/answered no JSON/.test(e.message)) throw e; return x.jsonOf((await x.claude(prompt, system, model)).result); }
 }
 
 // ---------------------------------------------------------------------------------------------- the rule table
@@ -259,7 +246,7 @@ const movedSince = (person, at) => L.lines(person).some(l => l.day > String(at).
  */
 async function keptWords(person) {
 	const crm = require("./mcp/book.cjs");
-	const got = await crm.book(names.ask, { sql: `SELECT blocks, at FROM brief WHERE person='${String(person.key).replace(/'/g, "''")}' ORDER BY at DESC, seq DESC LIMIT 40` });
+	const got = await crm.book(names.ask, { sql: `SELECT blocks, at FROM brief WHERE person=${x.sqlText(person.key)} ORDER BY at DESC, seq DESC LIMIT 40` });
 	for (const row of got.rows ?? []) {
 		let blocks; try { blocks = JSON.parse(unfence(row.blocks)); } catch { continue; }
 		const text = (Array.isArray(blocks) ? blocks.find(b => b.id === "message")?.text : blocks?.message)?.trim();
@@ -448,34 +435,26 @@ function exempt(person, day) {
 }
 /** The arm of one person for the month of `day`: a hash of their key and the month, so they keep it all month. */
 const armOf = (key, day) => require("node:crypto").createHash("sha256").update(`${key}:${String(day).slice(0, 7)}`).digest().readUInt32BE(0) / 2 ** 32 < N.holdoutShare ? "withheld" : "card";
-/**
- * The draws kept on this Mac (arms.json). None yet: the draws the book kept before the holdout moved here, from the
- * backup of its `arm` rows in <state>/backups (`*card-arm.json`, its `arm` list), when one is there; else none.
- */
-function drawn() {
-	const kept = readJson(ARMS(), null);
-	if (Array.isArray(kept)) return kept;
-	const dir = path.join(STATE(), "backups"), file = (() => { try { return fs.readdirSync(dir).filter(f => f.endsWith("card-arm.json")).sort().at(-1); } catch { return null; } })();
-	return file ? (readJson(path.join(dir, file), {}).arm ?? []).map(({ person, month, arm, owner, day, drawn_at }) => ({ person, month, arm, owner, day, drawn_at })) : [];
-}
+/** The draws kept on this Mac (arms.json); none yet: []. */
+const drawn = () => readJson(ARMS(), []);
 /**
  * The day's due list of one owner, through the holdout: whoever is exempt gets a card and stays out of the measure; the
  * others are drawn (`arms`), and the withheld get no card. A person's first draw of a month stands and is kept in
  * arms.json (`dry` writes nothing). `ask`: the person by key.
  */
 async function holdout(mine, day, ask, { owner = null, dry = false } = {}) {
-	const seen = await pool(mine, 3, async t => {
+	const seen = await x.mapLimited(mine, async t => {
 		try {
 			const person = { ...(await ask(t.key)), today: day };
 			if (!person.key) throw new Error(`the book holds nobody under ${t.key}`);
 			return { t, person, exempt: exempt(person, day) };
 		}
 		catch (e) { return { t, error: String(e.message).slice(0, 300) }; }
-	});
+	}, 3);
 	const month = String(day).slice(0, 7), before = drawn(), had = new Map(before.filter(a => a.month === month).map(a => [a.person, a.arm]));
 	const arms = seen.filter(s => s.person && !s.exempt).map(s => ({ person: s.t.key, arm: had.get(s.t.key) ?? armOf(s.t.key, day) }));
 	const at = new Date().toISOString(), fresh = arms.filter(a => !had.has(a.person)).map(a => ({ ...a, month, owner, day, drawn_at: at }));
-	if (!dry && (fresh.length || !fs.existsSync(ARMS()))) writeJson(ARMS(), [...before, ...fresh]);
+	if (!dry && fresh.length) writeJson(ARMS(), [...before, ...fresh]);
 	const withheld = new Set(arms.filter(a => a.arm === "withheld").map(a => a.person));
 	return { arms, seen, prepare: seen.filter(s => !withheld.has(s.t.key)), withheld: seen.filter(s => withheld.has(s.t.key)) };
 }
@@ -526,7 +505,7 @@ function results(arms, touches, day, baseline = []) {
 }
 /** The book's lines that `results` reads, read only: the answers of the people drawn, and the base line by week before `since`. */
 async function touchesOf(arms, since, { crm = require("./mcp/book.cjs") } = {}) {
-	const q = s => `'${String(s).replace(/'/g, "''")}'`, people = [...new Set(arms.map(a => a.person))], first = arms.map(a => a.drawn_at).sort()[0];
+	const q = x.sqlText, people = [...new Set(arms.map(a => a.person))], first = arms.map(a => a.drawn_at).sort()[0];
 	const standing = `removed = 0 AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes = t.seq) AND play NOT IN (${NOT_SALES.map(q).join(",")}) AND outcome IN (${ANSWERS.map(q).join(",")})`;
 	const touches = [];
 	for (let i = 0; i < people.length; i += 40) {
@@ -680,7 +659,7 @@ async function plan({ crm = require("./mcp/book.cjs"), dry = false, now = new Da
 		.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(l => l?.person && l.writtenAt > mark);
 	const day = today(), by = new Map();
 	for (const l of lines) (by.get(l.person) ?? by.set(l.person, []).get(l.person)).push(l);
-	const out = await pool([...by], 3, async ([key, mine]) => {
+	const out = await x.mapLimited([...by], async ([key, mine]) => {
 		try {
 			const p = await crm.askPerson(key);
 			if (!p?.key) return `${key}: no longer in the book`;
@@ -709,7 +688,7 @@ async function plan({ crm = require("./mcp/book.cjs"), dry = false, now = new Da
 			// A followed member's person is only followed: nobody reads their reply for an action, no brief is ordered.
 			return `${facts(p, day).followed ? "FOLLOWED " : theirs ? "REPLIED " : ""}${who} [${key}]: ${said}${planned}`;
 		} catch (e) { return `${key}: not read (${String(e.message).slice(0, 160)})`; }
-	});
+	}, 3);
 	if (!dry && lines.length) writeJson(PLANNED(), { through: lines.map(l => l.writtenAt).sort().at(-1) });
 	return out;
 }
@@ -733,12 +712,6 @@ function dropFollowed() {
 	if (old && kept.join("\n") !== old) fs.writeFileSync(TODAY_MD(), kept.join("\n"), { mode: 0o600 });
 }
 
-async function pool(items, n, fn) {
-	const out = new Array(items.length); let i = 0;
-	await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k], k); } }));
-	return out;
-}
-
 async function main() {
 	// Bounded on its own clock: the launcher calls this after its session, outside the session's time limit, and a
 	// hung call would hold the run's lock.
@@ -754,7 +727,7 @@ async function main() {
 		const got = await touchesOf(arms, r.since);
 		return console.log(resultsText(results(arms, got.touches, day, got.baseline)));
 	}
-	const founder = () => ownerArg || process.env.KIT_OWNER || names.member() || String(names.instance().founder ?? "").split(" ")[0].toLowerCase();
+	const founder = () => ownerArg || names.member() || founderOf();
 	if (has("--plan")) { for (const l of await plan({ dry })) console.log(l); return; }
 	const asks = flag("--ask"), tells = flag("--info");
 	if (asks !== undefined) return console.log(await askOwner(asks, { dry, owner: founder() }));
@@ -779,10 +752,10 @@ async function main() {
 			const cap = book.overCapacity?.caps?.[owner] ?? names.instance().caps?.[owner] ?? N.capADay;
 			const mine = (book.todo ?? []).filter(t => t.next?.owner === owner && t.status !== "later");
 			const h = await holdout(mine.slice(0, cap), book.today, key => crm.askPerson(key), { owner, dry });
-			const cards = await pool(h.prepare, 3, async ({ t, person, error }, i) => {
+			const cards = await x.mapLimited(h.prepare, async ({ t, person, error }, i) => {
 				try { if (error) throw new Error(error); const c = { ...(await prepare(person, { dry, owner, today: book.today, system, n: i + 1 })), n: i + 1 }; return { ...c, group: groupOf(c, h.seen.find(s => s.t.key === t.key)?.exempt) }; }
 				catch (e) { return { n: i + 1, key: t.key, who: unfence(t.who), decision: "FAILED", why: String(e.message).slice(0, 300) }; }
-			});
+			}, 3);
 			// A question the hourly session asked stands until he answers, due today or not.
 			for (const q of readJson(QUESTIONS(), { questions: [] }).questions.filter(q => q.from === "session" && q.owner === owner && !q.answer && !h.seen.some(s => s.t.key === q.key))) {
 				const person = await crm.askPerson(q.key).catch(() => null);
@@ -848,6 +821,6 @@ async function main() {
 	console.log(list(card.owner ?? "nobody", card.day, [card], 1));
 }
 
-module.exports = { groupOf, order, askOwner, inform, plan, RULES, N, json, movedSince, facts, table, agent, rewrite, decide, prepare, question, go, send, left, exempt, armOf, drawn, holdout, holdoutText, withhold, results, touchesOf, resultsText, line, list, kit, voice, pool };
+module.exports = { groupOf, order, askOwner, inform, plan, RULES, N, movedSince, facts, table, agent, rewrite, decide, prepare, question, go, send, left, exempt, armOf, drawn, holdout, holdoutText, withhold, results, touchesOf, resultsText, line, list, kit, voice };
 
 if (require.main === module) main().catch(e => { console.error(String(e.message ?? e)); process.exit(1); });

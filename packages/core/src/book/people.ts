@@ -46,8 +46,22 @@ export const touchOf = (t: TouchRow): Touch => ({
 /** The fact that holds the keys a person said are somebody else than this row, a space between two. */
 export const APART_FIELD = "not_same_as";
 
+/**
+ * WHAT A MEMBER SAID IS PERSONAL (a friend, family): a human decision, never a guess. The fact holds the channels it
+ * covers, a space between two, or `all` for the whole person; empty once lifted. The readers never read a covered
+ * conversation, nothing collected from it is written, its lines were taken out of the story when it was said (superseded,
+ * like any correction), and somebody wholly personal is on no short list and no board.
+ */
+export const PERSONAL_FIELD = "personal";
+export const PERSONAL_ALL = "all";
+export type Personal = { channels: string[]; by: string; at: string; because: string | null };
+/** A reader's name of a channel (a checkpoint's) as the story's lines name it. */
+const LINE_CHANNEL: Record<string, string> = { gmail: "email", campaigns: "email", calls: "call", calendar: "meeting" };
+export const personalCovers = (p: Personal | null | undefined, channel: string): boolean => !!p && (p.channels.includes(PERSONAL_ALL) || p.channels.includes(LINE_CHANNEL[channel] ?? channel));
+export const whollyPersonal = (p: Personal | null | undefined): boolean => !!p && p.channels.includes(PERSONAL_ALL);
+
 /** What the book knows of one person beyond the rules' facts: where they were seen, and what their sources said. */
-type PersonExtra = { sources: string[]; firstSeenAt: Date | null; said: { source: string; facts: unknown }[]; extra: Record<string, unknown>; otherAccounts: OtherAccount[]; merged: string[]; /** The rows a person said are somebody else, whatever their name (`merge` with `apart`). */ apart: string[]; /** Their photo: the workspace's own small copy (`log` `facts.avatar`), as an address a page loads. Null when none is kept, or their profile shows none. */ avatar: string | null };
+type PersonExtra = { sources: string[]; firstSeenAt: Date | null; said: { source: string; facts: unknown }[]; extra: Record<string, unknown>; otherAccounts: OtherAccount[]; merged: string[]; /** The rows a person said are somebody else, whatever their name (`merge` with `apart`). */ apart: string[]; /** What a member said is personal with them; null when nothing is. */ personal: Personal | null; /** Their photo: the workspace's own small copy (`log` `facts.avatar`), as an address a page loads. Null when none is kept, or their profile shows none. */ avatar: string | null };
 /** A second account of the product held by the same human (merged by hand): shown, never ranked. */
 type OtherAccount = { id: string; email: string | null; paying: boolean; inTrial: boolean; mrrEur: number; lastActiveAt: string | null };
 
@@ -102,6 +116,7 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
     const leadData = leads.map((l) => ({ row: l, data: JSON.parse(l.data) as Record<string, unknown> }));
 
     const corrected = new Map((corrections.get(key) ?? []).map((f) => [f.field, f.value]));
+    const marked = (corrections.get(key) ?? []).find((f) => f.field === PERSONAL_FIELD && f.value);
     const identity: Identity = { ...(base?.identity ?? EMPTY) };
     for (const field of IDENTITY_FIELDS) {
       if (corrected.has(field)) identity[field] = corrected.get(field) ?? null;
@@ -130,6 +145,7 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       extra: feed?.extra ?? {},
       otherAccounts: accounts.filter((a) => a !== main).map(({ row, feed: f }) => ({ id: row.source_id, email: f.identity.email, paying: f.paying, inTrial: f.inTrial, mrrEur: f.money.mrrEur, lastActiveAt: f.usage.lastActiveAt })),
       apart: (corrected.get(APART_FIELD) ?? "").split(" ").filter(Boolean),
+      personal: marked ? { channels: marked.value!.split(" "), by: marked.actor, at: marked.at, because: marked.source } : null,
       merged: (merges.get(key) ?? []).map((t) => `${t.at.slice(0, 10)}: ${t.note ?? ""}`).reverse(),
     });
   }
@@ -162,7 +178,8 @@ export async function readBook(store: Store, cfg: Config, now: Date): Promise<Bo
   const { cases: support, churn } = supportOf(rulebook, people, now);
   // Off the short list: whoever has a request open (one person, one place). Closed after their last
   // word (`closedOf`, sales and support lines together): on it only with a next action planned.
-  const apart = new Set(support.keys());
+  // And whoever a member said is wholly personal: a friend is not worked.
+  const apart = new Set([...support.keys(), ...people.facts.filter((p) => whollyPersonal(people.extra.get(p.key)?.personal)).map((p) => p.key)]);
   const closed = new Set(people.facts.filter((p) => closedOf([...p.touches, ...(people.support.get(p.key) ?? [])])).map((p) => p.key));
   return { rulebook, people, pipeline: pipelineOf(rulebook, people.facts, briefed, now, apart, churn, closed), briefed, support };
 }

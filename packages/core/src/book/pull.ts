@@ -2,15 +2,13 @@ import type { Store } from "@gtmsync/db";
 import type { Config, SourceConfig } from "../config.ts";
 import { takeCalls } from "./calls.ts";
 import { calls } from "../connectors/calls.ts";
-import { calcom } from "../connectors/calcom.ts";
 import { feed, paymentsOf } from "../connectors/feed.ts";
 import { instantly } from "../connectors/instantly.ts";
-import { linkedin } from "../connectors/linkedin.ts";
 import type { Connector, Pulled, SourceReport } from "../connectors/types.ts";
 import { PAYMENTS_DAYS } from "./ask.ts";
 
-/** Every connector, by the `type` of its entry in `config.sources` (docs/architecture.md, "Connectors"). */
-const CONNECTORS: Record<string, (s: SourceConfig) => Connector> = { feed, instantly, calls, linkedin, calcom };
+/** Every connector a pass reads, by the `type` of its entry in `config.sources` (docs/architecture.md, "Connectors"). */
+const CONNECTORS: Record<string, (s: SourceConfig) => Connector> = { feed, instantly, calls };
 
 /**
  * What one pass read, written through the book's own doors: accounts by `saveFeed` (and what each paid lately as a
@@ -49,9 +47,14 @@ export async function pullAll(store: Store, cfg: Config, now: Date, env: Record<
   for (const s of cfg.sources) {
     const t0 = Date.now();
     let name = s.name ?? s.type;
+    // A pushed source (`webhook: true`) is read at its door, never by a pass: its pass reads nothing, and says it is alive.
+    if (s.webhook === true) {
+      reports.push({ name, people: 0, ms: 0, error: null });
+      continue;
+    }
     try {
       const build = connectors[s.type];
-      if (!build) throw new Error(`no connector of type \`${s.type}\` (known: ${Object.keys(connectors).join(", ")})`);
+      if (!build) throw new Error(`no connector of type \`${s.type}\` (known: ${Object.keys(connectors).join(", ")}; a source that pushes is \`webhook: true\`)`);
       const connector = build(s);
       name = connector.name;
       const pulled = await connector.pull({ cursor: await store.meta(`cursor:${name}`), now, env });

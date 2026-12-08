@@ -95,6 +95,16 @@ describe("the email link", () => {
     assert.ok(sessionIn(used));
     assert.equal((await call(link, { method: "POST" })).status, 410, "a link works once");
     assert.equal((await call(link)).status, 410);
+    // Opened in the browser that asked for it, the link signs in at once: that browser holds it already.
+    const mine = await call("/login/email", { method: "POST", body: new URLSearchParams({ email: mail, next: "/people" }) });
+    const held = mine.headers.getSetCookie().map((c) => c.split(";")[0]!).find((c) => c.startsWith(`${PRODUCT.name}_link=bl_`))!;
+    const fresh = new RegExp(`${AT}(/login/email/bl_[0-9a-f]{48})`).exec(letters.at(-1)!.text)![1]!;
+    assert.ok(held.endsWith(fresh.split("/").at(-1)!));
+    assert.equal((await call(fresh, { cookie: `${PRODUCT.name}_link=bl_${"0".repeat(48)}` })).status, 200, "another link's cookie only asks");
+    const direct = await call(fresh, { cookie: held });
+    assert.deepEqual([direct.status, direct.headers.get("location")], [303, "/people"]);
+    assert.ok(sessionIn(direct));
+    assert.equal((await call(fresh, { cookie: held })).status, 410, "still once");
     // An address nobody has: the same page, no word of it.
     const stranger = await call("/login/email", { method: "POST", body: new URLSearchParams({ email: "nobody@else.example" }) });
     assert.equal(stranger.status, 200);
@@ -137,14 +147,13 @@ describe("the email link", () => {
       const page = await call(`/login/email/${await issueLoginLink(d, `lea-${tag}@acme.example`, "/pipeline")}`, { method: "POST" });
       const html = await page.text();
       assert.ok(html.includes('name="me"'), "the create page asks for a name");
-      // A browser compiles `pattern` with the `v` flag: an invalid one is a console error and no check at all.
-      for (const [, p] of html.matchAll(/pattern="([^"]+)"/g)) assert.doesNotThrow(() => new RegExp(`^(?:${p})$`, "v"), `pattern ${p} compiles as a browser reads it`);
       const ticket = /name="ticket" value="([^"]+)"/.exec(html)![1]!;
-      const create = (me: string) => call("/login/create", { method: "POST", body: new URLSearchParams({ ticket, me, team: "Lea's team", slug: `lea-${tag}` }) });
+      const create = (me: string) => call("/login/create", { method: "POST", body: new URLSearchParams({ ticket, me, team: "Lea's team" }) });
       assert.equal((await create(" ")).status, 400, "no name, no workspace");
-      assert.equal(await workspace(d, `lea-${tag}`), null);
+      assert.deepEqual(await membersOfEmail(d, `lea-${tag}@acme.example`), []);
       assert.equal((await create("Lea Example")).status, 303);
-      assert.deepEqual((await workspace(d, `lea-${tag}`))!.members.map((m) => [m.key, m.name]), [[`lea-${tag}`, "Lea Example"]]);
+      const [m] = await membersOfEmail(d, `lea-${tag}@acme.example`);
+      assert.deepEqual((await workspace(d, m!.workspace))!.members.map((x) => [x.key, x.name]), [[`lea-${tag}`, "Lea Example"]]);
     } finally {
       delete process.env[SIGNUP];
     }

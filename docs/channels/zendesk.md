@@ -62,6 +62,6 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
 }
 ```
 
-The shape it reads is the one Zendesk's documentation shows: https://support.zendesk.com/hc/en-us/articles/4408886858138
+The shape it reads is the one Zendesk's documentation shows: https://support.zendesk.com/hc/en-us/articles/4408886858138-Placeholder-reference-for-business-rules
 
 Checked against that documentation on 2026-12-07.
