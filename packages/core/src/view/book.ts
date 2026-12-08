@@ -3,21 +3,29 @@
  * (the ring a page draws around them), and the last thing that happened. No score, no due day, no next step: the book
  * remembers, the assistant decides. Pure over the store's reads; a page words the dates in its reader's day.
  */
-import { loadPeople } from "../book/people.ts";
+import { readBook } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
-import { namedBy } from "@gtmsync/rules";
-import type { Channel, Touch } from "@gtmsync/rules";
-import { nameOf, ownerView } from "./board.ts";
-import type { OwnerView } from "./board.ts";
+import { BOARD_COLUMNS, localDay, namedBy } from "@gtmsync/rules";
+import type { BoardColumn, Channel, Touch } from "@gtmsync/rules";
+import { cardsOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
+import type { NextView, OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
-import { gistOf, isTheirs, lineWords, voiceOf, withoutIds } from "./words.ts";
+import { gistOf, isTheirs, lineWords, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
 
 /** One line as a page says it: who did what, the words, through which tool, and who spoke. */
 export function lastOf(t: Touch, id: { name: string | null; email: string | null }, doors: ReadonlyMap<string, { preset: string | null }>): LastView {
   const theirs = isTheirs(t);
   return { at: t.at.toISOString(), words: gistOf(t.note) ?? lineWords(t), ...voiceOf(t, id.name?.trim().split(/\s+/)[0] || id.email?.split("@")[0] || "They", theirs ? "them" : "us"), channel: t.channel, tool: toolOf(t, doors), theirs };
 }
+
+type People = Awaited<ReturnType<typeof readBook>>["people"];
+/** Everything done with one person, sales and support alike, newest first: a plan is not a thing done. */
+export const doneOf = (people: People, f: People["facts"][number]) => [...f.touches, ...(people.support.get(f.key) ?? [])].filter((t) => t.outcome !== "planned").sort((a, b) => b.at.getTime() - a.at.getTime());
+/** Role and company, else the email of somebody who has a name. */
+export const subOf = (id: { role: string | null; company: string | null; name: string | null; email: string | null }): string | null => [id.role, id.company].filter(Boolean).join(" · ") || (id.name ? id.email : null) || null;
+/** The workspace's doors by name: what `toolOf` reads a line's tool from. */
+export const doorsOf = async (store: Store) => new Map((await store.doors()).map((d) => [d.name, d]));
 
 /** The rows a page draws before "search to find the rest". */
 export const BOOK_SHOWN = 200;
@@ -42,44 +50,164 @@ export type BookRow = {
   name: string;
   /** Role and company, else the email. */
   sub: string | null;
+  email: string | null;
+  company: string | null;
+  role: string | null;
   /** Every way you talk, newest first: a tool when the book knows it (`gmail`, `calcom`), else the channel. A page draws a few. */
   ways: string[];
   last: LastView | null;
   /** Lines in their story. */
   lines: number;
+  /** Where they are: their column on the board, `support` while a request of theirs is open, null when nothing is going on. */
+  column: BookStage | null;
+  /** The same in the workspace's words ("In conversation"). */
+  stage: string | null;
+  /** Their reminder, when one stands; `today`: due this day. */
+  next: (NextView & { today: boolean }) | null;
+  /** Whose they are: the member of the reminder, else of the last thing done. */
   owner: OwnerView | null;
   /** Their photo, when the book keeps one. */
   avatar: string | null;
 };
-export type BookView = { at: string; timezone: string; total: number; found: number; q: string; rows: BookRow[] };
+export type BookStage = BoardColumn | "support";
+export const BOOK_SORTS = ["last", "name", "company", "stage", "due", "owner"] as const;
+export type BookSort = (typeof BOOK_SORTS)[number];
+/** What the list's address says: the search words, one stage, whose, the reminder's state, one tool, and the order. */
+export type BookQuery = { q: string; stage: BookStage | "none" | null; owner: string | null; next: "missing" | "late" | "today" | null; way: string | null; sort: BookSort; /** The order turned round (`dir=`): a name from Z, the oldest conversation first. */ flip: boolean };
+export type BookView = {
+  at: string;
+  timezone: string;
+  total: number;
+  found: number;
+  q: string;
+  query: BookQuery;
+  /** Each stage somebody is in, in the board's order, counted before the stage filter. */
+  stages: { id: BookStage | "none"; title: string; count: number }[];
+  /** Whoever owns somebody, in the book's own order. */
+  owners: OwnerView[];
+  /** Every member of the workspace: whom a reminder may be given to. */
+  members: OwnerView[];
+  /** What the reminder filters would show. */
+  counts: { missing: number; late: number; today: number };
+  rows: BookRow[];
+};
+
+const among = <T extends string>(list: readonly T[], value: string | null): T | null => ((list as readonly string[]).includes(value ?? "") ? (value as T) : null);
+const STAGES = [...BOARD_COLUMNS, "support", "none"] as const;
+
+/** The filters and the order of an address; anything else in it is dropped. Words alone (the old call) are a search. */
+export function bookQuery(asked: URLSearchParams | string): BookQuery {
+  const params = typeof asked === "string" ? new URLSearchParams({ q: asked }) : asked;
+  const [owner, way] = [params.get("owner") ?? "", params.get("way") ?? ""];
+  return {
+    q: (params.get("q") ?? "").trim().slice(0, 100),
+    stage: among(STAGES, params.get("stage")),
+    owner: /^[a-z0-9_-]{1,40}$/.test(owner) ? owner : null,
+    next: among(["missing", "late", "today"] as const, params.get("next")),
+    way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null,
+    sort: among(BOOK_SORTS, params.get("sort")) ?? "last",
+    flip: params.get("dir") === "flip",
+  };
+}
+
+/** The list's address with this change: a filter set to null is cleared, the rest kept. `p` is the open person. */
+export function bookHref(q: BookQuery, patch: Partial<BookQuery> & { p?: string | null } = {}, path = "/people"): string {
+  const v = { ...q, ...patch };
+  const out = new URLSearchParams();
+  if (v.q) out.set("q", v.q);
+  if (v.stage) out.set("stage", v.stage);
+  if (v.owner) out.set("owner", v.owner);
+  if (v.next) out.set("next", v.next);
+  if (v.way) out.set("way", v.way);
+  if (v.sort !== "last") out.set("sort", v.sort);
+  if (v.flip) out.set("dir", "flip");
+  if (v.p) out.set("p", v.p);
+  const text = out.toString();
+  return text ? `${path}?${text}` : path;
+}
 
 /** The view as a page reads it: no tool's own id in any text. */
-export const bookView = async (...asked: Parameters<typeof bookViewOf>) => withoutIds(await bookViewOf(...asked));
-async function bookViewOf(store: Store, cfg: Config, q: string, now: Date): Promise<BookView> {
-  const people = await loadPeople(store, now);
-  const doors = new Map((await store.doors()).map((d) => [d.name, d]));
-  const all = people.facts.map((f): BookRow & { t: number; who: { name: string; company: string | null; email: string | null } } => {
+export const bookView = async (store: Store, cfg: Config, q: BookQuery | string, now: Date, /** Every row found, not the first `BOOK_SHOWN`: an export. */ whole = false) => withoutIds(await bookViewOf(store, cfg, typeof q === "string" ? bookQuery(q) : q, now, whole));
+async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date, whole: boolean): Promise<BookView> {
+  const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
+  const book = await readBook(store, cfg, now);
+  const people = book.people;
+  const doors = await doorsOf(store);
+  // Where each person is: the board's own rule, read the board's own way (`cardsOf`); a request open is Support.
+  const cards = new Map((await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key)).map((c) => [c.row.key, c]));
+  const words = vocabularyOf(cfg, book.pipeline.rows.some((r) => r.stage !== "cold"));
+  const today = localDay(now, cfg.timezone);
+  type Held = BookRow & { t: number; who: { name: string; company: string | null; email: string | null } };
+  const all = people.facts.map((f): Held => {
     const id = f.identity;
-    const lines = [...f.touches, ...(people.support.get(f.key) ?? [])].filter((t) => t.outcome !== "planned").sort((a, b) => b.at.getTime() - a.at.getTime());
+    const lines = doneOf(people, f);
     const ways = [...new Set(lines.map((t) => toolOf(t, doors) ?? t.channel))];
     if (!ways.length) ways.push(...[id.email && "email", id.linkedinUrl && "linkedin"].filter((w): w is string => Boolean(w)));
     const top = lines[0];
-    const owner = top ? ownerView(cfg.owners, top.by) : null;
+    const card = cards.get(f.key);
+    const column: BookStage | null = book.support.has(f.key) ? "support" : (card?.column ?? null);
     return {
       key: f.key,
       name: nameOf(id),
-      sub: [id.role, id.company].filter(Boolean).join(" · ") || (id.name ? id.email : null) || null,
+      sub: subOf(id),
+      email: id.email,
+      company: id.company,
+      role: id.role,
       ways,
       last: top ? lastOf(top, id, doors) : null,
       lines: lines.length,
-      owner,
+      column,
+      stage: column === "support" ? "Support" : column ? words.columns[column].title : null,
+      next: card?.next ? { ...nextView(card.next, now, cfg.timezone), today: localDay(card.next.at, cfg.timezone) === today } : null,
+      owner: ownerView(cfg.owners, card?.owner ?? top?.by),
       avatar: people.extra.get(f.key)?.avatar ?? null,
       t: top?.at.getTime() ?? 0,
       who: { name: nameOf(id), company: id.company, email: id.email },
     };
   });
-  const named = q.trim() ? namedBy(q) : null;
-  const found = named ? all.filter((r) => named(r.who)) : all;
-  found.sort((a, b) => b.t - a.t || a.name.localeCompare(b.name));
-  return { at: now.toISOString(), timezone: cfg.timezone, total: all.length, found: found.length, q: q.trim(), rows: found.slice(0, BOOK_SHOWN).map(({ t: _t, who: _w, ...row }) => row) };
+  const named = q.q ? namedBy(q.q) : null;
+  const nextIs = (r: Held, state: NonNullable<BookQuery["next"]>) => (state === "missing" ? r.column !== null && r.column !== "support" && r.column !== "won" && r.column !== "lost" && !r.next : state === "late" ? r.next?.late === true : r.next?.today === true);
+  // Every filter but the stage's: what the stage pills count.
+  const base = all.filter((r) => (!named || named(r.who)) && (!q.owner || r.owner?.key === q.owner) && (!q.next || nextIs(r, q.next)) && (!q.way || r.ways.includes(q.way)));
+  const found = base.filter((r) => !q.stage || (r.column ?? "none") === q.stage);
+  const at = (c: BookStage | null) => (c === null ? STAGES.length : STAGES.indexOf(c));
+  const text = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").localeCompare(b ?? "", "en", { sensitivity: "base" });
+  const order: Record<BookSort, (a: Held, b: Held) => number> = {
+    last: (a, b) => b.t - a.t,
+    name: (a, b) => text(a.name, b.name),
+    company: (a, b) => text(a.company, b.company),
+    stage: (a, b) => at(a.column) - at(b.column),
+    due: (a, b) => text(a.next?.at, b.next?.at),
+    owner: (a, b) => text(a.owner?.name, b.owner?.name),
+  };
+  // Whoever has no company, reminder or owner comes last, whichever way the order is turned.
+  const blank = (r: Held) => Number(q.sort === "due" ? !r.next : q.sort === "company" ? !r.company : q.sort === "owner" ? !r.owner : false);
+  const turn = q.flip ? -1 : 1;
+  found.sort((a, b) => blank(a) - blank(b) || turn * order[q.sort](a, b) || b.t - a.t || a.name.localeCompare(b.name));
+  const owning = new Set(all.map((r) => r.owner?.key));
+  return {
+    at: now.toISOString(),
+    timezone: cfg.timezone,
+    total: all.length,
+    found: found.length,
+    q: q.q,
+    query: q,
+    stages: STAGES.map((id) => ({ id, title: id === "support" ? "Support" : id === "none" ? "Not on the board" : words.columns[id].title, count: base.filter((r) => (r.column ?? "none") === id).length })).filter((s) => s.count > 0),
+    owners: cfg.owners.flatMap((o) => (owning.has(o.key) ? [ownerView(cfg.owners, o.key)!] : [])),
+    members: cfg.owners.map((o) => ownerView(cfg.owners, o.key)!),
+    counts: { missing: all.filter((r) => nextIs(r, "missing")).length, late: all.filter((r) => nextIs(r, "late")).length, today: all.filter((r) => nextIs(r, "today")).length },
+    rows: (whole ? found : found.slice(0, BOOK_SHOWN)).map(({ t: _t, who: _w, ...row }) => row),
+  };
+}
+
+/** A cell of a CSV: quoted when it must be, and never read as a formula by a spreadsheet. */
+const cell = (v: string | null | undefined) => {
+  const s = (v ?? "").replace(/^([=+\-@\t\r])/, "'$1");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+/** The list as a spreadsheet opens it: one row a person, the columns the page shows. */
+export function bookCsv(v: Pick<BookView, "rows">): string {
+  const head = ["Name", "Email", "Company", "Role", "Stage", "Reminder due", "Reminder", "Owner", "Last contact", "Last line", "Channels", "Lines"];
+  const rows = v.rows.map((r) => [r.name, r.email, r.company, r.role, r.stage, r.next?.at.slice(0, 10), r.next?.note, r.owner?.name, r.last?.at.slice(0, 10), r.last ? (r.last.quoted ? r.last.quote : r.last.act) : null, r.ways.join(" "), String(r.lines)]);
+  return [head, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

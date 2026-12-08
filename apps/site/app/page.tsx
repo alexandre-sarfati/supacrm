@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Container } from "@/components/primitives/layout";
-import { BAR_LINK, SiteBar } from "@/components/landing/site-bar";
+import { BAR_LINK, GitHubMark, SiteBar } from "@/components/landing/site-bar";
 import { PLACES, SiteFooter } from "@/components/landing/site-footer";
 import { StructuredData } from "@/components/landing/structured-data";
 import { Mark } from "@/components/landing/wordmark";
@@ -16,7 +16,7 @@ import { Ringed, markOf } from "@/components/brand/ring";
 import { CAST, ringOf } from "@/lib/channel-cast";
 import { GUIDED_WORDS, IMPORT_WORDS } from "@/lib/channel-wall";
 import { CHANNELS_PAGE, COMPARE_PAGE, HOME, pageMetadata } from "@/lib/pages";
-import { FOUNDER, FOUNDER_URL, LICENSE } from "@/lib/site";
+import { FOUNDER, FOUNDER_URL, LICENSE, REPO_PUBLIC, REPO_URL } from "@/lib/site";
 
 // THE HOME. supacrm is the CRM built around people, that fills itself: every conversation lands on the right person,
 // and the reader's own AI assistant reads it. ONE VISUAL IDEA, THE RING (components/brand): a person is a portrait, the
@@ -30,7 +30,8 @@ export const metadata: Metadata = pageMetadata(HOME);
 const BAND = "band-y";
 
 const HERO = {
-  pill: ["Free · open source", "Built for AI assistants"],
+  pill: ["Free · open source · self-host", "Built for AI assistants"],
+  code: "Self-host it on one Postgres.",
   title: "The CRM that fills itself.",
   accent: "Just ask your AI.",
   sub: "The first CRM built for your AI, not for you to fill. Email, DMs, calls, invoices, tickets: every channel feeds it, so it knows everyone you've ever talked to.",
@@ -191,6 +192,14 @@ function Hero() {
           </p>
           <div id="install" className="hero-line mt-8 w-full max-w-[640px] md:mt-10">
             <SetupPanel />
+            {REPO_PUBLIC ? (
+              <p className="hero-code m-0 mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 t-small text-ink-2 max-[759px]:justify-center">
+                <span>Open source, {LICENSE}. {HERO.code}</span>
+                <a href={REPO_URL} className="inline-flex min-h-11 items-center gap-2 font-medium text-ink underline decoration-line underline-offset-4">
+                  <GitHubMark size={16} /> Star it on GitHub
+                </a>
+              </p>
+            ) : null}
           </div>
         </div>
         <Halo />

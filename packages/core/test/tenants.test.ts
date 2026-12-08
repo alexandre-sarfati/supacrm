@@ -77,14 +77,14 @@ describe("tenants", () => {
     const s = await settingsScreen(x.cookie, d);
     assert.ok("settings" in s && s.settings.workspace.slug === x.slug && s.settings.members.every((m) => m.name === "A of x"));
     assert.equal((await settingsAct(x.cookie, { do: "setCap", member: "nobody-of-x", cap: 3 }, d)).ok, false);
-    assert.equal((await welcomeAct(x.cookie, { do: "import", csv: `email,name\n${y.email},Jane twin` }, d)).ok, true);
+    assert.equal((await welcomeAct(x.cookie, { do: "import", csv: `email,name\n${y.email},Jane Twin` }, d)).ok, true);
     assert.equal((await new Store(d, y.id).records()).length, 1, "X's import writes X's book, never Y's");
     const forged = `${SESSION}=${Buffer.from(JSON.stringify({ w: y.id, m: "a", x: Date.now() + 1e6 })).toString("base64url")}.AAAA`;
     assert.equal((await call("/view/board", { cookie: forged })).status, 401, "a session naming Y without the deployment's signature is nobody");
 
     // The MCP.
     const seen = JSON.stringify(await x.rpc(ASK, { person: y.email }));
-    assert.ok(!seen.includes(y.person) && !seen.includes("Jane of y") && seen.includes("Jane twin"), "ask by Y's email finds X's own twin from the import, never Y's row");
+    assert.ok(!seen.includes(y.person) && !seen.includes("Jane of y") && seen.includes("Jane Twin"), "ask by Y's email finds X's own twin from the import, never Y's row");
     assert.equal((await x.rpc(ASK, { person: y.person })).ok, false, "ask: Y's person key is nobody in X");
     const wrote = await x.rpc(LOG, { person: y.person, done: { channel: "email", outcome: "sent", note: "x writes to y" } });
     assert.equal(wrote.ok, false, "log: Y's person key is nobody in X");

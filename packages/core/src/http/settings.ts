@@ -11,7 +11,7 @@ import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace,
 import type { Db, KeyRow, Role } from "@gtmsync/db";
 import { sourceStates } from "../notify/health.ts";
 import { notifyOn } from "../config.ts";
-import { ctxOf } from "./app.ts";
+import { ctxOfCookie } from "./app.ts";
 import type { Ctx } from "./app.ts";
 import { loginAt, MAX_MEMBERS, memberKey, newInvite, RESERVED, SLUG, validZone } from "./login.ts";
 import type { Invite } from "./login.ts";
@@ -43,8 +43,7 @@ export const readOnlySession = (cookie: string | null) => sessionOfCookie(cookie
 const isOwner = (c: Ctx) => Boolean(c.who.member && c.w.members.some((m) => m.key === c.who.member && m.role === "owner"));
 
 export async function settingsScreen(cookie: string | null, d: Db = db(), now = new Date()): Promise<{ redirect: string } | { settings: SettingsView }> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   if (!c) return { redirect: loginAt("/settings") };
   const member = c.who.member;
   const caps = (c.w.config.dailyCap ?? {}) as Record<string, number>;
@@ -99,8 +98,7 @@ const no = (message: string): SettingsResult => ({ ok: false, message });
 
 /** One change from the Settings page, by the browser whose session this is. Owner-only changes are refused to others here. */
 export async function settingsAct(cookie: string | null, a: SettingsAction, d: Db = db()): Promise<SettingsResult> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   if (!c) return no("Your session ended. Sign in again.");
   const me = c.who.member;
   if (!me) return no("You\u2019re on a read key. Sign in as yourself to change settings.");

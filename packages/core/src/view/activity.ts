@@ -7,17 +7,17 @@ import { loadPeople } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { namedBy } from "@gtmsync/rules";
-import { nameOf, ownerView } from "./board.ts";
+import { nameOf, ownerKeyOf, ownerView } from "./board.ts";
 import type { OwnerView } from "./board.ts";
-import { lastOf } from "./book.ts";
+import { doneOf, doorsOf, lastOf, subOf } from "./book.ts";
 import type { LastView } from "./book.ts";
 import { saidByThem, withoutIds } from "./words.ts";
 
 /** The lines a page draws before "narrow it down". */
 export const ACTIVITY_SHOWN = 300;
 
-/** What the page's address says: one tool or channel (`way`), only what they said (`theirs`), the search words. */
-export type ActivityQuery = { way: string | null; theirs: boolean; q: string };
+/** What the page's address says: one tool or channel (`way`), one member (`by`), only what they said (`theirs`), the search words. */
+export type ActivityQuery = { way: string | null; /** One member's lines (their key or handle). */ by: string | null; theirs: boolean; q: string };
 export type ActivityLine = LastView & { /** Their own answer: what "They said" keeps. */ said: boolean; key: string; name: string; sub: string | null; /** Their photo, when the book keeps one. */ avatar: string | null; /** The person's ways, newest first: their ring. */ ways: string[]; owner: OwnerView | null };
 export type ActivityView = {
   at: string;
@@ -30,34 +30,38 @@ export type ActivityView = {
   q: ActivityQuery;
   /** Each tool or channel lines came through, the busiest first. */
   ways: { way: string; count: number }[];
+  /** Each member lines are signed by, in the book's own order, with how many. */
+  members: (OwnerView & { count: number })[];
   lines: ActivityLine[];
 };
 
 export function activityQuery(params: URLSearchParams): ActivityQuery {
   const way = params.get("way") ?? "";
-  return { way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null, theirs: params.get("theirs") === "1", q: (params.get("q") ?? "").trim().slice(0, 100) };
+  const by = params.get("by") ?? "";
+  return { way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null, by: /^[a-z0-9_-]{1,40}$/.test(by) ? by : null, theirs: params.get("theirs") === "1", q: (params.get("q") ?? "").trim().slice(0, 100) };
 }
 
 /** The view as a page reads it: no tool's own id in any text. */
 export const activityView = async (...asked: Parameters<typeof activityViewOf>) => withoutIds(await activityViewOf(...asked));
-async function activityViewOf(store: Store, cfg: Config, q: ActivityQuery, now: Date): Promise<ActivityView> {
+async function activityViewOf(store: Store, cfg: Config, asked: ActivityQuery, now: Date): Promise<ActivityView> {
+  const q = { ...asked, by: ownerKeyOf(cfg.owners, asked.by) };
   const people = await loadPeople(store, now);
-  const doors = new Map((await store.doors()).map((d) => [d.name, d]));
+  const doors = await doorsOf(store);
   const named = q.q ? namedBy(q.q) : null;
   const all: (ActivityLine & { t: number; way: string; hit: boolean })[] = [];
   for (const f of people.facts) {
     const id = f.identity;
-    const lines = [...f.touches, ...(people.support.get(f.key) ?? [])].filter((t) => t.outcome !== "planned").sort((a, b) => b.at.getTime() - a.at.getTime());
+    const lines = doneOf(people, f);
     if (!lines.length) continue;
     const said = lines.map((t) => lastOf(t, id, doors));
     const ways = [...new Set(said.map((l) => l.tool ?? l.channel))];
-    const who = { key: f.key, name: nameOf(id), sub: [id.role, id.company].filter(Boolean).join(" · ") || (id.name ? id.email : null) || null, avatar: people.extra.get(f.key)?.avatar ?? null, ways };
+    const who = { key: f.key, name: nameOf(id), sub: subOf(id), avatar: people.extra.get(f.key)?.avatar ?? null, ways };
     const hit = !named || named({ name: who.name, company: id.company, email: id.email });
     lines.forEach((t, i) => all.push({ ...said[i]!, said: saidByThem(t), ...who, owner: ownerView(cfg.owners, t.by), t: t.at.getTime(), way: ways.length ? (said[i]!.tool ?? said[i]!.channel) : "chat", hit }));
   }
   const count = new Map<string, number>();
   for (const l of all) count.set(l.way, (count.get(l.way) ?? 0) + 1);
-  const found = all.filter((l) => l.hit && (!q.way || l.way === q.way) && (!q.theirs || l.said)).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name));
+  const found = all.filter((l) => l.hit && (!q.way || l.way === q.way) && (!q.by || l.owner?.key === q.by) && (!q.theirs || l.said)).sort((a, b) => b.t - a.t || a.name.localeCompare(b.name));
   return {
     at: now.toISOString(),
     timezone: cfg.timezone,
@@ -66,6 +70,7 @@ async function activityViewOf(store: Store, cfg: Config, q: ActivityQuery, now: 
     found: found.length,
     q,
     ways: [...count].map(([way, c]) => ({ way, count: c })).sort((a, b) => b.count - a.count || a.way.localeCompare(b.way)),
+    members: cfg.owners.flatMap((o) => { const count = all.filter((l) => l.owner?.key === o.key).length; return count ? [{ ...ownerView(cfg.owners, o.key)!, count }] : []; }),
     lines: found.slice(0, ACTIVITY_SHOWN).map(({ t: _t, way: _w, hit: _h, ...line }) => line),
   };
 }

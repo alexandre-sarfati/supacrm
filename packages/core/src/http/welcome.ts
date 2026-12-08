@@ -9,10 +9,9 @@ import { db, mcpSeen } from "@gtmsync/db";
 import type { Db } from "@gtmsync/db";
 import { BY_HAND, log } from "../book/log.ts";
 import type { LogArgs } from "../book/log.ts";
-import { ctxOf } from "./app.ts";
+import { ctxOfCookie } from "./app.ts";
 import { loginAt, WELCOME } from "./login.ts";
 import { touched } from "./redis.ts";
-import { sessionOfCookie } from "./session.ts";
 
 export type WelcomeView = {
   workspace: { name: string; slug: string };
@@ -29,8 +28,7 @@ const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const LINKEDIN = /^https:\/\/([a-z]+\.)?linkedin\.com\/in\/[^\s/?#]+/i;
 
 export async function welcomeScreen(cookie: string | null, d: Db = db()): Promise<{ redirect: string } | { welcome: WelcomeView }> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   if (!c) return { redirect: loginAt(WELCOME) };
   const me = c.w.members.find((m) => m.key === c.who.member);
   // A read key's session has nothing to set up.
@@ -137,8 +135,7 @@ function leadOf(r: Row): (Row & { id: string }) | null {
 
 /** A first person typed by hand (with their next action, so they stand on the to-do), or a pasted list (cold leads, no next action yet). */
 export async function welcomeAct(cookie: string | null, a: WelcomeAction, d: Db = db(), now = new Date()): Promise<WelcomeResult> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   const me = c?.who.member;
   if (!c || !me) return { ok: false, message: "Your session ended. Sign in again." };
   if (a.do === "person") {

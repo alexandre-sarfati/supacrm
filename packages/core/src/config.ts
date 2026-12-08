@@ -58,8 +58,8 @@ export interface Config {
   /**
    * THE WORKSPACE HAS A RANKING VOCABULARY OF ITS OWN (its catalogue: stages, fit, plays, who is a customer): the two
    * tools' answers then carry it (`standing`, `play`, the reasons, the customer's proofs) and enforce its rules. A
-   * workspace without one gets plain answers: who, what was said, the reminder. Given as written (`ranks`), else
-   * read from the catalogue: one that defines anything ranks.
+   * workspace without one gets plain answers: who, what was said, the reminder. Read from the catalogue: one that
+   * defines anything ranks.
    */
   ranks: boolean;
   /**
@@ -93,7 +93,7 @@ export function configOf(w: Pick<Workspace, "config" | "members">): Config {
     staleAfterMinutes: c.staleAfterMinutes ?? 60,
     ...(c.channels ? { channels: c.channels } : {}),
     notify: c.notify,
-    ranks: c.ranks ?? Object.keys(c.catalogue ?? {}).length > 0,
+    ranks: Object.keys(c.catalogue ?? {}).length > 0,
     autoAdd: c.autoAdd === true,
   };
 }

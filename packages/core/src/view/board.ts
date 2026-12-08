@@ -2,7 +2,7 @@
  * THE BOARD AS A PAGE DRAWS IT (docs/architecture.md, "The views and the pages"): everything computed, every word chosen, the filters applied. A page
  * (the product's own, or a customer's admin) lays it out and words the dates ("2 days ago") in its reader's day.
  */
-import { loadPeople, readBook, supportSideOf } from "../book/people.ts";
+import { readBook, supportSideOf } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
 import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
@@ -101,10 +101,24 @@ type Filter = Pick<BoardQuery, "e" | "owner" | "next" | "moved" | "risk">;
 const keep = (cards: readonly BoardCard[], f: Filter) => cards.filter((c) => (!f.e || c.entrance === f.e) && (!f.owner || c.owner === f.owner) && (!f.next || (f.next === "planned") === (c.next !== null)) && (!f.moved || c.moved) && (!f.risk || c.row.churnRisk !== null));
 
 /** A name as people write it: one stored in capitals ("LURME") is shown "Lurme"; two-letter runs stay as they are. */
-export const nameOf = (row: { name: string | null; email: string | null; company?: string | null }) => {
+export const nameOf = (row: { name: string | null; email: string | null; company?: string | null; linkedinUrl?: string | null }) => {
   const name = row.name?.includes("@") ? null : row.name;
-  return (name ? properCase(name) : null) || nameInEmail(row.email ?? row.name) || row.company || row.email || row.name || "No name";
+  return (name ? properCase(name) : null) || nameInEmail(row.email ?? row.name) || nameInLinkedin(row.linkedinUrl) || row.company || row.email || row.name || "No name";
 };
+/** A name a profile's address spells out ("/in/marie-dupont-4a1b2c3" is Marie Dupont); a handle in one word ("/in/mdupont") names nobody. */
+function nameInLinkedin(url: string | null | undefined): string | null {
+  let slug = /linkedin\.com\/in\/([^/?#]+)/i.exec(url ?? "")?.[1] ?? "";
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {
+    return null;
+  }
+  const parts = slug.split("-").filter(Boolean);
+  // The last part is the profile's own id when it holds a digit.
+  if (parts.length > 1 && /\d/.test(parts.at(-1)!)) parts.pop();
+  if (parts.length < 2 || parts.length > 4 || !parts.every((p) => /^\p{L}{2,}$/u.test(p))) return null;
+  return parts.map((p) => p[0]!.toUpperCase() + p.slice(1).toLowerCase()).join(" ");
+}
 /** A name an address spells out ("marie.dupont@…" is Marie Dupont); a mailbox ("hello@", "j.smith42@") names nobody. */
 function nameInEmail(email: string | null): string | null {
   const parts = email?.split("@")[0]?.split(/[._-]/) ?? [];
@@ -140,19 +154,23 @@ function sumOf(amounts: readonly { currency: string; amount: number }[], per: st
 const amountOf = (c: BoardCard) => (c.proposal ? { currency: c.proposal.currency, amount: c.proposal.amount, per: c.proposal.per } : { currency: "EUR", amount: c.row.charge?.amountEur || c.row.mrrEur });
 const line = ({ row }: BoardCard): LineView => ({ key: row.key, name: nameOf(row), score: Math.round(row.score.total) });
 
+/** The board's cards. It reads what was done or briefed since its own horizon (`boardSince`): an older line neither places a card nor is its last word. */
+export async function cardsOf(store: Store, book: Awaited<ReturnType<typeof readBook>>, now: Date): Promise<BoardCard[]> {
+  const since = boardSince(now).getTime();
+  const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
+  const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= since ? [[b.person, new Date(b.at)] as const] : [])));
+  return boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
+}
+
 /** The view as a page reads it: no tool's own id in any text. */
 export const boardView = async (...asked: Parameters<typeof boardViewOf>) => withoutIds(await boardViewOf(...asked));
 async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Date): Promise<BoardView> {
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
   const book = await readBook(store, cfg, now);
   const { rows } = book.pipeline;
-  // The board reads what was done since its own horizon: an older line neither places a card nor is its last word.
-  const since = boardSince(now).getTime();
   const everyTouch = new Map(book.people.facts.map((p) => [p.key, p.touches]));
-  const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
-  const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= since ? [[b.person, new Date(b.at)] as const] : [])));
   // Support is not sales: whoever has a request open is under the Support tab (`view/support.ts`), not on the board, however long it has waited.
-  const all = boardCards(book.rulebook, rows, touches, briefed, now).filter((c) => !book.support.has(c.row.key));
+  const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key));
   const board = boardOf(keep(all, q), now, cfg.timezone);
   // A day holds what its owner can do (`ask.ts`, the to-do's own rule): what is due the longest first, each owner's cap of them is for today, the rest later.
   const today = localDay(now, cfg.timezone);
@@ -229,14 +247,4 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     broken: q.repair ? broken.map((b) => ({ ...b, title: INVARIANT_WORDS[b.invariant] })) : null,
     found: q.q ? rows.filter(namedBy(q.q)).slice(0, SEARCH_MAX).map(found) : null,
   };
-}
-
-/** When each account was last touched (a thing done, never a plan), by the account's id in its product: what a customer's own screens say "contacted since" from. */
-export async function lastTouches(store: Store, now: Date): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (const p of (await loadPeople(store, now)).facts) {
-    const last = p.touches.find((t) => t.outcome !== "planned");
-    if (p.accountId && last) out[p.accountId] = last.at.toISOString();
-  }
-  return out;
 }

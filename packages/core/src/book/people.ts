@@ -5,6 +5,7 @@ import type { FeedPerson } from "@gtmsync/rules/feed";
 import { churnRiskOf, closedOf, customerProofOf, emailKindOf, isSupport, pipelineOf, supportCaseOf } from "@gtmsync/rules";
 import type { Channel, Identity, Outcome, PersonFacts, Pipeline, Rulebook, ChurnRisk, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { MERGE_PLAY } from "@gtmsync/db";
+import { properCompany, properName } from "./identity.ts";
 import type { RecordRow, Store, TouchRow } from "@gtmsync/db";
 
 /** A signal older than this is history: the rules do not read it. */
@@ -70,6 +71,7 @@ function group<T extends { person: string }>(rows: T[]): Map<string, T[]> {
  *                  still unknown. Nothing known is ever overwritten by a guess.
  *   two accounts   one human with two accounts of the product (merged by hand): the rules read one (`mainAccount`),
  *                  the other is listed beside it.
+ *   as written     a name and a company are read as a person writes them (`identity.ts`): capitals, no mark, no tagline.
  *   left out       a lead tied to an account the feed does not list (staff, a test account): not a person to sell to.
  */
 export async function loadPeople(store: Store, now: Date, only?: string): Promise<People> {
@@ -102,6 +104,9 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       if (corrected.has(field)) identity[field] = corrected.get(field) ?? null;
       else if (identity[field] === null) identity[field] = (leadData.map((l) => l.data[field]).find((v) => typeof v === "string" && v !== "") as string | undefined) ?? null;
     }
+    // A name and a company as a person writes them (`identity.ts`); what was corrected by hand stands as written.
+    if (!corrected.has("name")) identity.name = properName(identity.name);
+    if (!corrected.has("company")) identity.company = properCompany(identity.company);
     if (identity.emailKind === null || corrected.has("email")) identity.emailKind = identity.email ? emailKindOf(identity.email) : null;
 
     const lines = (touches.get(key) ?? []).map(touchOf);

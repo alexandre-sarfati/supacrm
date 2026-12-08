@@ -12,7 +12,7 @@
 // (a stranger who booked, a mail we sent), like LinkedIn and its rate limit. Gmail has no webhook without Google's
 // Pub/Sub and WhatsApp lives on this Mac: both are read at every pass.
 // A line whose id the book already holds (a push wrote it) is dropped before anything is written: one read for all.
-// Each line carries a gist, never the whole text: a mail's subject and the first 12 words of what they wrote, the
+// Each line carries a gist, never the whole text: a mail's subject and the first 12 words of what was written (by them or by us), the
 // first 12 words of a LinkedIn or a WhatsApp message (a voice note: of its transcript), "Booked: <day hour> with <host>" for a meeting.
 // A booking notice in the mailbox ("RDV avec <name>, <day> à <hour>", a Google Calendar invitation or its cancellation)
 // becomes a meeting line (meeting:<their address>:<start>) for the address the book holds, or the exact name and company.
@@ -36,7 +36,8 @@
 //   node kit/collect.cjs --backfill <days>   one pass that reads every channel from <days> back, whatever its floor
 //                                  and checkpoint: what the book already holds is dropped by its id, the rest is
 //                                  written as old facts (not appended to collected.jsonl: nothing new to plan on)
-//   node kit/collect.cjs --gists <days>      the WhatsApp lines of <days> back that only say who wrote get their gist,
+//   node kit/collect.cjs --gists <days>      the lines of <days> back that say nothing of what was said (a WhatsApp line
+//                                  that only says who wrote, a mail line that only gives its subject) get their gist,
 //                                  by a correction (the old line stays, superseded); --dry says how many
 //   node kit/collect.cjs --plist   print the launchd job that would run it every 5 minutes; installs nothing
 // It contacts nobody.
@@ -65,10 +66,14 @@ const LABEL = `ai.${names.name}.collect${names.profile ? `-${names.profile}` : "
 // ---- the gist of a line: what it was about in a few words, never the whole text
 
 const words = (text, n = 12) => { const w = String(text ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean); return w.length ? `"${w.slice(0, n).join(" ")}${w.length > n ? "…" : ""}"` : ""; };
-/** Mail: its subject, the first words of what they wrote, and the campaign mailbox it went through; LinkedIn: the first words; WhatsApp: who wrote, and where. */
+/** Where a reply's quoted history starts once a preview has flattened its lines ("… On Sat, 28 Nov 2026 at 11:20 PM Ben wrote:"). */
+const QUOTED_INLINE = /\s(?:On|Le|Am|El|Il)\s(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?,?\s\d|\d{1,2}[\s./]\S+\.?\s\d{4})[^]*$/;
+/** The first words of a mail's own text: not the history a client quotes under it, not a reader's own marks. */
+const mailWords = text => words(gmail.trimQuoted(String(text ?? "")).replace(/\[(quoted history trimmed|no text|cut:)[^\]]*\]/g, " ").replace(/\s+/g, " ").replace(QUOTED_INLINE, ""));
+/** Mail: its subject, the first words of what was written, and the campaign mailbox it went through; LinkedIn: the first words; WhatsApp: who wrote, and where. */
 function gist(channel, e) {
 	if (e.note) return e.note;
-	if (channel === "gmail" || channel === "campaigns") return [[e.subject && `Subject "${String(e.subject).replace(/\s+/g, " ").trim().slice(0, 90)}"`, !e.out && words(e.preview)].filter(Boolean).join(": "), e.mailbox && `mailbox ${e.mailbox}`].filter(Boolean).join("; ");
+	if (channel === "gmail" || channel === "campaigns") return [[e.subject && `Subject "${String(e.subject).replace(/\s+/g, " ").trim().slice(0, 90)}"`, mailWords(e.preview)].filter(Boolean).join(": "), e.mailbox && `mailbox ${e.mailbox}`].filter(Boolean).join("; ");
 	if (channel === "linkedin") return words(e.text);
 	if (channel === "whatsapp") return whatsappGist(e);
 	return "";
@@ -261,23 +266,46 @@ function plist() {
 
 // ---- the WhatsApp lines written before a line said what was said: each gets its gist, by a correction
 
+/** A mail line that gives its subject and nothing of what was written. */
+const SUBJECT_ONLY = /^Subject "(?:(?!": ").)*"(; mailbox \S+)?$/s;
+/** One mail read again where it lies, as the event its line was written from; null when it is gone or its reader has no key. */
+async function mailAgain(externalId) {
+	const id = externalId.slice(externalId.indexOf(":") + 1);
+	try {
+		if (externalId.startsWith("gmail:")) {
+			const m = await gmail.api(`/messages/${id}?format=full`);
+			return { subject: gmail.header(m, "Subject"), preview: gmail.bodyOf(m) };
+		}
+		const m = await x.instantly(`/emails/${id}`);
+		return { subject: m.subject, mailbox: m.eaccount, preview: m.body?.text || (m.body?.html ? gmail.htmlToText(m.body.html) : "") || m.content_preview || "" };
+	} catch { return null; }
+}
+
 /**
- * `--gists <days>`: the WhatsApp lines of the last <days> that say only who wrote are read again in the bridge's store
- * and corrected with their gist (the old line stays in the ledger, superseded). A fact put right: it closes nothing,
- * plans nothing, and a second run corrects 0.
+ * `--gists <days>`: the lines of the last <days> that say nothing of what was said are read again where the message
+ * lies (a WhatsApp line that only says who wrote: the bridge's store; a mail line that only gives its subject: the
+ * mailbox or the campaign tool) and corrected with their gist (the old line stays in the ledger, superseded). A fact
+ * put right: it closes nothing, plans nothing, and a second run corrects 0.
  */
 async function gists(days) {
 	const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
 	const texts = new Map();
 	for (const c of x.whatsappConversations().conversations) for (const e of c.events) texts.set(e.externalId, e);
-	const rows = await x.sql(`SELECT t.seq, t.person, t.external_id, t.note FROM touch t WHERE t.removed = 0 AND t.external_id LIKE 'whatsapp:%' AND t.at > ${x.sqlText(since)} AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) ORDER BY t.person, t.at LIMIT 5000`);
+	// The book answers 200 rows a read: page by page, in an order nothing written meanwhile moves.
+	const rows = [];
+	for (let offset = 0; ; offset += 200) {
+		const page = await x.sql(`SELECT t.seq, t.person, t.external_id, t.note FROM touch t WHERE t.removed = 0 AND (t.external_id LIKE 'whatsapp:%' OR t.external_id LIKE 'gmail:%' OR t.external_id LIKE 'instantly:%') AND t.at > ${x.sqlText(since)} AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) ORDER BY t.seq LIMIT 200 OFFSET ${offset}`);
+		rows.push(...page);
+		if (page.length < 200) break;
+	}
 	const byPerson = new Map();
 	let same = 0, gone = 0;
 	for (const r of rows) {
-		if (!WHO_ONLY.test(String(r.note ?? "").trim())) continue;
-		const e = texts.get(r.external_id);
+		const mail = !r.external_id.startsWith("whatsapp:");
+		if (!(mail ? SUBJECT_ONLY : WHO_ONLY).test(String(r.note ?? "").trim())) continue;
+		const e = mail ? await mailAgain(r.external_id) : texts.get(r.external_id);
 		if (!e) { gone++; continue; }
-		const note = whatsappGist(e);
+		const note = mail ? gist("gmail", e) : whatsappGist(e);
 		if (note === String(r.note).trim()) { same++; continue; }
 		(byPerson.get(r.person) ?? byPerson.set(r.person, []).get(r.person)).push({ line: String(r.seq), note });
 	}
@@ -339,6 +367,10 @@ async function main() {
 	// attach() merges a person's conversations of one account: the new events are found again by id, per channel.
 	const newIds = new Map();
 	for (const f of fresh) for (const e of f.events) (newIds.get(f.channel) ?? newIds.set(f.channel, new Set()).get(f.channel)).add(e.externalId);
+	// A mailbox message is listed by its headers: what it says is read now, for the lines about to be written only.
+	await x.mapLimited([...units.values()].filter(u => u.channel === "gmail").flatMap(u => u.events.filter(e => newIds.get("gmail")?.has(e.externalId) && !e.skip && !e.note && e.gmailId && e.preview === undefined)), async e => {
+		try { e.preview = gmail.bodyOf(await gmail.api(`/messages/${e.gmailId}?format=full`)); } catch {} // unread: the line still says its subject
+	}, 4);
 	const byPerson = new Map();
 	for (const u of units.values()) {
 		const lines = u.events.filter(e => newIds.get(u.channel)?.has(e.externalId)).filter(e => !e.skip).map(e => { const note = gist(u.channel, e); return { channel: e.channel ?? BOOK_CHANNEL[u.channel], outcome: e.outcome ?? (e.out ? "sent" : "replied"), at: e.at, externalId: e.externalId, collected: true, ...(note ? { note } : {}), ...(u.channel === "linkedin" && names.local().linkedin?.owner ? { owner: names.local().linkedin.owner } : e.owner ? { owner: e.owner } : {}), from: u.channel, signal: e.signal }; });
@@ -420,6 +452,6 @@ async function main() {
 	console.log(JSON.stringify(said));
 }
 
-module.exports = { meetings, campaignsSince, whatsappGist };
+module.exports = { meetings, campaignsSince, whatsappGist, gist };
 
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });

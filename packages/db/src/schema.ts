@@ -17,9 +17,7 @@
 // the one named by the setting `book.scope`, which is the workspace id and a hash of it with a secret only the
 // table owner reads (`door`). A statement may change the setting; it cannot sign another workspace's id.
 export const READER = "book_reader";
-/** The book tables the first step made; `contact`, `call` and `history` came with their own steps. */
-const FIRST_TABLES = ["person", "alias", "record", "signal", "touch", "brief", "fact", "episode", "sync"] as const;
-export const BOOK_TABLES = [...FIRST_TABLES, "contact", "call", "history"] as const;
+export const BOOK_TABLES = ["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "contact", "call", "history"] as const;
 const readable = (t: string) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY; CREATE POLICY one_workspace ON ${t} FOR SELECT TO ${READER} USING (workspace_id = book_scope()); GRANT SELECT ON ${t} TO ${READER};`;
 
 const T = `TEXT COLLATE "C"`;
@@ -82,7 +80,7 @@ DO $$ BEGIN CREATE ROLE ${READER} LOGIN; EXCEPTION WHEN duplicate_object THEN NU
 ALTER ROLE ${READER} SET statement_timeout = '5s';
 ALTER ROLE ${READER} SET default_transaction_read_only = on;
 REVOKE ALL ON door FROM PUBLIC;
-${FIRST_TABLES.map(readable).join("\n")}
+${["person", "alias", "record", "signal", "touch", "brief", "fact", "episode", "sync"].map(readable).join("\n")}
 `,
   // A phone number is a third way to know two records are one person (E.164, `+` and digits).
   `
@@ -198,5 +196,13 @@ ALTER TABLE signal ADD COLUMN amount NUMERIC, ADD COLUMN currency TEXT;
   `
 CREATE TABLE workspace_alias (slug ${T} PRIMARY KEY, workspace_id ${T} NOT NULL, created_at ${T} NOT NULL);
 CREATE INDEX workspace_alias_workspace ON workspace_alias(workspace_id);
+`,
+  // THE SERVER HOLDOUT'S REMAINS (9 Dec): its engine left the code (docs/cleanup-2026-12-08.md); `episode` had no
+  // writer and no reader (none of its rows was ever held), nor the two `meta` rows it kept per workspace, nor the
+  // `holdout` section of a workspace's settings.
+  `
+DROP TABLE episode;
+DELETE FROM meta WHERE key IN ('holdout_salt', 'installed_at');
+UPDATE workspace SET config = (config::jsonb - 'holdout')::json WHERE config::jsonb -> 'holdout' IS NOT NULL;
 `,
 ];

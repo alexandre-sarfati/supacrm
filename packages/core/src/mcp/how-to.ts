@@ -24,7 +24,7 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                        "channels": the channels any tool pushes to, the payloads that wait for a mapping, who waits to be confirmed.
                        "payments": who paid in the last 31 days: who, when, how much. "Who paid this week?" is this call.
 - ${ask} {person}      one person: identity, every id and where it was seen, money, use, signals, their reminder, everything done, the support story, brief.
-- ${ask} {sql}         one read-only SELECT over person, alias, record, signal, touch, brief, fact, episode, sync, contact, call, history.
+- ${ask} {sql}         one read-only SELECT over person, alias, record, signal, touch, brief, fact, sync, contact, call, history.
 - ${log} {...}         one write about one person: signal, facts, brief, done (one or many), support, correct, next, contact.
 - ${log} {lead}        somebody new, alone: they are added. Nothing else is needed.
 - ${log} {people}      a whole list at once (an attendee list, a CSV's rows): up to 500 a call, alone or with one signal for all.

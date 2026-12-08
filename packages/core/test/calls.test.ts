@@ -34,6 +34,7 @@ describe("recorded calls", () => {
     assert.equal(callGist(call().summary), "They want to try the product on two LinkedIn accounts next week");
     assert.equal(callNote(call()), "They want to try the product on two LinkedIn accounts next week (15 min)");
     assert.equal(callNote({ summary: null, title: "Rendez-vous", durationS: null }), "Rendez-vous");
+    assert.equal(callGist("# Meeting report – Discovery and demo call (acme.example)\n\n**Date and time:** 2026-12-07, 18:00\n\n## 1. Context\n- They help **manufacturers** obtain public funding and want more calls booked.\n"), "They help manufacturers obtain public funding and want more calls booked", "a heading is the recorder's title, not what was said");
   });
 
   it("writes a line on whoever the book holds, by email or phone, once; keeps nothing else", async () => {

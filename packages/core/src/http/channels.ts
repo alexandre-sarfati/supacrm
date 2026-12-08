@@ -12,10 +12,9 @@ import type { DoorView } from "../book/any.ts";
 import { DOOR_NAME } from "../connectors/any.ts";
 import { PRESETS, presetOf } from "../connectors/presets.ts";
 import { sourceStates } from "../notify/health.ts";
-import { ctxOf } from "./app.ts";
+import { ctxOfCookie } from "./app.ts";
 import { loginAt } from "./login.ts";
 import { touched } from "./redis.ts";
-import { sessionOfCookie } from "./session.ts";
 
 export type ChannelsView = {
   at: string;
@@ -57,8 +56,7 @@ function sourceRows(rows: ChannelsView["sources"]): ChannelsView["sources"] {
 }
 
 export async function channelsScreen(cookie: string | null, d: Db = db(), now = new Date()): Promise<{ redirect: string } | { channels: ChannelsView }> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   if (!c) return { redirect: loginAt("/channels") };
   const member = Boolean(c.who.member);
   if (await settleStrangers(c.store, c.cfg, now)) await touched(c.w.id);
@@ -95,8 +93,7 @@ export type ChannelsResult = { ok: true; said: string } | { ok: false; message: 
 
 /** One change from the Channels page, by the member whose session this is. */
 export async function channelsAct(cookie: string | null, a: ChannelsAction, d: Db = db(), now = new Date()): Promise<ChannelsResult> {
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   const me = c?.who.member;
   if (!c || !me) return { ok: false, message: c ? "You\u2019re on a read key. Sign in as yourself to change channels." : "Your session ended. Sign in again." };
   const name = a.name.trim().toLowerCase();

@@ -22,7 +22,8 @@ const GIST_CHARS = 200;
  * a date, "Meeting report"), markdown taken off; null when it says nothing.
  */
 export function callGist(summary: string | null): string | null {
-  const lines = (summary ?? "").split("\n").map((l) => l.replace(/^[\s#>*\-–•\d.)]+/, "").replace(/[*_`]+/g, "").trim());
+  // A heading is the recorder's own title ("# Meeting report – 7 Dec"), never what was said.
+  const lines = (summary ?? "").split("\n").filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/^[\s>*\-–•\d.)]+/, "").replace(/[*_`]+/g, "").trim());
   const first = lines.find((l) => l.length >= 40 && !/^(date|participants?|attendees?)\b/i.test(l));
   if (!first) return null;
   const sentence = /^.+?[.!?](?=\s|$)/.exec(first)?.[0] ?? first;

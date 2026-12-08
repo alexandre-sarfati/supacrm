@@ -49,7 +49,7 @@ describe("a strong signal and a thing done are told once", () => {
     await write({ person: "a3@acme.fr", signal: { source: "calendar", kind: "call_booked", at: "2026-11-20T08:00:00Z" } });
     assert.deepEqual(await notify(store, cfg, NOW, post), { signals: 1, done: 0, support: 0, morning: false, evening: false });
     const key = (await store.findPerson("zoe@firm.ch"))!;
-    assert.equal(said[0]!.m.content, `🔥 **Replied to the cold email**: [Zoé x http://evil here](https://book.example.com/pipeline?p=${key}) (Firm, CH) · cold lead, seen in instantly · score 35 · on the short list`);
+    assert.equal(said[0]!.m.content, `🔥 **Replied to the cold email**: [Zoé x here](https://book.example.com/pipeline?p=${key}) (Firm, CH) · cold lead, seen in instantly · score 35 · on the short list`);
     assert.deepEqual(await notify(store, cfg, new Date(NOW.getTime() + 3_600_000), post), { signals: 0, done: 0, support: 0, morning: false, evening: false }, "the next pass, and the next day's, tell nothing again");
     assert.equal((await notify(store, cfg, at("2026-12-04T09:30:00Z"), post)).signals, 0);
     assert.equal(said.length, 1);

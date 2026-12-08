@@ -105,7 +105,7 @@ export function BookKeys({ open }: { open: boolean }) {
       }
       const step = event.key === "j" ? 1 : event.key === "k" ? -1 : 0;
       if (!step) return;
-      const rows = [...document.querySelectorAll<HTMLAnchorElement>(".book-row[href], .deal[href], .end-row[href], .act-row[href]")];
+      const rows = [...document.querySelectorAll<HTMLAnchorElement>(".ppl-row[href], .deal[href], .end-row[href], .act-row[href], .sup-row[href]")];
       if (!rows.length) return;
       event.preventDefault();
       const at = rows.indexOf(document.activeElement as HTMLAnchorElement);

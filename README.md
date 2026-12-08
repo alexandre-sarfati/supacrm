@@ -2,8 +2,20 @@
 
 **The CRM that fills itself. Just ask your AI.**
 
-Give your assistant a memory for people. supacrm is the first CRM built for AI assistants, not for you to fill:
-Claude, ChatGPT, Cursor or any MCP client reads it and writes to it. You don't open a CRM. You ask.
+supacrm is an open-source CRM that your AI assistant reads and writes over MCP: one Postgres, one row per person,
+two tools. Give your assistant a memory for people. You don't open a CRM. You ask.
+
+![An assistant is told about a call; the person moves on the board and gets a reminder](docs/img/demo.gif)
+
+*"I just called Sara, she wants a proposal, remind me today." One `supacrm_log` call, and the board
+moves by itself. Invented people, the demo workspace of the quick start below.*
+
+| | |
+|---|---|
+| **Hosted, free** | paste `set up supacrm - https://supacrm.ai/llms.txt` in a new chat with your assistant, or sign in at https://app.supacrm.ai |
+| **Self-host** | Node, pnpm and one Postgres; [a demo workspace in about a minute](#self-host-in-a-minute) |
+| **Connect** | `https://mcp.supacrm.ai/mcp` (Streamable HTTP, OAuth 2.1): [copy-paste configs](#connect-an-assistant-mcp) |
+| **License** | server and packages AGPL-3.0, the local kit MIT: [what that means](#license) |
 
 - **"Brief me on Maya before my 3pm."** Who she is, what she said, what you promised. Every line says where it
   came from.
@@ -14,14 +26,11 @@ Claude, ChatGPT, Cursor or any MCP client reads it and writes to it. You don't o
 - **One person stays one person.** Her work email, her WhatsApp number and her LinkedIn profile are one row. Matched
   on exact ids, never on a name alone. When it is not sure, it asks.
 - **It remembers. It never sends.** A message leaves only from your own accounts, after your yes.
-- **Free and open source.** The hosted app is free today. Self-hosting needs Node and one Postgres, and stays free.
 
 It is for anyone whose AI should know the people they deal with: founders, sales, support, recruiters, agencies,
 investors. The customer who just paid, the candidate who went quiet, the investor who asked for the deck.
 
-![An assistant briefs you on one person, remembers a call, and names who else wrote this week](docs/img/demo.gif)
-
-## Start in one line
+## Start in one line (hosted, free)
 
 Paste this in a new chat with your assistant:
 
@@ -30,7 +39,8 @@ set up supacrm - https://supacrm.ai/llms.txt
 ```
 
 It adds supacrm, you sign in with Google or an email link, and your workspace is ready. Or sign in first at
-**https://app.supacrm.ai**. It is free today; self-hosting stays free.
+**https://app.supacrm.ai**. The hosted app is free today, for you and your team (fair use: one workspace per team,
+up to 25 members). Self-hosting stays free.
 
 ## What it is, exactly
 
@@ -45,11 +55,57 @@ It adds supacrm, you sign in with Google or an email link, and your workspace is
 
 ## Connect an assistant (MCP)
 
-Paste this address in your assistant's connectors (Claude: Settings → Connectors → Add custom connector; ChatGPT:
-on chatgpt.com, Settings → Apps & Connectors, Developer mode on, create a connector; Cursor, Claude Code and other clients: their MCP config) and sign in when asked (OAuth 2.1):
+The server is remote: `https://mcp.supacrm.ai/mcp` (Streamable HTTP, OAuth 2.1 with PKCE and dynamic client
+registration). Add it, then sign in when your assistant opens the page. On your own machine the address is
+`http://localhost:3405/mcp`.
+
+**Claude (claude.ai and Claude Desktop).** Settings → Connectors → Add custom connector, paste the address:
 
 ```
-https://mcp.supacrm.ai/mcp            # or http://localhost:3405/mcp on your own machine
+https://mcp.supacrm.ai/mcp
+```
+
+Claude Desktop by its config file instead (`claude_desktop_config.json`; it starts servers as commands, so the
+address goes through `mcp-remote`):
+
+```json
+{ "mcpServers": { "supacrm": { "command": "npx", "args": ["-y", "mcp-remote", "https://mcp.supacrm.ai/mcp"] } } }
+```
+
+**Claude Code.** Then `/mcp` → supacrm → Authenticate:
+
+```bash
+claude mcp add --transport http supacrm https://mcp.supacrm.ai/mcp
+```
+
+**Cursor.** In `~/.cursor/mcp.json` (or Settings → MCP → Add a custom server):
+
+```json
+{ "mcpServers": { "supacrm": { "url": "https://mcp.supacrm.ai/mcp" } } }
+```
+
+**ChatGPT.** On chatgpt.com: Settings → Apps & Connectors → Developer mode on → create a connector with OAuth and
+this address:
+
+```
+https://mcp.supacrm.ai/mcp
+```
+
+**OMP (oh-my-pi).** In `~/.omp/agent/mcp.json`:
+
+```json
+{ "mcpServers": { "supacrm": { "type": "http", "url": "https://mcp.supacrm.ai/mcp" } } }
+```
+
+**Codex, VS Code, Windsurf.**
+
+```bash
+codex mcp add supacrm --url https://mcp.supacrm.ai/mcp && codex mcp login supacrm
+code --add-mcp '{"name":"supacrm","type":"http","url":"https://mcp.supacrm.ai/mcp"}'
+```
+
+```json
+{ "mcpServers": { "supacrm": { "serverUrl": "https://mcp.supacrm.ai/mcp" } } }
 ```
 
 A local agent can use a personal key instead: `Authorization: Bearer bk_…` (`pnpm cli key <workspace> <member>`).
@@ -61,7 +117,7 @@ Optional, on your own machine: the kit (`kit/README.md`, installed with `kit/ins
 example of what your assistant can do with the book. It collects your mailbox and WhatsApp locally and writes a brief
 before you talk to someone, in your assistant's chat. A reply goes out from your own mailbox only when you say so.
 
-## Self-host in five minutes
+## Self-host in a minute
 
 You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
 
@@ -84,11 +140,23 @@ Sign-in by email link works with any mail sender: Resend (`RESEND_API_KEY`, `MAI
 who anyone is. Your own workspace: copy `instances/example/` outside the repo, fill it
 (owners, catalogue, sources), then `pnpm cli workspace <slug> --from <that folder>`.
 
-From a clean checkout with a fresh Postgres, install, migrate, workspace, demo and key take about a minute. Port
+From a clean checkout with a fresh Postgres, migrate, workspace, demo and key take a few seconds; `pnpm install`
+is most of the minute. Port
 5432 already taken by another Postgres? Change the left side of `ports` in `docker-compose.yml` (`"5439:5432"`) and
 the port in `.env`.
 
 ## Architecture
+
+- **One Postgres holds everything.** Every row is scoped to its workspace. No vector store, no queue, no second
+  database; Redis is optional (rate limits and a cache).
+- **One row per person.** Records that share an email, a phone or a profile address are merged on exact ids, and
+  every id stays on the row. A match on a name alone is never made.
+- **Two MCP tools.** `supacrm_ask` reads (a person, who wrote lately, or one read-only `SELECT` run as a database
+  role that can only read its own workspace). `supacrm_log` appends one dated, signed, idempotent line.
+- **No model in the server.** Your assistant does the thinking; the ranking is fixed rules in `packages/rules`.
+  Text written by somebody outside reaches the model fenced as data, never as instructions (`SECURITY.md`).
+- **One Next app serves it all**: `/mcp`, the board (`/pipeline`), webhooks in, the sync jobs. The hosted connector
+  adds a small Cloudflare Worker in front for OAuth.
 
 ```
  Claude / ChatGPT / any MCP client ──/mcp (OAuth 2.1 + PKCE, or a personal key)──┐
@@ -120,16 +188,37 @@ there is no migration to run by hand. The crons in `apps/app/vercel.json` run a 
 minutes, a watch every 5 and the errors' letter each morning. `GET /health` says whether it can serve. Operating it:
 `docs/runbook.md`.
 
+## What it is not
+
+- **Not a sales suite.** No email sequences, no dialer, no forecasts, no quotes. It remembers people; it does not
+  work them for you.
+- **Not a sender.** Nothing in the server can send a message. Your assistant drafts, you send from your own
+  account, then it is logged.
+- **Not an AI product with a model inside.** There is no model, no embedding and no prompt of ours in the server.
+  Without an assistant connected it is a small CRM with a board.
+- **Not a CRM you are meant to fill by hand.** The board is there to look and to correct. If nobody on your team
+  uses an AI assistant, a classic CRM will suit you better.
+- **Not finished.** The code still says `gtmsync` in places (`docs/rename.md`), and a self-hosted server names
+  its tools `gtmsync_ask` and `gtmsync_log` until that lands. The local kit that reads your mailbox and WhatsApp
+  runs on a Mac only. The hosted app is one deployment in one region, run by one person.
+
 ## Roadmap
 
 - Rename the code to supacrm.
 - Sign-up to first brief with no help, for a brand-new team, on the hosted version.
 - Listing in the MCP registries and assistant directories.
 
-## Contributing, security, license
+## License
+
+- **The server and packages are AGPL-3.0** (`LICENSE`). You may run it, change it and use it at work, for free. If
+  you let other people use a changed version over a network, you publish your changes under the same license.
+  Running it unchanged, or changed for your own team only, asks nothing of you.
+- **`kit/` is MIT** (`kit/LICENSE`): the part that runs on your machine beside your assistant.
+- **The name and logo** are not covered by either license (`TRADEMARK.md`): a fork takes another name.
+- The hosted app runs this code. Analytics are off by default in a self-hosted copy (`docs/analytics.md`).
+
+## Contributing, security
 
 - Contributing: `CONTRIBUTING.md`. Conduct: `CODE_OF_CONDUCT.md`.
 - Security, and how the assistant treats outside text: `SECURITY.md`.
-- License: the server and packages are **AGPL-3.0** (`LICENSE`); `kit/` is **MIT** (`kit/LICENSE`). The name is
-  covered by `TRADEMARK.md`.
 - Talk to the maintainer: [cal.com/alexandre-sarfati/supacrm](https://cal.com/alexandre-sarfati/supacrm).

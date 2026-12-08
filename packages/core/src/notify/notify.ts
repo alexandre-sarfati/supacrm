@@ -15,7 +15,8 @@ import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import { notifyOn } from "../config.ts";
 import type { Config } from "../config.ts";
-import { boardCards, boardSince, needsDecision, proposalAmount, proposalOf } from "@gtmsync/rules";
+import { cardsOf } from "../view/board.ts";
+import { needsDecision, proposalAmount, proposalOf } from "@gtmsync/rules";
 import type { Standing, SupportCase } from "@gtmsync/rules";
 import { DONE_CLAIMS, doneEvent, donePost, doneToTell, eveningPost, isWorkingHour, morningPost, NEWS_MS, signalPost, signalsToTell, supportPost } from "./posts.ts";
 import type { DoneWritten, FreshSignal, SupportTold } from "./posts.ts";
@@ -133,12 +134,7 @@ export async function notify(store: Store, cfg: Config, now: Date, post: Post, b
     if (message) await release(store, key);
     return false;
   };
-  const cards = async () => {
-    const from = boardSince(now).getTime();
-    const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= from)]));
-    const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= from ? [[b.person, new Date(b.at)] as const] : [])));
-    return boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
-  };
+  const cards = () => cardsOf(store, book, now);
   out.morning = await daily("morning", cfg.notify?.morningHour ?? 8, async () => {
     const m = morningPost({ cards: await cards(), now, timeZone: tz, origin, language });
     return { content: m.content, description: [m.deals, m.lines, m.stages].filter(Boolean).join("\n\n"), color: 0x5865f2 };

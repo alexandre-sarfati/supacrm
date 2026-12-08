@@ -95,7 +95,7 @@ describe("over HTTP", () => {
     for (const card of cards) has(card, ["key", "name", "sub", "score", "amount", "proposal", "why", "last", "next", "owner", "moved", "churnRisk", "stage", "top", "later"], "a card");
     for (const card of cards) assert.equal(typeof card.score, "number");
     const one = (await (await call("/view/person?p=shop:a3", { key: look })).json()) as Record<string, any>;
-    has(one, ["key", "at", "header", "heldOut", "proposal", "next", "brief", "score", "timeline", "money", "usage", "links", "product", "support"], "a person");
+    has(one, ["key", "at", "header", "proposal", "next", "brief", "score", "timeline", "money", "usage", "links", "product", "support"], "a person");
     has(one.header, ["name", "sub", "about", "phone", "country", "email", "linkedinUrl", "site"], "a person's header");
     has(one.score, ["total", "max", "why", "deadline", "parts"], "a person's score");
     for (const part of one.score.parts) has(part, ["label", "points"], "a score's part");
@@ -119,7 +119,6 @@ describe("over HTTP", () => {
     assert.equal(((await wrote.json()) as { result: { isError?: boolean } }).result.isError, undefined);
     const todo = JSON.parse(((await (await rpc(own, "supacrm_ask", {})).json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { todo: { who: string; next: { owner: string } }[] };
     assert.equal(todo.todo.find((t) => t.who.includes("Person a1"))!.next.owner, "alexandre", "the line is signed with the key's member");
-    assert.deepEqual(Object.keys(((await (await call("/view/last-touches", { key: look })).json()) as { accounts: object }).accounts), []);
 
     // THE ACTIVITY: every line that landed, newest first, by tool, by who spoke and by person; and the list of everyone.
     type Lines = { total: number; theirs: number; found: number; ways: { way: string; count: number }[]; lines: { name: string; theirs: boolean; key: string }[] };

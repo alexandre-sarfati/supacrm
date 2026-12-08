@@ -229,7 +229,7 @@ export const instantly = (s: SourceConfig): Connector => {
         apiKey: tokenOf(env, s.tokenEnv, name),
         cursor: cursor ? (JSON.parse(cursor) as InstantlyCursor) : null,
         now,
-        filter: { include: words(s.include), exclude: words(s.exclude) },
+        filter: filterOf(s),
         source: name,
         maxPages: typeof s.maxPages === "number" && s.maxPages > 0 ? s.maxPages : MAX_PAGES,
       }),

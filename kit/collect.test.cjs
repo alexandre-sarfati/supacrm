@@ -15,7 +15,7 @@ fs.writeFileSync(process.env.KIT_LOCAL, "{}");
 fs.writeFileSync(process.env.KIT_INSTANCE, JSON.stringify({ timezone: "Europe/Paris", inside_domains: ["ours.io"],
 	members: { ada: { founder: "Ada Founder", mailbox: "ada@ours.io" }, ben: { founder: "Benjamin Second", alsoSigns: ["Ben"], follow: true, campaignMailboxes: "^ben" } } }));
 const gmail = require("./mcp/gmail.cjs"), crm = require("./mcp/book.cjs");
-const { meetings, campaignsSince, whatsappGist } = require("./collect.cjs");
+const { meetings, campaignsSince, whatsappGist, gist } = require("./collect.cjs");
 const b64 = s => Buffer.from(s).toString("base64url");
 const mail = (headers, text) => ({ payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })), mimeType: "text/plain", body: { data: b64(text) } } });
 
@@ -61,4 +61,10 @@ test("a WhatsApp line says who wrote, where, and the first words said, never the
 	assert.equal(whatsappGist({ out: false, text: "[voice note, not transcribed]" }), "They wrote, a voice note");
 	assert.equal(whatsappGist({ out: false, text: "[image IMG_1.jpg]" }), "They wrote, an image");
 	assert.equal(whatsappGist({ out: false, text: "" }), "They wrote");
+});
+
+test("a mail line says its subject and the first words written, ours or theirs, without the history quoted under them", () => {
+	assert.equal(gist("gmail", { out: true, subject: "Re: your trial", preview: "Hello Ada,\n\nYour trial ends on Friday and nothing is charged before you say so.\n\nOn Mon, 3 Mar 2025 at 10:00, Ada <ada@acme.example> wrote:\n> When does it end?" }), 'Subject "Re: your trial": "Hello Ada, Your trial ends on Friday and nothing is charged before…"');
+	assert.equal(gist("campaigns", { out: false, subject: "Re: the guide", mailbox: "max@ours.example", preview: "Let's do Tuesday On Sat, 1 Mar 2025 at 11:20 PM Max wrote: bet you did not" }), 'Subject "Re: the guide": "Let\'s do Tuesday"; mailbox max@ours.example');
+	assert.equal(gist("gmail", { out: true, subject: "Re: your trial" }), 'Subject "Re: your trial"');
 });

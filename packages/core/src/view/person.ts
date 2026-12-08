@@ -18,7 +18,7 @@ import type { NextView, OwnerView } from "./board.ts";
 import { pushedFrom } from "../connectors/any.ts";
 import type { Mapping } from "../connectors/any.ts";
 import { presetOf } from "../connectors/presets.ts";
-import { toolOf } from "./book.ts";
+import { doorsOf, toolOf } from "./book.ts";
 import { CHANNEL_WORDS, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, withoutChannel, withoutIds } from "./words.ts";
 
 /** What a product's feed says of one account beyond its facts: dated lines for the timeline. `marks` are what happened to a line since ("clicked", when). */
@@ -62,8 +62,6 @@ export type PersonView = {
   at: string;
   timezone: string;
   header: { name: string; /** Their photo, when the book keeps one. */ avatar: string | null; sub: string | null; about: string[]; /** The best phone, E.164 (`contact`). */ phone: string | null; country: string | null; email: string | null; linkedinUrl: string | null; site: string | null };
-  /** Always null: nobody is held out any more. Kept for the admins that read this shape. */
-  heldOut: null;
   /** The workspace reads a product: the page shows the priority and what it is made of. */
   readsProduct: boolean;
   /**
@@ -166,7 +164,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   // The timeline, in this order so that on the same instant a thing done stays above a brief, an email, a signal, a step.
   const timeline: (Omit<TimelineLine, "at"> & { at: Date })[] = [];
   // A line a channel pushed (`book/any.ts`) is named by its tool, and whose act it was is read with the channel's mapping.
-  const doors = new Map((await store.doors()).map((d) => [d.name, d]));
+  const doors = await doorsOf(store);
   const pushed = (t: { collected?: true; externalId?: string | null }) => (t.collected && t.externalId ? doors.get(t.externalId.slice(0, t.externalId.indexOf(":"))) : undefined);
   const recorded = new Map((await store.calls(touches.flatMap((t) => (t.channel === "call" && t.externalId ? [t.externalId] : [])))).map((c) => [c.external_id, c]));
   for (const t of touches) {
@@ -252,7 +250,6 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
       site: reach.best.site?.value ?? (id.companySite?.replace(/^https?:\/\//, "").replace(/\/$/, "") || null),
     },
     contact: { points: reach.points.map(contactView), suggestions: reach.suggestions.map(contactView) },
-    heldOut: null,
     readsProduct: vocab.product,
     // The deal in ten seconds: what was done, oldest first, a line each; the notes are in the timeline.
     proposal: proposal && { amount: proposalAmount(proposal), scope: proposal.scope, reference: proposal.reference, sentAt: proposal.at.toISOString(), lines: lines.filter((l) => l.kind === "touch").reverse().map((l) => ({ at: l.at, title: l.title })) },

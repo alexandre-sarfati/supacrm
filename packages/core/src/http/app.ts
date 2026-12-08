@@ -4,7 +4,7 @@
  *
  *   POST /mcp                       the two tools (Streamable HTTP, stateless): a member's personal key or an OAuth token
  *   /.well-known/oauth-*, /oauth/*  how an assistant signs a member in by itself (`oauth.ts`)
- *   GET /view/board, /view/support, /view/person, /view/last-touches     the view models: a member, or a workspace's read key
+ *   GET /view/board, /view/support, /view/people(.csv), /view/activity, /view/person     the view models: a member, or a workspace's read key
  *   GET /, /open                    to the board (`/pipeline`, a Next page that draws `screen`); `/open?token=` makes a key the session first
  *   /login, /login/*, POST /sign-out   a browser's session: Continue with Google, or a key typed once (`login.ts`)
  *   GET /health                     up or down (503): the database, its schema against this code, Redis, the mail's settings (`watch.ts`); with a key, the workspace's whole health document
@@ -48,11 +48,11 @@ import { alert, alertStale, health } from "../notify/health.ts";
 import { notify, webhookPost } from "../notify/notify.ts";
 import { failed } from "./errors.ts";
 import { digest, up, watch } from "./watch.ts";
-import { boardQuery, boardView, lastTouches } from "../view/board.ts";
-import { bookView } from "../view/book.ts";
+import { boardQuery, boardView } from "../view/board.ts";
+import { bookCsv, bookQuery, bookView } from "../view/book.ts";
 import { activityQuery, activityView } from "../view/activity.ts";
 import type { ActivityQuery, ActivityView } from "../view/activity.ts";
-import type { BookRow, BookView } from "../view/book.ts";
+import type { BookQuery, BookRow, BookView } from "../view/book.ts";
 import type { BoardView } from "../view/board.ts";
 import { personView } from "../view/person.ts";
 import type { FeedDetail, PersonView, ProductLines } from "../view/person.ts";
@@ -80,6 +80,10 @@ const WORKSPACE_CALLS = 600;
 
 export type Ctx = { d: Db; store: Store; cfg: Config; who: Caller; slug: string; w: Workspace; env: () => Promise<Record<string, string>> };
 
+const readOnly = () => json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
+const denied = () => new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+/** What a tool that signs the Standard Webhooks way sends beside the body. */
+const signatureOf = (req: Request) => ({ id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") });
 const bearerOf = (req: Request) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
 /** Whether two secrets are the same, compared in constant time whatever their lengths. */
 const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -99,6 +103,11 @@ export async function ctxOf(d: Db, who: Caller): Promise<Ctx | null> {
   if (!w || (who.member && !w.members.some((m) => m.key === who.member))) return null;
   let env: Promise<Record<string, string>> | undefined;
   return { d, who, w, slug: w.slug, store: new Store(d, w.id), cfg: configOf(w), env: () => (env ??= secrets(d, w.id)) };
+}
+/** The same for a browser's cookie header read outside a request (a Next page); null when it holds no session. */
+export async function ctxOfCookie(d: Db, cookie: string | null): Promise<Ctx | null> {
+  const who = sessionOfCookie(cookie);
+  return who ? ctxOf(d, who) : null;
 }
 
 /**
@@ -131,9 +140,9 @@ const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
   return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
 };
-const readBookList = (c: Ctx, q: string, now: Date) => lastGood(c.store.workspace, `book:1:${q}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
+const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:3", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
-const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:1:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
+const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
 
 /**
  * What a tab of the product's own shows (the Next pages `/pipeline`, `/people` and `/support` draw it), for the browser whose
@@ -143,7 +152,7 @@ const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.w
 type Screen =
   | { redirect: string }
   | { tab: "pipeline"; board: BoardView; /** What the list knows of each person on the board, by key: a card's ring, logos and last line. */ rows: Record<string, BookRow>; person: PersonView | null; q: PageQuery; me: string | null }
-  | { tab: "people"; book: BookView; person: PersonView | null; q: PageQuery }
+  | { tab: "people"; book: BookView; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
   | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null }
   | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null };
 export async function screen(tab: "pipeline" | "people" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
@@ -152,8 +161,7 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
   rest.delete("token");
   const here = `/${tab}${rest.size ? `?${rest}` : ""}`;
   if (token) return { redirect: `/open?${new URLSearchParams({ token, next: here })}` };
-  const who = sessionOfCookie(cookie);
-  const c = who ? await ctxOf(d, who) : null;
+  const c = await ctxOfCookie(d, cookie);
   if (!c) return { redirect: loginAt(here) };
   const p = params.get("p") || null;
   const person = p ? readPerson(c, p, now) : null;
@@ -165,13 +173,13 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
     const [support, open] = await Promise.all([readSupport(c, now), person]);
     return { tab, support, person: open, p };
   }
-  const q = { ...boardQuery(params), p };
   if (tab === "people") {
-    const [book, open] = await Promise.all([readBookList(c, q.q, now), person]);
-    return { tab, book, person: open, q };
+    const [book, open] = await Promise.all([readBookList(c, bookQuery(params), now), person]);
+    return { tab, book, person: open, p, me: c.who.member };
   }
+  const q = { ...boardQuery(params), p };
   // The board by stage, and beside each card what the list knows of that person (their ways, their last line).
-  const [board, book, open] = await Promise.all([readBoard(c, params, now), readBookList(c, "", now), person]);
+  const [board, book, open] = await Promise.all([readBoard(c, params, now), readBookList(c, bookQuery(""), now), person]);
   return { tab, board, rows: Object.fromEntries(book.rows.map((r) => [r.key, r])), person: open, q, me: c.who.member };
 }
 
@@ -179,14 +187,19 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
   const path = url.pathname;
   if (path === "/view/board") return json(await readBoard(c, url.searchParams, now));
   if (path === "/view/support") return json(await readSupport(c, now));
-  if (path === "/view/people") return json(await readBookList(c, (url.searchParams.get("q") ?? "").trim().slice(0, 100), now));
+  if (path === "/view/people") return json(await readBookList(c, bookQuery(url.searchParams), now));
+  // The list as a file, with the address's own filters and order: everybody found, not the first page.
+  if (path === "/view/people.csv") {
+    const only = new Set((url.searchParams.get("keys") ?? "").split(",").filter(Boolean));
+    const book = await bookView(c.store, c.cfg, bookQuery(url.searchParams), now, true);
+    return new Response(bookCsv(only.size ? { ...book, rows: book.rows.filter((r) => only.has(r.key)) } : book), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="people-${now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store" } });
+  }
   if (path === "/view/activity") return json(await readActivity(c, activityQuery(url.searchParams), now));
   if (path === "/view/person" || path.startsWith("/view/person/")) {
     const ref = url.searchParams.get("p") ?? decodeURIComponent(path.slice("/view/person/".length));
     const view = ref ? await readPerson(c, ref, now) : null;
     return view ? json(view) : json({ error: "nobody", message: "Nobody in the book has this key." }, 404);
   }
-  if (path === "/view/last-touches") return json({ at: now.toISOString(), accounts: await lastTouches(c.store, now) });
   return null;
 }
 
@@ -277,9 +290,8 @@ function nestsPast(body: unknown, max: number): boolean {
  * the answer (`book/any.ts`).
  */
 async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: string): Promise<Response> {
-  const denied = new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
   const secret = DOOR_NAME.test(channel) ? await doorsSecret(d, w.id, false) : null;
-  if (!secret) return denied;
+  if (!secret) return denied();
   const raw = await req.text();
   if (Buffer.byteLength(raw) > ANY_BODY_MAX) return json({ error: "too_large" }, 413);
   const key = doorKey(secret, channel);
@@ -289,9 +301,9 @@ async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: 
   const store = new Store(d, w.id);
   const theirs = presetOf((await store.door(channel))?.preset ?? channel)?.signature === "standard-webhooks" ? (await secrets(d, w.id))[vendorSecretName(channel)] : undefined;
   if (theirs) {
-    if (!signedBy(theirs, { id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") }, raw, new Date())) return denied;
-    if (given && !same(given, key)) return denied;
-  } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return denied;
+    if (!signedBy(theirs, signatureOf(req), raw, new Date())) return denied();
+    if (given && !same(given, key)) return denied();
+  } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return denied();
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -338,17 +350,16 @@ async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
   const cfg = w ? configOf(w) : null;
   const source = cfg?.sources.find((s) => PUSHED[s.type] && s.webhook === true && (s.name ?? s.type) === name);
   const secret = w && source?.tokenEnv ? (await secrets(d, w.id))[source.tokenEnv] : undefined;
-  const denied = new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
-  if (!w || !cfg || !source || !secret) return denied;
+  if (!w || !cfg || !source || !secret) return denied();
   const owner = typeof source.owner === "string" ? source.owner : undefined;
   const store = new Store(d, w.id);
   const raw = await req.text();
   const given = bearerOf(req);
   const signed =
-    source.type === "linkedin" ? signedBy(secret, { id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") }, raw, new Date())
+    source.type === "linkedin" ? signedBy(secret, signatureOf(req), raw, new Date())
     : source.type === "calcom" ? calSigned(secret, req.headers.get("x-cal-signature-256"), raw)
     : given !== null && same(given, secret);
-  if (!signed) return denied;
+  if (!signed) return denied();
   let body: unknown = null;
   try { body = JSON.parse(raw); } catch { return json({ error: "invalid_body" }, 400); }
   if (source.type === "calls") {
@@ -431,7 +442,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     const inAddress = get && !byHeader ? url.searchParams.get("token") : null;
     if (inAddress) {
       const who = await verifyKey(d, inAddress);
-      if (!who) return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+      if (!who) return denied();
       url.searchParams.delete("token");
       const to = path === "/open" ? localPath(url.searchParams.get("next")) : `${url.pathname}${url.search}`;
       return new Response(null, { status: 303, headers: { location: to, "set-cookie": sessionCookie(who) } });
@@ -440,7 +451,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     // sends the browser to `/open?ticket=…&next=…`. The session it opens only reads, whatever key asked; with
     // `embed=1` it lives in the framing site's own partition (a page of another site showing the app).
     if (path === "/open/ticket" && req.method === "POST") {
-      if (!byHeader) return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+      if (!byHeader) return denied();
       return json({ ticket: await issueOpenTicket(d, byHeader.workspace, now.getTime()), expiresIn: 60 }, 200, { "cache-control": "no-store" });
     }
     const ticket = req.method === "GET" && path === "/open" ? url.searchParams.get("ticket") : null;
@@ -456,7 +467,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     if (path === "/mcp") {
       if (req.method !== "POST") return json({ jsonrpc: "2.0", error: { code: -32000, message: "method not allowed: send JSON-RPC with POST" }, id: null }, 405, { allow: "POST", ...CORS });
       if (!byHeader) return json({ jsonrpc: "2.0", error: { code: -32001, message: `sign in to ${PRODUCT.title} (OAuth), or send a personal key: Authorization: Bearer <key>` }, id: null }, 401, { "www-authenticate": challenge(originOf(req)), "access-control-expose-headers": "www-authenticate", ...CORS });
-      if (!byHeader.member) return json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
+      if (!byHeader.member) return readOnly();
     }
     if (get && path === "/health" && !who) {
       const said = await up(d, now);
@@ -467,7 +478,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     const old = browser ? oldPersonRef(path) : null;
     // Signed out, an old address signs in first and comes back: whose book it is decides who lives there.
     if (old && !c) return new Response(null, { status: 303, headers: { location: loginAt(path) } });
-    if (!c) return browser && !path.startsWith("/view/") ? lost() : new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+    if (!c) return browser && !path.startsWith("/view/") ? lost() : denied();
     if (old) {
       const key = (await c.store.findPerson(old)) ?? (await c.store.findAccount(old));
       return key ? new Response(null, { status: 303, headers: { location: personPath(key) } }) : lost(old);
@@ -477,7 +488,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     if (get && path === "/health") return json(await health(c.store, c.cfg, now, await c.env()));
     if (get) return (await views(c, url, now)) ?? (browser ? lost() : json({ error: "not_found" }, 404));
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
-    if (!c.who.member) return json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
+    if (!c.who.member) return readOnly();
     if (path === "/health") {
       // One line for the incidents' channel, from a doctor script: `{"text": "…"}`.
       const said = await alert(c.store, c.cfg, ((await req.json().catch(() => ({}))) as { text?: unknown }).text, now, webhookPost(c.cfg, await c.env()));

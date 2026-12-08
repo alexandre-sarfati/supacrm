@@ -177,11 +177,17 @@ export function deadlineWords(deadline: Date, now: Date, timeZone: string): { te
 const GIST_MAX = 70;
 
 /**
+ * A mail an assistant sent is logged "<subject> (thread …, message …); gist: <how it starts>; sent by …": what was
+ * said is the gist, the subject is only its envelope. Any other note is read as it is.
+ */
+const saidIn = (note: string): string => /; gist: (.+?)(?:; sent by |$)/s.exec(note)?.[1] ?? note;
+
+/**
  * WHAT A THING DONE WAS, from its note, by rule: the note's first clause (up to the end of its first sentence, a
  * semicolon or an opening bracket), cut at a word once it runs past 70 characters.
  */
 export function gistOf(note: string | null | undefined): string | null {
-  const text = (note ?? "").replace(/\s+/g, " ").trim();
+  const text = saidIn(note ?? "").replace(/\s+/g, " ").trim();
   const end = text.search(/[.!?;](?= |$)| \(/);
   const clause = (end < 0 ? text : text.slice(0, end)).trim();
   if (clause.length <= GIST_MAX) return clause || null;
@@ -213,7 +219,7 @@ export function saidByThem(t: { channel: Channel; outcome: string; note: string 
 }
 
 export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | null | undefined }, first: string, from: "us" | "them" | "product"): { act: string; quote: string | null; quoted: boolean } {
-  const said = t.note ? firstSentence(t.note) : "";
+  const said = t.note ? firstSentence(saidIn(t.note)) : "";
   const head = SAID_HEAD.exec(said);
   const { channel: c, outcome: o } = t;
   // A message line that only says who wrote ("They wrote", "The founder wrote in the group …") holds no words of anybody: no quote.

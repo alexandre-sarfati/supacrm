@@ -18,6 +18,7 @@
 import { randomBytes } from "node:crypto";
 import { addMember, hashKey, issueLoginLink, loginLink, openWorkspace, membersOfEmail, redeemLoginLink, slugFree, updateWorkspace, verifyKey, workspace } from "@gtmsync/db";
 import type { Db } from "@gtmsync/db";
+import { isDisposableEmail } from "@gtmsync/rules";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { publicOrigins } from "../config.ts";
 import { googleButton, googleSignIn, noNonce } from "./google.ts";
@@ -33,7 +34,12 @@ export const DOOR_CALLS = 20;
 const TICKET_MS = 600_000;
 /** Workspaces one address may make in a day (an office, a campus or a phone carrier is one address), and every address together in an hour. */
 const SIGNUPS_A_DAY = 20;
-const SIGNUPS_AN_HOUR = 60;
+const SIGNUPS_AN_HOUR = 300;
+/** A throwaway inbox may sign up, far less often: workspaces one address may make with one in a day, and every address together in an hour. */
+const THROWAWAY_A_DAY = 1;
+const THROWAWAY_AN_HOUR = 5;
+/** Email links one place may ask for throwaway inboxes in an hour. */
+const THROWAWAY_LINKS_AN_HOUR = 2;
 /** Fair use: how many members a workspace holds, and how long an invitation opens. */
 export const MAX_MEMBERS = 25;
 const INVITE_MS = 7 * 86_400_000;
@@ -169,7 +175,7 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
   if (next.startsWith("/join/")) {
     const mine = join && found.find((f) => f.workspace === join.id);
     if (mine) return seeOther("/pipeline", [sessionCookie(mine, Date.now(), true), noNonce]);
-    if (!join) return shell("This invite has expired", `<h1>This invite has <em>expired.</em></h1><p>An invite lasts 7 days, and a new one replaces the old. Ask the owner for a fresh link.</p>`, 410, { "set-cookie": noNonce });
+    if (!join) return inviteGone({ "set-cookie": noNonce });
     if (join.members.length >= MAX_MEMBERS) return shell("This workspace is full", `<h1>This workspace is <em>full.</em></h1><p>A workspace holds ${MAX_MEMBERS} members. Ask the owner to free a seat.</p>`, 403, { "set-cookie": noNonce });
     const key = memberKey(email, join.members.map((m) => m.key));
     await addMember(d, join.id, { key, name: name ?? key, emails: [email] });
@@ -199,6 +205,8 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
   );
 }
 
+const expired = () => seeOther(`${loginAt("/pipeline")}&error=expired`);
+const inviteGone = (headers: Record<string, string> = {}) => shell("This invite has expired", `<h1>This invite has <em>expired.</em></h1><p>An invite lasts 7 days, and a new one replaces the old. Ask the owner for a fresh link.</p>`, 410, headers);
 const linkGone = () => shell("This link has expired", `<h1>This link has <em>expired.</em></h1><p>A sign-in link works once, for 15 minutes.</p><p><a class="go" href="/login">Get a fresh one</a></p>`, 410);
 
 /**
@@ -225,9 +233,9 @@ async function handoff(d: Db, req: Request, url: URL): Promise<Response> {
   const t = opened<Handoff>(url.searchParams.get("t"));
   // The origin it was made for, by the request's own host too: an address the app answers on that `PUBLIC_URL` does not
   // name is answered as its first origin, and must not redeem that origin's sign-in.
-  if (!t || t.o !== originOf(req) || t.o !== new URL(req.url).origin || !publicOrigins().includes(t.o)) return seeOther(`${loginAt("/pipeline")}&error=expired`);
+  if (!t || t.o !== originOf(req) || t.o !== new URL(req.url).origin || !publicOrigins().includes(t.o)) return expired();
   const held = await redeemLoginLink(d, t.l);
-  return held ? asMember(d, held.email, t.name, localPath(held.next), "google") : seeOther(`${loginAt("/pipeline")}&error=expired`);
+  return held ? asMember(d, held.email, t.name, localPath(held.next), "google") : expired();
 }
 
 /** Every sign-in address; null when the path is not one. */
@@ -241,7 +249,7 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     if (req.method !== "GET" && req.method !== "HEAD") return null;
     const w = await invited(d, path);
     const google = await googleButton(req, path);
-    if (!w || !(google || mailOn())) return shell("This invite has expired", `<h1>This invite has <em>expired.</em></h1><p>An invite lasts 7 days, and a new one replaces the old. Ask the owner for a fresh link.</p>`, 410);
+    if (!w || !(google || mailOn())) return inviteGone();
     return shell(`Join ${w.name}`, `<h1>Join <em>${esc(w.name)}</em></h1><p>Everyone your team talks to, one row each. Sign in with your work account and you\u2019re in.</p>${google?.html ?? ""}${emailForm(path, !google)}`, 200, google ? { "set-cookie": google.cookie } : {});
   }
   if (path !== "/login" && !path.startsWith("/login/")) return null;
@@ -269,7 +277,7 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     const email = (form.get("email") ?? "").trim().toLowerCase();
     if (!mailOn()) return seeOther(loginAt(next));
     if (!EMAIL.test(email)) return loginPage(req, next, "email");
-    if (!(await allowed("link", ipOf(req), LINKS_AN_HOUR, 3_600))) return shell("Give it an hour", `<h1>That\u2019s a lot <em>of links.</em></h1><p>Too many were asked from this network. Wait an hour, or continue with Google now.</p><p><a href="${esc(loginAt(next))}">Back to sign-in</a></p>`, 429);
+    if (!(await allowed("link", ipOf(req), LINKS_AN_HOUR, 3_600)) || (isDisposableEmail(email) && !(await allowed("link-throwaway", ipOf(req), THROWAWAY_LINKS_AN_HOUR, 3_600)))) return shell("Give it an hour", `<h1>That\u2019s a lot <em>of links.</em></h1><p>Too many were asked from this network. Wait an hour, or continue with Google now.</p><p><a href="${esc(loginAt(next))}">Back to sign-in</a></p>`, 429);
     // The same answer whether the address is a member, new, or was sent a link a minute ago: nothing to learn here.
     if (await allowed("link", email, LINKS_AN_ADDRESS, 900)) {
       const token = await issueLoginLink(d, email, next);
@@ -296,11 +304,11 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     const t = opened<Pick>(form.get("ticket"));
     // The membership is read again: one removed since the ticket opens nothing.
     const still = t ? Boolean((await workspace(d, t.w))?.members.some((m) => m.key === t.m)) : false;
-    return t && still ? seeOther(localPath(t.n), [sessionCookie({ workspace: t.w, member: t.m }, Date.now(), true)]) : seeOther(`${loginAt("/pipeline")}&error=expired`);
+    return t && still ? seeOther(localPath(t.n), [sessionCookie({ workspace: t.w, member: t.m }, Date.now(), true)]) : expired();
   }
   if (path === "/login/create") {
     const t = signupOpen() ? opened<Create>(form.get("ticket")) : null;
-    if (!t) return seeOther(`${loginAt("/pipeline")}&error=expired`);
+    if (!t) return expired();
     // Made once: an email that is a member by now (a second click, a second tab) signs in instead.
     const method = t.m ?? "google";
     if ((await membersOfEmail(d, t.e)).length) return asMember(d, t.e, t.name, WELCOME, method);
@@ -314,7 +322,8 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     if (!SLUG.test(slug)) return again("The short name takes 3 to 32 lowercase letters, digits or hyphens, and starts and ends with a letter or a digit.");
     if (RESERVED.has(slug) || !(await slugFree(d, slug))) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
     const ip = ipOf(req);
-    if (!(await allowed("signup", ip, SIGNUPS_A_DAY, 86_400)) || !(await allowed("signup", "all", SIGNUPS_AN_HOUR, 3_600))) return shell("Try again tomorrow", `<h1>Try again <em>tomorrow.</em></h1><p>Too many workspaces were created from this network today. Your team already has one? Ask its owner for the invite link.</p>`, 429);
+    const throwaway = isDisposableEmail(t.e);
+    if ((throwaway && (!(await allowed("signup-throwaway", ip, THROWAWAY_A_DAY, 86_400)) || !(await allowed("signup-throwaway", "all", THROWAWAY_AN_HOUR, 3_600)))) || !(await allowed("signup", ip, SIGNUPS_A_DAY, 86_400)) || !(await allowed("signup", "all", SIGNUPS_AN_HOUR, 3_600))) return shell("Try again tomorrow", `<h1>Try again <em>tomorrow.</em></h1><p>Too many workspaces were created from this network today. Your team already has one? Ask its owner for the invite link.</p>`, 429);
     const tz = form.get("tz") ?? "";
     const member = memberKey(t.e);
     // Empty: no source, no catalogue, no channel, nothing of anybody else's. The rules are the core's own.

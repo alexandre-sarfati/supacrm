@@ -72,8 +72,7 @@ The free hosted version runs at **https://app.supacrm.ai** (Vercel, Postgres, Re
 9. **Redis holds only what may be lost** (`http/redis.ts`, REST, no client library): the last good board per
    workspace and query (served while fresh for this revision of the book, recomputed after a write or a pass, served
    stale if computing fails), the last good detail of an account, and a caller's requests a minute.
-10. **A customer's admin embeds the board unchanged**: `GET /view/board`, `/view/support`, `/view/person`,
-    `/view/last-touches` with the read key, server to server.
+10. **A customer's admin embeds the board unchanged**: `GET /view/board`, `/view/support`, `/view/person` with the read key, server to server.
 11. **Where a workspace's own data lives**: `workspace.config` (JSON: timezone, sources, catalogue, `dailyCap` by member, `follow` (the members the team only follows, key → the name they are shown under: no cap, their people off every to-do, and a person's answer names who follows them under `followed`), notifier and its language), `member` (owners, in the board's order,
     emails, photo), `asset` (photos, served `/static/<slug>/…`: the owners' from the instance folder, and a person's
     own, a small copy an assistant logs with `facts.avatar`, kept under a random name), `secret`. `instances/<slug>/` stays the reviewed
@@ -256,7 +255,6 @@ the model; a page words only the days ("2 days ago", "in 3 days (8 Dec)") in its
 | `GET /view/board?e=&owner=&next=&moved=&risk=churn&repair=&q=` | `BoardView` |
 | `GET /view/support` | `SupportView`: the customers with an open request, who are on no column |
 | `GET /view/person?p=<key>` or `/view/person/<key>` | `PersonView`; `404 {"error":"nobody"}` |
-| `GET /view/last-touches` | `{ at, accounts: { <account id>: ISO } }` |
 | `GET /pipeline` (and `/`), `/support` | the product's two tabs; `?p=<key>` opens the side panel on either |
 
 A read key reads the views and the tabs and is refused the tools (`403 read_only`). A browser's session cookie is
@@ -289,7 +287,7 @@ End   = { title, count, shown: { key, name, stage, last, amount }[], rest: Line[
 
 PersonView = { key, at, timezone,
   header: { name, avatar: string | null, sub, about: string[], phone, country, email, linkedinUrl, site },
-  heldOut: null (kept for readers that test it), proposal: { amount, scope, reference, sentAt, lines: { at, title }[] } | null,
+  proposal: { amount, scope, reference, sentAt, lines: { at, title }[] } | null,
   next: (Next & { owner }) | null, brief: { writtenAt, by, say: Block[], rest: Block[] } | null,
   score: { total, max: 100, why, deadline: { at, late } | null, parts: { label, points }[] },
   timeline: TimelineLine[], money: { label, value }[], usage: { label, value }[], links: { label, href }[],

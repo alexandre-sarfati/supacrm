@@ -559,7 +559,7 @@ async function refresh(u, before, have) {
 
 module.exports = {
 	STATE, mask, notRead, mapLimited, sql, sqlText,
-	whatsappStore, whatsappConversations, whatsappCopyAt, gmailConversations, calendarConversations, callConversations, campaignConversations, linkedin,
+	whatsappStore, whatsappConversations, whatsappCopyAt, gmailConversations, calendarConversations, callConversations, campaignConversations, instantly, linkedin,
 	handleKey, holders, ofAnswer, checkpoints, whatsappPoints, confirmed, discarded, attach, read,
 	claude, newSince, pointsMissing, refresh,
 };

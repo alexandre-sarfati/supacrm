@@ -7,11 +7,12 @@ import type { LogArgs } from "../src/book/log.ts";
 import { testStore } from "@gtmsync/db/testing";
 import type { Config } from "../src/config.ts";
 import type { FeedPerson } from "@gtmsync/rules/feed";
-import { boardQuery, boardView, lastTouches } from "../src/view/board.ts";
+import { boardQuery, boardView } from "../src/view/board.ts";
 import type { BoardView } from "../src/view/board.ts";
 import { personView } from "../src/view/person.ts";
 import { supportView } from "../src/view/support.ts";
-import { firstSentence, waitedWords, withoutChannel } from "../src/view/words.ts";
+import { nameOf } from "../src/view/board.ts";
+import { firstSentence, gistOf, voiceOf, waitedWords, withoutChannel } from "../src/view/words.ts";
 import { agoShort, boardOrder, dueWords, headOf, href, plannedWords, waitingWords, whoseFilter } from "../src/web/page.ts";
 import { productLines } from "../src/http/app.ts";
 import type { Store } from "@gtmsync/db";
@@ -79,6 +80,23 @@ async function supportBook() {
   return store;
 }
 
+describe("a name nobody typed", () => {
+  it("is read from what their addresses spell out, a mailbox's first, then their profile's", () => {
+    assert.equal(nameOf({ name: null, email: "hello@acme.example", linkedinUrl: "https://www.linkedin.com/in/marie-dupont-4a1b2c3" }), "Marie Dupont");
+    assert.equal(nameOf({ name: null, email: "hello@acme.example", linkedinUrl: "https://www.linkedin.com/in/mdupont", company: "Acme" }), "Acme");
+    assert.equal(nameOf({ name: null, email: "marie.dupont@acme.example", linkedinUrl: "https://www.linkedin.com/in/md-1" }), "Marie Dupont");
+  });
+});
+
+describe("a mail an assistant sent", () => {
+  it("is told by how it starts, not by its subject", () => {
+    const note = "Re: your trial (thread t1, message m1); gist: Your trial ends on Friday.; sent by the assistant on the founder's click";
+    assert.equal(gistOf(note), "Your trial ends on Friday");
+    assert.equal(voiceOf({ channel: "email", outcome: "sent", note }, "Ada", "us").quote, "Your trial ends on Friday.");
+    assert.equal(gistOf("Re: your trial (thread t1, message m1)"), "Re: your trial");
+  });
+});
+
 describe("the board's view", () => {
   it("puts each person in their column as a finished card", async () => {
     const b = await boardView(await book(), cfg, boardQuery(new URLSearchParams()), NOW);
@@ -117,10 +135,6 @@ describe("the board's view", () => {
     assert.deepEqual((await view("q=a4")).found!.map((f) => f.name), ["Person a4"], "somebody off the board is found too");
     assert.deepEqual(boardQuery(new URLSearchParams("e=nope&next=soon&owner=a b")), boardQuery(new URLSearchParams()), "what the address does not know is dropped");
   });
-
-  it("says when each account was last touched, plans aside", async () => {
-    assert.deepEqual(await lastTouches(await book(), NOW), { a2: "2026-12-02T09:00:00.000Z", a3: "2026-12-01T09:00:00.000Z" });
-  });
 });
 
 describe("one person's view", () => {
@@ -129,7 +143,6 @@ describe("one person's view", () => {
     const p = (await personView(store, cfg, "shop:a3", NOW))!;
     assert.deepEqual(p.header, { name: "Person a3", avatar: null, sub: "CEO · Acme", about: p.header.about, phone: "+33612345678", country: "FR", email: "a3@acme.fr", linkedinUrl: null, site: "acme.fr" });
     assert.ok(p.header.about.includes("Lyon, France"), p.header.about.join("|"));
-    assert.equal(p.heldOut, null);
     assert.equal(p.proposal!.amount, "EUR 500 a month");
     assert.equal(p.proposal!.scope, "Outreach run for them");
     assert.deepEqual(p.proposal!.lines.map((l) => l.title), ["Proposal sent: EUR 500 a month"]);

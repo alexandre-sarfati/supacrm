@@ -1,55 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, Search, Users } from "lucide-react";
-import type { BookRow, BookView } from "@gtmsync/core/view/book";
-import { agoShort, type PageQuery, href, safeHref } from "@gtmsync/core/web/page";
-import { n } from "@gtmsync/core/view/words";
+import { ArrowRight } from "lucide-react";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { CopyLine } from "@/components/settings/copy-line";
 import { buttonVariants } from "./ui/button";
-import { tidyLine, tidySub } from "@/lib/tidy";
-import { OpenLink } from "./open";
-import { Empty } from "./shell";
-import { Mark, Ringed, Tile, lineMark, markOf } from "./ring";
-
-/** The ways a row shows as logos; the rest are counted. */
-const WAYS_SHOWN = 4;
-
-type Ctx = { now: Date; tz: string; cur: string | null; open: (key: string) => string };
-
-/** One person: their ring, who they are, the ways you talk, the last thing that happened. */
-function Row({ r, c }: { r: BookRow; c: Ctx }) {
-  const mark = r.last ? lineMark(r.last.tool, r.last.channel) : null;
-  // What somebody wrote, word for word; anything else reads as the act ("You called Grace", "Maya filled your form").
-  const quote = r.last?.quoted ? r.last.quote : null;
-  return (
-    <li>
-      <OpenLink href={c.open(r.key)} current={c.cur === r.key} className="book-row">
-        <Ringed name={r.name} ways={r.ways} size={28} src={r.avatar && safeHref(r.avatar)} />
-        <span className="book-who">
-          <b>{r.name}</b>
-          {tidySub(r.sub) && <span>{tidySub(r.sub)}</span>}
-        </span>
-        <span className="book-ways" aria-hidden="true">
-          {r.ways.slice(0, WAYS_SHOWN).map((w) => <Tile key={w} way={w} size={20} />)}
-          {r.ways.length > WAYS_SHOWN && <span className="book-more">+{r.ways.length - WAYS_SHOWN}</span>}
-        </span>
-        <span className="book-last">
-          {r.last && mark ? (
-            <>
-              <Mark way={mark} />
-              <span data-theirs={r.last.theirs ? "" : undefined} data-quote={quote ? "" : undefined}>
-                {tidyLine(quote ?? r.last.act)}
-              </span>
-              <time dateTime={r.last.at}>{agoShort(new Date(r.last.at), c.now, c.tz)}</time>
-            </>
-          ) : (
-            <span className="text-ink-3">Nothing said yet</span>
-          )}
-        </span>
-      </OpenLink>
-    </li>
-  );
-}
+import { Mark, Ringed } from "./ring";
 
 // The book an empty workspace is shown: three of the site's painted cast, the way theirs will look in a week.
 const GHOSTS = [
@@ -114,36 +68,3 @@ export function FirstBook({ setup }: { setup: string }) {
     </div>
   );
 }
-
-/** THE BOOK: everyone, one row each, newest conversation first; a search; the person opens beside it. */
-export function Book({ book, q, c, setup = "" }: { book: BookView; q: PageQuery; c: Ctx; /** The line to paste, for a workspace with nobody in it. */ setup?: string }) {
-  if (book.total === 0) return <FirstBook setup={setup} />;
-  return (
-    <div className="pb-[var(--s-8)]">
-      <div className="toolbar">
-        <form method="get" action="/people" role="search" className="find !ml-0 sm:!w-80">
-          <Search aria-hidden="true" />
-          <input name="q" type="search" defaultValue={q.q} placeholder="Find anybody: a name, a company, an email" aria-label="Find anybody by name, company or email" />
-          <kbd aria-hidden="true">/</kbd>
-        </form>
-      </div>
-      {book.q && (
-        <p className="flex flex-wrap items-center gap-x-3 px-[var(--page-x)] pb-2 text-[13px] text-ink-2">
-          <span>{book.found === 1 ? "1 person" : `${n(book.found)} people`} for “{book.q}”</span>
-          <Link className="link inline-flex min-h-11 items-center" href={href(q, { q: "" }, "/people")}>Show everybody</Link>
-        </p>
-      )}
-      {book.rows.length ? (
-        <ol className="book book-table" aria-label="Your people">
-          {book.rows.map((r) => <Row key={r.key} r={r} c={c} />)}
-        </ol>
-      ) : (
-        <Empty icon={Users} title={`Nobody answers to “${book.q}”`}>
-          Try a first name, a company or an email. Or say it to your AI: it adds people as you talk about them.
-        </Empty>
-      )}
-      {book.found > book.rows.length && <p className="mt-[var(--s-3)] px-[var(--page-x)] text-[13px] text-ink-3">{n(book.found - book.rows.length)} more: search to find them.</p>}
-    </div>
-  );
-}
-
