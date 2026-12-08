@@ -9,6 +9,7 @@ import { AppShell } from "@/components/shell";
 import { Tile } from "@/components/ring";
 import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
 import { CopyLine } from "@/components/settings/copy-line";
+import { AutoAdd } from "@/components/settings/workspace-admin";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Submit } from "@/components/ui/submit";
@@ -23,6 +24,10 @@ const label = "grid min-w-0 gap-1.5 text-[13px] font-medium text-ink";
 const go = cn(buttonVariants({ size: "default" }), "rounded-full px-5");
 const small = cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full px-3.5 text-[13px]");
 const mono = "font-mono text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]";
+/** A source of the workspace's setup, by its kind; and what a member's assistant collects, by channel. */
+const SOURCE_WORDS: Record<string, string> = { feed: "Product facts", instantly: "Instantly", calcom: "Cal.com", calls: "Calls", linkedin: "LinkedIn" };
+const SOURCE_MARK: Record<string, string> = { feed: "product", instantly: "instantly", calcom: "calcom", calls: "call", linkedin: "linkedin" };
+const COLLECTED_WORDS: Record<string, string> = { email: "Mailbox", whatsapp: "WhatsApp", call: "Calls", linkedin: "LinkedIn", meeting: "Meetings" };
 const REPO = "https://github.com/alexandre-sarfati/supacrm";
 
 /** What became of an event, as the page says it. */
@@ -49,16 +54,18 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const at = (iso: string | null) => when(iso, v.workspace.timezone, now);
   const address = (door: string, key: string | null) => `${origin}/in/${v.workspace.slug}/any/${door}${key ? `?key=${key}` : ""}`;
   const landed = v.doors.reduce((sum, d) => sum + (d.counts.landed ?? 0), 0);
+  const live = v.sources.length + v.collected.length + v.doors.length;
+  const late = v.sources.filter((x) => x.stale).length;
 
   return (
     <AppShell tab="channels">
-      <div className="mx-auto max-w-[920px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
-        <header className="pb-[var(--s-5)]">
+      <div className="mx-auto max-w-[1040px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
+        <header className="pb-[var(--s-4)]">
           <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">Channels <span className="font-normal text-ink-3">· if it has a webhook, it plugs in</span></h1>
           <p className="mt-1.5 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">
             Give each tool one address. Every reply, booking and call then lands on the right person, matched on their exact email, number or profile, never on a name alone. A new face waits for your yes, and only a message&apos;s first words are kept.
           </p>
-          <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-1">
+          <nav aria-label="Sections" className="mt-3 flex flex-wrap gap-1 lg:hidden">
             {[["connected", "Connected"], ["add", "Add a channel"], ["confirm", "To confirm"], ["import", "Import a file"]].map(([id, title]) => (
               <a key={id} href={`#${id}`} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-[14px] text-ink-2 transition-colors hover:border-ink hover:text-ink pointer-coarse:py-2.5">{title}</a>
             ))}
@@ -70,9 +77,37 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           id="connected"
           title="Connected"
           about="One address per channel. Paste it in the tool's webhook settings and you are done: the tool calls it by itself."
-          state={<StatePill on={v.doors.length > 0}>{v.doors.length ? `${n(v.doors.length)} ${v.doors.length === 1 ? "channel" : "channels"} · ${n(landed)} landed` : "None yet"}</StatePill>}
+          state={<StatePill on={live > 0 && late === 0}>{live ? `${n(live)} ${live === 1 ? "channel" : "channels"}${late ? ` · ${n(late)} late` : ""}${v.doors.length ? ` · ${n(landed)} landed` : ""}` : "None yet"}</StatePill>}
         >
-          {v.doors.length === 0 && <p className={fine}>Nothing plugged in yet. Pick a tool below: it takes one paste.</p>}
+          {live === 0 && <p className={fine}>Nothing plugged in yet. Pick a tool below: it takes one paste.</p>}
+          {v.sources.length + v.collected.length > 0 && (
+            <ul aria-label="Live sources" className={list}>
+              {v.sources.map((x) => (
+                <li key={x.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Tile way={SOURCE_MARK[x.type] ?? x.type} size={32} />
+                    <span className="min-w-0">
+                      <span className="block text-[14.5px] font-medium text-ink">{SOURCE_WORDS[x.type] ?? x.type}{x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}</span>
+                      <span className="block text-[13px] leading-[18px] text-ink-2">{x.how === "pushed" ? "Calls us at each event" : x.how === "both" ? "Calls us at each event, and read every 15 minutes" : "Read every 15 minutes"}{x.owner ? ` · ${x.owner}’s` : ""}{x.how !== "pushed" && x.readAt ? ` · read ${at(x.readAt)}` : ""}</span>
+                    </span>
+                  </span>
+                  <StatePill on={!x.stale}>{x.lastEventAt ? `Last event ${at(x.lastEventAt)}` : x.stale ? "Late" : "No event yet"}</StatePill>
+                </li>
+              ))}
+              {v.collected.map((x) => (
+                <li key={`collected-${x.channel}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Tile way={x.channel} size={32} />
+                    <span className="min-w-0">
+                      <span className="block text-[14.5px] font-medium text-ink">{COLLECTED_WORDS[x.channel] ?? x.channel}</span>
+                      <span className="block text-[13px] leading-[18px] text-ink-2">Collected by your assistant · {n(x.lines)} {x.lines === 1 ? "line" : "lines"}</span>
+                    </span>
+                  </span>
+                  <StatePill on>{`Last event ${at(x.lastAt)}`}</StatePill>
+                </li>
+              ))}
+            </ul>
+          )}
           {v.doors.map((d) => (
             <article key={d.name} id={d.name} aria-labelledby={`${d.name}-title`} className="scroll-mt-20 rounded-2xl border border-line bg-surface p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
@@ -197,6 +232,10 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           ) : (
             <p className={fine}>Sign in as yourself to add a channel.</p>
           )}
+        </Section>
+
+        <Section id="new-people" title="New people" about="Whether somebody a channel has never seen is added by itself, or waits for your yes.">
+          <AutoAdd on={v.workspace.autoAdd} owner={v.owner} />
         </Section>
 
         <Section

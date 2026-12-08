@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // WHAT IS NEW, EVERY FEW MINUTES: each channel read where it lies since its checkpoint, and one line per message
-// written to the book for whoever an exact key names. No model, no text: a line is the channel, sent or replied, the
+// written to the book for whoever an exact key names. No model, never the whole text: a line is the channel, sent or replied, the
 // message's own moment and its id (`externalId`), so the same message read twice is one line.
 //   whatsapp   the bridge's store on this Mac            whatsapp:<message id>
 //   gmail      the founder's mailbox, from its mark      gmail:<message id>
@@ -13,7 +13,7 @@
 // Pub/Sub and WhatsApp lives on this Mac: both are read at every pass.
 // A line whose id the book already holds (a push wrote it) is dropped before anything is written: one read for all.
 // Each line carries a gist, never the whole text: a mail's subject and the first 12 words of what they wrote, the
-// first 12 words of a LinkedIn message, who wrote on WhatsApp, "Booked: <day hour> with <host>" for a meeting.
+// first 12 words of a LinkedIn or a WhatsApp message (a voice note: of its transcript), "Booked: <day hour> with <host>" for a meeting.
 // A booking notice in the mailbox ("RDV avec <name>, <day> à <hour>", a Google Calendar invitation or its cancellation)
 // becomes a meeting line (meeting:<their address>:<start>) for the address the book holds, or the exact name and company.
 // A line read on another member's side (a thread of his campaign mailbox, a meeting he hosts, seen because this mailbox
@@ -36,6 +36,8 @@
 //   node kit/collect.cjs --backfill <days>   one pass that reads every channel from <days> back, whatever its floor
 //                                  and checkpoint: what the book already holds is dropped by its id, the rest is
 //                                  written as old facts (not appended to collected.jsonl: nothing new to plan on)
+//   node kit/collect.cjs --gists <days>      the WhatsApp lines of <days> back that only say who wrote get their gist,
+//                                  by a correction (the old line stays, superseded); --dry says how many
 //   node kit/collect.cjs --plist   print the launchd job that would run it every 5 minutes; installs nothing
 // It contacts nobody.
 const fs = require("node:fs");
@@ -68,11 +70,25 @@ function gist(channel, e) {
 	if (e.note) return e.note;
 	if (channel === "gmail" || channel === "campaigns") return [[e.subject && `Subject "${String(e.subject).replace(/\s+/g, " ").trim().slice(0, 90)}"`, !e.out && words(e.preview)].filter(Boolean).join(": "), e.mailbox && `mailbox ${e.mailbox}`].filter(Boolean).join("; ");
 	if (channel === "linkedin") return words(e.text);
-	if (channel === "whatsapp") {
-		const group = /^\[group ([^\]]*?)(, teammate)?\]/.exec(e.text ?? "");
-		return `${e.out ? (group?.[2] ? "A teammate wrote" : "The founder wrote") : "They wrote"}${group ? ` in the group ${group[1]}` : ""}${/\[voice note/.test(e.text ?? "") ? ", a voice note" : ""}`;
-	}
+	if (channel === "whatsapp") return whatsappGist(e);
 	return "";
+}
+
+/**
+ * WhatsApp: who wrote and where, then the first 12 words of what was said, as it was said (their language, never
+ * rewritten): `They wrote: "…"`. A voice note gives its transcript's first words; a picture or a file with no caption
+ * is named ("They wrote, an image"). The whole text never leaves this Mac.
+ */
+const WHO_ONLY = /^(They wrote|The founder wrote|A teammate wrote)( in the group [^:"]*?)?(, a voice note)?$/;
+function whatsappGist(e) {
+	const group = /^\[group ([^\]]*?)(, teammate)?\]\s*/.exec(e.text ?? "");
+	let said = String(e.text ?? "").slice(group?.[0].length ?? 0);
+	const voice = /^\[voice note[^\]]*\]\s*/.exec(said);
+	const media = voice ? null : /^\[(image|video|document|sticker)[^\]]*\]\s*/.exec(said);
+	said = said.slice((voice ?? media)?.[0].length ?? 0);
+	const head = `${e.out ? (group?.[2] ? "A teammate wrote" : "The founder wrote") : "They wrote"}${group ? ` in the group ${group[1]}` : ""}${voice ? ", a voice note" : media ? `, ${media[1] === "image" ? "an image" : `a ${media[1]}`}` : ""}`;
+	const first = words(said);
+	return first ? `${head}: ${first}` : head;
 }
 
 // ---- a booking notice in the mailbox: a meeting on a calendar this kit does not read (another founder's)
@@ -243,10 +259,51 @@ function plist() {
 </dict></plist>`;
 }
 
+// ---- the WhatsApp lines written before a line said what was said: each gets its gist, by a correction
+
+/**
+ * `--gists <days>`: the WhatsApp lines of the last <days> that say only who wrote are read again in the bridge's store
+ * and corrected with their gist (the old line stays in the ledger, superseded). A fact put right: it closes nothing,
+ * plans nothing, and a second run corrects 0.
+ */
+async function gists(days) {
+	const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
+	const texts = new Map();
+	for (const c of x.whatsappConversations().conversations) for (const e of c.events) texts.set(e.externalId, e);
+	const rows = await x.sql(`SELECT t.seq, t.person, t.external_id, t.note FROM touch t WHERE t.removed = 0 AND t.external_id LIKE 'whatsapp:%' AND t.at > ${x.sqlText(since)} AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) ORDER BY t.person, t.at LIMIT 5000`);
+	const byPerson = new Map();
+	let same = 0, gone = 0;
+	for (const r of rows) {
+		if (!WHO_ONLY.test(String(r.note ?? "").trim())) continue;
+		const e = texts.get(r.external_id);
+		if (!e) { gone++; continue; }
+		const note = whatsappGist(e);
+		if (note === String(r.note).trim()) { same++; continue; }
+		(byPerson.get(r.person) ?? byPerson.set(r.person, []).get(r.person)).push({ line: String(r.seq), note });
+	}
+	let corrected = 0, failed = 0;
+	if (!DRY) await x.mapLimited([...byPerson], async ([person, lines]) => {
+		for (let i = 0; i < lines.length; i += LINES) {
+			const part = lines.slice(i, i + LINES);
+			try {
+				const res = await crm.log({ person, correct: part });
+				if (res?.ok === false) throw new Error(`${res.error}: ${res.message}`);
+				corrected += part.length;
+			} catch (e) { failed += part.length; console.error(`not corrected ${person}: ${String(e.message).slice(0, 200)}`); }
+		}
+	}, 4);
+	console.log(JSON.stringify({ mode: DRY ? "dry: nothing written" : "write", days, read: rows.length, people: byPerson.size, toCorrect: [...byPerson.values()].reduce((n, l) => n + l.length, 0), corrected, ...(failed ? { failed } : {}), nothingSaid: same, notInStore: gone }));
+}
+
 // ---- one pass
 
 async function main() {
 	if (process.argv.includes("--plist")) return console.log(plist());
+	if (process.argv.includes("--gists")) {
+		const days = Number(process.argv[process.argv.indexOf("--gists") + 1]);
+		if (!(days > 0)) throw new Error("--gists takes a number of days");
+		return gists(days);
+	}
 	if (process.argv.includes("--backfill") && !(BACKFILL > 0)) throw new Error("--backfill takes a number of days");
 	const start = Date.now();
 	fs.mkdirSync(x.STATE, { recursive: true });
@@ -363,6 +420,6 @@ async function main() {
 	console.log(JSON.stringify(said));
 }
 
-module.exports = { meetings, campaignsSince };
+module.exports = { meetings, campaignsSince, whatsappGist };
 
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });

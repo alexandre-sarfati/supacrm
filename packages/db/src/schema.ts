@@ -192,4 +192,11 @@ CREATE TABLE login_link (hash ${T} PRIMARY KEY, email TEXT NOT NULL, next TEXT N
   `
 ALTER TABLE signal ADD COLUMN amount NUMERIC, ADD COLUMN currency TEXT;
 `,
+  // A WORKSPACE'S OLD SHORT NAMES (9 Dec): a short name changed in Settings keeps answering, so a tool's webhook
+  // (`/in/<old>/…`), an invitation link or a saved photo address still reaches the workspace. A short name is held by
+  // one workspace, as its own or as an old one; deleting the workspace frees both.
+  `
+CREATE TABLE workspace_alias (slug ${T} PRIMARY KEY, workspace_id ${T} NOT NULL, created_at ${T} NOT NULL);
+CREATE INDEX workspace_alias_workspace ON workspace_alias(workspace_id);
+`,
 ];

@@ -19,6 +19,8 @@ const cfg: Config = {
   catalogue: {},
   sources: [],
   staleAfterMinutes: 60,
+  ranks: true,
+  autoAdd: false,
 };
 
 const account = (id: string, extra: Record<string, unknown> = {}): FeedPerson => ({

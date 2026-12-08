@@ -157,7 +157,7 @@ Types: `packages/rules/src/{feed,types,rulebook}.ts`. Served over HTTPS with a b
 | `plays` | each play's label, ask, channel, brief depth and stop rule; core plays are reworded, own plays added |
 | `oldBase` | when a silent free account becomes a cold-style play |
 | `churn` | what makes a customer a churn risk (`rules/support.ts`) |
-| `board` | the board's words: `assistant` ("Claude"), `signals` (a kind's words on the timeline), `numbers` (usage metrics the panel shows), `links` (addresses in the customer's own tools, `{id}` the account's id) |
+| `board` | the board's words: `assistant` ("Claude"), `signals` (a kind's words on the timeline), `numbers` (usage metrics the panel shows), `links` (addresses in the customer's own tools, `{id}` the account's id; one written as a path opens on the host the feed is read from) |
 
 **Detail (one person).** `GET <feed>/person/<id>` (same bearer token; 404 when the product holds nothing), or
 `person/<id>.json` beside a feed read from a file: what only the product's tables hold about one account, read when

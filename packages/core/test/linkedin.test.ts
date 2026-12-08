@@ -34,7 +34,7 @@ describe("a LinkedIn account's push", () => {
   it("writes on somebody the book holds, once; a stranger gets nothing; an unsigned push is refused", async () => {
     const d = await testDb();
     const slug = `t-${randomBytes(6).toString("hex")}`;
-    const cfg = config({ sources: [{ type: "linkedin", name: "linkedin-marie", webhook: true, tokenEnv: "LINKEDIN_WEBHOOK_SECRET", owner: "alexandre" }] });
+    const cfg = config({ sources: [{ type: "linkedin", name: "linkedin-marie", webhook: true, tokenEnv: "LINKEDIN_WEBHOOK_SECRET", owner: "ben" }] });
     const id = await createWorkspace(d, { slug, name: "T", config: cfg as unknown as Record<string, unknown>, members: cfg.owners.map((o) => ({ ...o, avatar: null })) });
     const store = new Store(d, id);
     await store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [account("a1", { identity: { ...account("a1").identity, linkedinUrl: "https://www.linkedin.com/in/person-a1" } })] }, NOW.toISOString());
@@ -51,7 +51,7 @@ describe("a LinkedIn account's push", () => {
     await push(reply);
     assert.equal((await push(event("e2", "message.sent", { sentAt: NOW.toISOString(), text: "Merci !" }))).status, 200);
     const lines = (await store.touches()).filter((t) => t.channel === "linkedin");
-    assert.deepEqual(lines.map((t) => [t.outcome, t.owner]).sort(), [["replied", "alexandre"], ["sent", "alexandre"]], "pushed twice: one line");
+    assert.deepEqual(lines.map((t) => [t.outcome, t.owner]).sort(), [["replied", "ben"], ["sent", "ben"]], "pushed twice: one line, the line of the member whose account it is");
     assert.equal(await store.findPerson("https://www.linkedin.com/in/ACoAAC1JcAcB2YXRz8kv5E5dTzUkBRJ5pszG"), a1, "the member id now finds them");
     const accepted = event("e3", "invitation.accepted", { acceptedAt: NOW.toISOString() });
     await push(accepted);

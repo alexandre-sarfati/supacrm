@@ -162,7 +162,7 @@ describe("tenants", () => {
       assert.deepEqual([made.status, made.headers.get("location")], [303, "/welcome"]);
       const cookie = jar(made)!;
       const w = (await workspace(d, `acme-${tag}`))!;
-      assert.deepEqual([w.name, w.config, w.members.map((m) => [m.key, m.role])], ["Acme test", { actor: `sam-${tag}`, timezone: "Europe/Paris" }, [[`sam-${tag}`, "owner"]]], "empty: no source, no catalogue, no channel, no wording");
+      assert.deepEqual([w.name, w.config, w.members.map((m) => [m.key, m.role])], ["Acme test", { actor: `sam-${tag}`, timezone: "Europe/Paris", autoAdd: true }, [[`sam-${tag}`, "owner"]]], "empty: no source, no catalogue, no channel, no wording");
       assert.equal((await create("Again", `acme2-${tag}`)).headers.get("location"), "/welcome", "a second click signs in, makes nothing");
       assert.equal((await membersOfEmail(d, sam)).length, 1);
 

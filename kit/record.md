@@ -1,6 +1,6 @@
 # The record: the next action, what was done, and a refusal
 
-Load before a `log` that plans (`next`), records (`done`), corrects, or was refused. `ask` and `log` are the book's two tools; their real names are in the launcher's first message or the MCP server's own list (`gtmsync_ask`, `gtmsync_log`).
+Load before a `log` that plans (`next`), records (`done`), corrects, or was refused. `ask` and `log` are the book's two tools; their real names are in the launcher's first message or the MCP server's own list (`supacrm_ask`, `supacrm_log`).
 
 ## The next action
 

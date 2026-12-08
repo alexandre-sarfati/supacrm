@@ -14,6 +14,8 @@ export const config = (over: Partial<Config> = {}): Config => ({
   catalogue: {},
   sources: [],
   staleAfterMinutes: 60,
+  ranks: true,
+  autoAdd: false,
   ...over,
 });
 

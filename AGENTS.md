@@ -10,7 +10,7 @@ rule, takes the record. It has no model and no send. The name is written once in
 2. **A fixed rule ranks, a model never does.** The score is points with named parts. No model call in this repo.
 3. **No customer is named in `packages/` or `apps/`.** What is specific to a product is its catalogue (`instances/<customer>/`),
    supplied by its feed. A second customer changes no code.
-4. **Two tools.** `gtmsync_ask` reads (to-do, one person, read-only SQL). `gtmsync_log` writes about one person. A
+4. **Two tools.** `supacrm_ask` reads (to-do, one person, read-only SQL). `supacrm_log` writes about one person. A
    third tool needs a case the two cannot answer, shown on a real person.
 5. **Nothing sends.** A notifier pings the team, never a customer.
 6. **The ledger is append-only and idempotent.** signal, touch, brief, fact: inserted, signed, never updated.

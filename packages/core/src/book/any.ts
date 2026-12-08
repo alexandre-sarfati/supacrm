@@ -75,6 +75,23 @@ function refsOf(channel: string, m: Mapped): { kind: "email" | "linkedin" | "pho
   ];
 }
 
+/**
+ * A sender nobody reads: an address of a machine (no-reply, bounces, notifications, a mailing list) or a vendor's
+ * bulk sender. Its event never adds anybody: it stays under To confirm, where a person may still settle it.
+ */
+const MACHINE = /^(no-?reply|do-?not-?reply|donotreply|mailer-daemon|postmaster|bounces?|notifications?|notify|alerts?|news(letter)?|marketing|info|hello|support|billing|invoices?|receipts?|team|updates?|digest|automated|system|admin|root|webmaster)([+._-].*)?@/i;
+const BULK_DOMAIN = /@(.+\.)?(mailchimp|mcsv|sendgrid|mailgun|mandrillapp|amazonses|sparkpostmail|mailjet|sendinblue|brevo|hubspot(email)?|intercom(-mail)?|customeriomail|postmarkapp|facebookmail)\.(com|net|io|org)$/i;
+export const isMachineSender = (email: string) => MACHINE.test(email.trim()) || BULK_DOMAIN.test(email.trim());
+
+/** Who an event names, added to the book (`Config.autoAdd`): only by a real identity and never a machine's. */
+async function addFrom(store: Store, channel: string, externalId: string, m: Mapped, held: { kind: string; ref: string }[], now: Date): Promise<string | null> {
+  const id = held.filter((h) => h.kind !== "handle");
+  if (!id.length || (m.email && isMachineSender(m.email))) return null;
+  const linkedin = held.find((h) => h.kind === "linkedin")?.ref;
+  const phone = held.find((h) => h.kind === "phone")?.ref;
+  return store.saveLead({ source: channel, sourceId: (m.email?.toLowerCase() ?? linkedin ?? phone ?? externalId), ...(m.name ? { name: m.name } : {}), ...(m.email ? { email: m.email } : {}), ...(linkedin ? { linkedinUrl: linkedin } : {}), ...(phone ? { phone } : {}) }, now.toISOString());
+}
+
 /** One mapped event to its one person, or said why not. Writes only when exactly one person holds its keys. */
 async function land(store: Store, cfg: Config, channel: string, externalId: string, m: Mapped, now: Date): Promise<Landed> {
   if (!m.line) return { status: "skipped", person: null, why: m.kind ? `the mapping leaves \`${m.kind}\` out` : "the mapping leaves this event out" };
@@ -82,6 +99,15 @@ async function land(store: Store, cfg: Config, channel: string, externalId: stri
   if (!refs.length) return { status: "skipped", person: null, why: "names nobody: no email, phone, LinkedIn address or handle read" };
   const held = await Promise.all(refs.map(async (r) => ({ ...r, person: await store.findPerson(r.ref) })));
   const people = [...new Set(held.flatMap((h) => (h.person ? [h.person] : [])))];
+  // Nobody holds them and the workspace adds new people: they enter the book, and the event is theirs. Held by
+  // several people is never settled here: a person chooses.
+  if (!people.length && cfg.autoAdd) {
+    const added = await addFrom(store, channel, externalId, m, held, now);
+    if (added) {
+      people.push(added);
+      for (const h of held) if (h.kind !== "handle") h.person = added;
+    }
+  }
   if (people.length !== 1) return { status: "stranger", person: null, why: people.length ? "held by several people" : "not in the book", ...(people.length ? { candidates: people } : {}) };
   const person = people[0]!;
   const at = m.at ?? now.toISOString();
@@ -93,7 +119,7 @@ async function land(store: Store, cfg: Config, channel: string, externalId: stri
     name: m.name,
     done: [{ ...line, note, at, externalId: id }],
     ...(signal ? { signal: { kind: signal, at, detail: note, externalId: id } } : {}),
-  }, now);
+  }, now, m.owner ?? undefined);
   if (taken.refused) return { status: "skipped", person, why: taken.refused };
   // What the event knew of them that the book did not: a point of theirs, and the tool's handle as a key.
   const fresh = held.filter((h) => !h.person);
@@ -277,7 +303,7 @@ export async function askChannels(store: Store, cfg: Config, now: Date) {
     presets: PRESETS.map((p) => ({ preset: p.slug, tool: p.vendor, event: p.event })),
     how: [
       `A new tool: ${logTool} {source: {channel: "<name>", preset: "<preset>"}}, or with no preset {source: {channel}} alone; the founder points the tool's webhook at the door's address (Channels page); once a payload waits, read \`samples\` here and save ${logTool} {source: {channel, mapping}}.`,
-      "A mapping: paths written as the payload is, to `email`, `phone`, `linkedin`, `handle` (the tool's own id of the person), `name`, `at`, `kind` (the event's type), `text` (what they wrote: only its first words are kept), `subject` (what it is about), `externalId` (the event's id). `a.b[0].c`, `list[type=email].value`, ` | ` for the next path to try, ` + ` to join, `\"words\"` as written. `each`: the list of events when a request carries several. `lines`: per kind, {channel, outcome, says, signal?, from?}; `*` for the others; null leaves a kind out. `from` (`them` or `us`) says whose act a call or a meeting was: read the direction into `kind` (`event + data.direction`) and give each direction its line.",
+      "A mapping: paths written as the payload is, to `email`, `phone`, `linkedin`, `handle` (the tool's own id of the person), `name`, `at`, `kind` (the event's type), `text` (what they wrote: only its first words are kept), `subject` (what it is about), `externalId` (the event's id), `account` (the account of the user's the event came through, when the tool serves several). `owners`: with `account`, each account's value and the key of the member whose account it is; their events are that member's lines. `a.b[0].c`, `list[type=email].value`, ` | ` for the next path to try, ` + ` to join, `\"words\"` as written. `each`: the list of events when a request carries several. `lines`: per kind, {channel, outcome, says, signal?, from?}; `*` for the others; null leaves a kind out. `from` (`them` or `us`) says whose act a call or a meeting was: read the direction into `kind` (`event + data.direction`) and give each direction its line.",
       `toConfirm: an event whose keys nobody in the book holds, or two people do. The same human as somebody in the book: ${logTool} {person, contact: [{kind, value, source: "<channel>", seenAt, confidence: "sure"}]} for an email, a phone or a LinkedIn address, or ${logTool} {person, source: {channel, handle}} for the tool's own id; their events then land by themselves. Somebody new worth the book: ${logTool} {lead: {...}, signal}. Anybody else: leave them; nothing was written about them.`,
       `Read again: ${ask} {lane: "channels"}.`,
     ],

@@ -18,13 +18,13 @@ export function StatePill({ on, children }: { on: boolean; children: React.React
 
 export function Section({ id, title, about, state, children }: { id: string; title: string; about: React.ReactNode; state?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16 border-t border-line py-[var(--s-6)]">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <h2 id={`${id}-title`} className="text-[17px] leading-6 font-semibold tracking-[-0.01em] text-ink">{title}</h2>
-        {state}
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-16 border-t border-line py-[var(--s-5)] lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-x-10">
+      <div>
+        <h2 id={`${id}-title`} className="text-[15px] leading-6 font-semibold text-ink">{title}</h2>
+        <p className="mt-1 text-[13px] leading-[19px] text-ink-2">{about}</p>
+        {state && <div className="mt-2.5">{state}</div>}
       </div>
-      <p className="mt-1 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">{about}</p>
-      {children && <div className="mt-[var(--s-4)] space-y-[var(--s-4)]">{children}</div>}
+      {children && <div className="mt-[var(--s-4)] space-y-[var(--s-4)] lg:mt-0">{children}</div>}
     </section>
   );
 }

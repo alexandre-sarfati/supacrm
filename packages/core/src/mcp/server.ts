@@ -6,7 +6,7 @@ import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { ask } from "../book/detail.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { HOW_TO } from "./how-to.ts";
+import { howTo } from "./how-to.ts";
 
 const json = (value: unknown) => {
   const refused = typeof value === "object" && value !== null && "ok" in value && value.ok === false;
@@ -51,6 +51,6 @@ export function buildServer(store: Store, cfg: Config, actor: string, clock: () 
     { title: "Remember what happened with a person", description: LOG_DESCRIPTION, inputSchema: logInput, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
     async (args) => json(await log(store, cfg, args, actor, clock())),
   );
-  server.registerResource("how-to", PRODUCT.howTo, { title: `How to use ${PRODUCT.title}`, mimeType: "text/markdown" }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: HOW_TO }] }));
+  server.registerResource("how-to", PRODUCT.howTo, { title: `How to use ${PRODUCT.title}`, mimeType: "text/markdown" }, async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: howTo(cfg.ranks) }] }));
   return server;
 }

@@ -11,7 +11,7 @@ import { needsDecision, nextActionOf, supportLane } from "@gtmsync/rules";
 import type { Channel, Kind, Severity, SupportCase, Verdict } from "@gtmsync/rules";
 import { nameOf, ownerView } from "./board.ts";
 import type { OwnerView } from "./board.ts";
-import { CHANNEL_WORDS, firstSentence, reasonWords, waitedWords, withoutChannel } from "./words.ts";
+import { CHANNEL_WORDS, firstSentence, reasonWords, waitedWords, withoutChannel, withoutIds } from "./words.ts";
 
 /**
  * One person in support. `hoursWaiting` are working hours waited on us (0 when we answered and wait on them),
@@ -24,7 +24,9 @@ import { CHANNEL_WORDS, firstSentence, reasonWords, waitedWords, withoutChannel 
 export type SupportLineView = { key: string; name: string; company: string | null; asked: string; channel: Channel; channelWords: string; severity: Severity; kind: Kind | null; decide: boolean; decision: { verdict: Verdict; what: string; by: OwnerView | null; at: string } | null; since: string; waitingOn: "us" | "them"; hoursWaiting: number; waited: string; late: boolean; churnRisk: string[] | null; missing: string[]; owner: OwnerView | null; next: { due: string; what: string; first: string } | null };
 export type SupportView = { at: string; timezone: string; waitingOnUs: number; waitingOnThem: number; decide: SupportLineView[]; list: SupportLineView[]; unverified: SupportLineView[] };
 
-export async function supportView(store: Store, cfg: Config, now: Date): Promise<SupportView> {
+/** The view as a page reads it: no tool's own id in any text. */
+export const supportView = async (...asked: Parameters<typeof supportViewOf>) => withoutIds(await supportViewOf(...asked));
+async function supportViewOf(store: Store, cfg: Config, now: Date): Promise<SupportView> {
   const book = await readBook(store, cfg, now);
   const rows = new Map(book.pipeline.rows.map((r) => [r.key, r]));
   const sales = new Map(book.people.facts.map((p) => [p.key, p.touches]));

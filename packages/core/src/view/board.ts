@@ -7,7 +7,7 @@ import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
 import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, localDay, namedBy, proposalAmount } from "@gtmsync/rules";
 import type { BoardCard, BoardColumn, BoardTouch, Channel, Entrance, Invariant, PipelineRow } from "@gtmsync/rules";
-import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel } from "./words.ts";
+import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel, withoutIds } from "./words.ts";
 
 /** What the board's address says: the entrance, the owner, the next-action, moved-this-week and churn-risk filters, the search words. */
 export type BoardQuery = { e: Entrance | null; owner: string | null; next: "planned" | "missing" | null; moved: boolean; risk: "churn" | null; q: string; repair: boolean };
@@ -65,7 +65,7 @@ export type BoardView = {
   /** The seven, left to right, with the fact that puts a person there. */
   strip: { column: BoardColumn; title: string; rule: string; count: number }[];
   /** The open ones, left to right; a page draws those somebody is in. */
-  columns: { id: BoardColumn; title: string; count: number; /** The amounts its cards carry, added up per currency ("€1,440 + $38,400"); null when none does. */ sum: string | null; shown: CardView[]; rest: LineView[] }[];
+  columns: { id: BoardColumn; title: string; count: number; /** The amounts its cards carry, added up per currency ("€1,440 · $38,400"); null when none does. */ sum: string | null; shown: CardView[]; rest: LineView[] }[];
   /** Due and nothing done yet, not on the short list: "N waiting" under "To contact". */
   queue: LineView[];
   won: { title: string; count: number; sum: string | null; shown: EndLineView[]; rest: LineView[] };
@@ -100,7 +100,19 @@ export function boardQuery(params: URLSearchParams): BoardQuery {
 type Filter = Pick<BoardQuery, "e" | "owner" | "next" | "moved" | "risk">;
 const keep = (cards: readonly BoardCard[], f: Filter) => cards.filter((c) => (!f.e || c.entrance === f.e) && (!f.owner || c.owner === f.owner) && (!f.next || (f.next === "planned") === (c.next !== null)) && (!f.moved || c.moved) && (!f.risk || c.row.churnRisk !== null));
 
-export const nameOf = (row: { name: string | null; email: string | null }) => row.name || row.email || "No name";
+/** A name as people write it: one stored in capitals ("LURME") is shown "Lurme"; two-letter runs stay as they are. */
+export const nameOf = (row: { name: string | null; email: string | null; company?: string | null }) => {
+  const name = row.name?.includes("@") ? null : row.name;
+  return (name ? properCase(name) : null) || nameInEmail(row.email ?? row.name) || row.company || row.email || row.name || "No name";
+};
+/** A name an address spells out ("marie.dupont@…" is Marie Dupont); a mailbox ("hello@", "j.smith42@") names nobody. */
+function nameInEmail(email: string | null): string | null {
+  const parts = email?.split("@")[0]?.split(/[._-]/) ?? [];
+  if (parts.length < 2 || parts.length > 3 || !parts.every((p) => /^\p{L}{2,}$/u.test(p)) || parts.some((p) => MAILBOX.has(p.toLowerCase()))) return null;
+  return parts.map((p) => p[0]!.toUpperCase() + p.slice(1).toLowerCase()).join(" ");
+}
+const MAILBOX = new Set(["hello", "contact", "info", "team", "sales", "support", "admin", "office", "mail", "no", "reply", "noreply", "billing", "hr", "jobs", "press", "the", "bonjour", "equipe"]);
+const properCase = (name: string) => name.replace(/\p{Lu}{3,}/gu, (w) => w[0] + w.slice(1).toLowerCase());
 export const ownerView = (owners: readonly Owner[], key: string | null | undefined): OwnerView | null => {
   const o = key ? owners.find((x) => x.key === key) : undefined;
   return o ? { key: o.key, name: o.name, avatar: o.avatar ?? null, handle: handleOf(owners, o) } : null;
@@ -108,9 +120,9 @@ export const ownerView = (owners: readonly Owner[], key: string | null | undefin
 export const nextView = (t: BoardTouch, now: Date, timeZone: string): NextView => ({ channel: t.channel, channelWords: CHANNEL_WORDS[t.channel] ?? t.channel, at: t.at.toISOString(), note: t.note && withoutChannel(t.note, t.channel), first: t.note ? firstSentence(withoutChannel(t.note, t.channel)) : null, late: isOverdue(t, now, timeZone) });
 const done = (t: BoardTouch): DoneView => ({ words: touchWords(t), at: t.at.toISOString(), theirs: isTheirs(t) });
 const eur = (v: number) => `${n(Math.round(v))} EUR`;
-/** Amounts added up per currency, the largest first: "€1,440 + $38,400". */
+/** Amounts added up per currency, the largest first: "€1,440 · $38,400". */
 export function sumWords(amounts: readonly { currency: string; amount: number; per?: string }[]): string | null {
-  return [sumOf(amounts.filter((a) => a.per === "month"), "/mo"), sumOf(amounts.filter((a) => a.per !== "month"), "")].filter(Boolean).join(" + ") || null;
+  return [sumOf(amounts.filter((a) => a.per === "month"), "/mo"), sumOf(amounts.filter((a) => a.per !== "month"), "")].filter(Boolean).join(" · ") || null;
 }
 /** A month's money is never added to money paid once: each has its own sum. */
 function sumOf(amounts: readonly { currency: string; amount: number }[], per: string): string | null {
@@ -123,12 +135,14 @@ function sumOf(amounts: readonly { currency: string; amount: number }[], per: st
       return `${currency} ${n(Math.round(total))}`;
     }
   }).map((said) => `${said}${per}`);
-  return said.length ? said.join(" + ") : null;
+  return said.length ? said.join(" · ") : null;
 }
 const amountOf = (c: BoardCard) => (c.proposal ? { currency: c.proposal.currency, amount: c.proposal.amount, per: c.proposal.per } : { currency: "EUR", amount: c.row.charge?.amountEur || c.row.mrrEur });
 const line = ({ row }: BoardCard): LineView => ({ key: row.key, name: nameOf(row), score: Math.round(row.score.total) });
 
-export async function boardView(store: Store, cfg: Config, asked: BoardQuery, now: Date): Promise<BoardView> {
+/** The view as a page reads it: no tool's own id in any text. */
+export const boardView = async (...asked: Parameters<typeof boardViewOf>) => withoutIds(await boardViewOf(...asked));
+async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Date): Promise<BoardView> {
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
   const book = await readBook(store, cfg, now);
   const { rows } = book.pipeline;

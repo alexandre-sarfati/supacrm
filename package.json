@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit && pnpm --filter app typecheck && pnpm --filter site typecheck && pnpm --filter mcp typecheck",
-    "test": "node --test --test-concurrency=1 'packages/*/test/**/*.test.ts' apps/mcp/test/names.test.ts apps/mcp/test/edge.test.ts kit/guard.test.ts kit/mcp/gmail.test.cjs kit/next.test.cjs kit/brief.test.cjs kit/call.test.cjs kit/rehearse.test.cjs kit/persona.test.cjs kit/avatars.test.cjs kit/collect.test.cjs kit/doctor.test.cjs kit/reconcile.test.cjs kit/install.test.cjs && node kit/check-secrets.cjs && pnpm --filter site test",
+    "test": "node --test --test-concurrency=1 'packages/*/test/**/*.test.ts' apps/mcp/test/edge.test.ts kit/guard.test.ts kit/mcp/gmail.test.cjs kit/next.test.cjs kit/brief.test.cjs kit/call.test.cjs kit/rehearse.test.cjs kit/persona.test.cjs kit/avatars.test.cjs kit/collect.test.cjs kit/doctor.test.cjs kit/reconcile.test.cjs kit/install.test.cjs && node kit/check-secrets.cjs && pnpm --filter site test",
     "db:local": "sh scripts/local-db.sh",
     "cli": "node --env-file-if-exists=.env packages/core/src/cli.ts",
     "demo": "node --env-file-if-exists=.env instances/demo/story.ts",

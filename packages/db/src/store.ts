@@ -186,6 +186,12 @@ export class Store {
     return seen.length === 1 ? seen[0]!.person : null;
   }
 
+  /** The person who holds this account of a product (the id its feed gives, which the product's own links carry); null when no feed named it. */
+  async findAccount(id: string): Promise<string | null> {
+    const rows = await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${this.workspace} AND kind='account' AND source_id=${id.trim()} ORDER BY first_seen_at, seq LIMIT 1`;
+    return rows[0]?.person ?? null;
+  }
+
   /** Every key and old key the book answers to → the person. */
   async keys(): Promise<Map<string, string>> {
     const rows = await this.q<{ k: string; person: string }>`SELECT alias AS k, person FROM alias WHERE workspace_id=${this.workspace} UNION ALL SELECT id, id FROM person WHERE workspace_id=${this.workspace}`;
@@ -557,6 +563,25 @@ export class Store {
     return this.q`SELECT channel, count(*)::int AS lines, max(logged_at) AS "lastAt" FROM touch WHERE workspace_id=${this.workspace} AND removed=0 AND play<>${MERGE_PLAY} GROUP BY channel ORDER BY 3 DESC`;
   }
 
+  /**
+   * Each source's last event, as it happened (never later than now: a planned day is not an event): the newest signal
+   * it gave, line its connector wrote, call it recorded or record it first showed. A source's own name, as configured.
+   */
+  async sourceEvents(nowIso: string): Promise<{ source: string; lastAt: string }[]> {
+    return this.q`SELECT source, max(at) AS "lastAt" FROM (
+        SELECT source, at FROM signal WHERE workspace_id=${this.workspace}
+        UNION ALL SELECT substr(actor, 11), at FROM touch WHERE workspace_id=${this.workspace} AND removed=0 AND actor LIKE 'connector:%'
+        UNION ALL SELECT source, at FROM call WHERE workspace_id=${this.workspace}
+        UNION ALL SELECT source, first_seen_at FROM record WHERE workspace_id=${this.workspace}
+      ) e WHERE at <= ${nowIso} GROUP BY source`;
+  }
+
+  /** What the members' own assistants collected (a mailbox, WhatsApp), by channel: lines and the newest as it happened. */
+  async collected(nowIso: string): Promise<{ channel: string; lines: number; lastAt: string }[]> {
+    return this.q`SELECT channel, count(*)::int AS lines, max(at) AS "lastAt" FROM touch t WHERE workspace_id=${this.workspace} AND removed=0 AND by='collector' AND actor NOT LIKE 'connector:%' AND at <= ${nowIso}
+      AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes=t.seq) GROUP BY channel ORDER BY 3 DESC`;
+  }
+
   // ---- any channel (`core/book/any.ts`)
 
   async doors(): Promise<ChannelRow[]> {
@@ -692,5 +717,28 @@ export class Store {
       [[...BOOK_TABLES]],
     )).rows;
     return (held.origins = new Map(rows.map((r) => [`${r.t}.${r.n}`, `${r.relname}.${r.attname}`])));
+  }
+}
+
+/**
+ * A WORKSPACE DELETED, every row of it: the book, its channels, its keys (so no key opens anything again), its
+ * members, secrets, files, grants, aliases and the workspace itself, in one transaction. Here because the book's
+ * tables are this file's; every table that carries `workspace_id` is emptied of it, so a table added later is too.
+ */
+export async function eraseWorkspace(d: Db, workspaceId: string): Promise<boolean> {
+  const c = await d.pool.connect();
+  try {
+    await c.query("BEGIN");
+    const tables = (await c.query<{ table_name: string }>("SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name WHERE c.table_schema=current_schema() AND t.table_type='BASE TABLE' AND c.column_name='workspace_id' ORDER BY c.table_name")).rows;
+    for (const { table_name } of tables) await c.query(`DELETE FROM "${table_name.replace(/"/g, "")}" WHERE workspace_id=$1`, [workspaceId]);
+    await c.query("DELETE FROM login_link WHERE email=$1", [`open:${workspaceId}`]);
+    const gone = await c.query("DELETE FROM workspace WHERE id=$1", [workspaceId]);
+    await c.query("COMMIT");
+    return gone.rowCount === 1;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
   }
 }

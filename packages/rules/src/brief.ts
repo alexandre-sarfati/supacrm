@@ -54,7 +54,7 @@ export const BRIEF_BLOCK_HOLDS: Record<BriefBlockId, string> = {
   hypothesis: "One guess at what holds them back, starting with \"Hypothesis:\", naming the two facts it rests on, then the one question that tests it.",
   opener: "The first sentence to say or write, in their language, about something they did or wrote. No greeting, no pitch, no question about how they are.",
   message: "The message ready to send after the user's edit, in their language: for an email its subject line then the body, under 90 words; for a call the first twenty seconds, word for word.",
-  objection: "The pushback most likely from this person, in their words when they wrote them (a cancel reason, a reply), then the answer in one line. Leave out when nothing they wrote or did points to one.",
+  objection: "The pushback most likely from this person, in their words when they wrote them (a cancel reason, a reply), then the answer in one line. Leave out when nothing they wrote or did leads to one.",
   ask: "The one thing to ask them for, small enough to say yes to today, and what happens right after a yes.",
 };
 

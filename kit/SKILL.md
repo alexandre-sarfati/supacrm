@@ -5,7 +5,7 @@ description: "A founder's sales to-do, kept by his assistant through the book's 
 
 # supacrm: the customer book, kept by a founder's assistant
 
-supacrm is one book: it holds everybody a founder may contact. Fixed rules on the server rank each person; the board only shows it. You keep it through two tools, called `ask` and `log` in these files (their real names: `gtmsync_ask` and `gtmsync_log`, on the MCP server `gtmsync`; an unattended run is told them in its first message). Per person: ONE dated next action, a brief, and the log of what was done. Who the founder is, what he sells, to whom, his offers and signatures: the instance file (`instance.md` beside this file, or the path the launcher gives). [owner, 2026-12-03]
+supacrm is one book: it holds everybody a founder may contact. Fixed rules on the server rank each person; the board only shows it. You keep it through two tools, called `ask` and `log` in these files (their real names: `supacrm_ask` and `supacrm_log`, on the MCP server `gtmsync`; an unattended run is told them in its first message). Per person: ONE dated next action, a brief, and the log of what was done. Who the founder is, what he sells, to whom, his offers and signatures: the instance file (`instance.md` beside this file, or the path the launcher gives). [owner, 2026-12-03]
 
 Not for: the style of a message (which facts it may say is `followup.md`), changing the ranking rules (the book's code), bulk sending.
 

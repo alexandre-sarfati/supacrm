@@ -11,6 +11,7 @@ import { doorKey, doorsSecret, doorsView, logSource, settleStrangers, toConfirm,
 import type { DoorView } from "../book/any.ts";
 import { DOOR_NAME } from "../connectors/any.ts";
 import { PRESETS, presetOf } from "../connectors/presets.ts";
+import { sourceStates } from "../notify/health.ts";
 import { ctxOf } from "./app.ts";
 import { loginAt } from "./login.ts";
 import { touched } from "./redis.ts";
@@ -18,15 +19,42 @@ import { sessionOfCookie } from "./session.ts";
 
 export type ChannelsView = {
   at: string;
-  workspace: { name: string; slug: string; timezone: string };
+  workspace: { name: string; slug: string; timezone: string; autoAdd: boolean };
   /** A member is looking (a read key's browser changes nothing and sees no key). */
   member: boolean;
+  /** The member looking owns the workspace: they decide whether channels add new people. */
+  owner: boolean;
   /** Each door, with its key (null for a read key) and whether the tool's own secret is saved (a handshake's). */
   doors: (DoorView & { key: string | null; vendor: string | null; handshake: string | null; signature: string | null; vendorSecretSet: boolean; setup: string[]; docs: string | null })[];
+  /**
+   * Every source of the workspace's own setup, pushed (its tool calls an address of ours) or pulled (read at each
+   * pass): its last event as it happened, when it was last heard or read, and whether it is late.
+   */
+  sources: { name: string; type: string; how: "pushed" | "pulled" | "both"; owner: string | null; lastEventAt: string | null; readAt: string | null; stale: boolean }[];
+  /** What the members' own assistants collect (mailboxes, WhatsApp), by channel. */
+  collected: { channel: string; lines: number; lastAt: string }[];
   /** The ready mappings not connected yet. */
   presets: { slug: string; vendor: string; event: string; lands: string }[];
   toConfirm: Awaited<ReturnType<typeof toConfirm>>;
 };
+
+/**
+ * One row a real channel: a tool set up twice (its campaigns read at each pass as `instantly`, its replies pushed as
+ * `instantly-replies`) is one row under the first's name, with the newest event of either, both ways named.
+ */
+function sourceRows(rows: ChannelsView["sources"]): ChannelsView["sources"] {
+  const out: ChannelsView["sources"] = [];
+  for (const r of rows) {
+    const head = out.find((o) => o.type === r.type && r.name.startsWith(`${o.name}-`));
+    if (!head) { out.push({ ...r }); continue; }
+    if (r.lastEventAt && (!head.lastEventAt || r.lastEventAt > head.lastEventAt)) head.lastEventAt = r.lastEventAt;
+    if (head.how !== r.how) head.how = "both";
+    head.readAt ??= r.readAt;
+    head.owner ??= r.owner;
+    head.stale ||= r.stale;
+  }
+  return out;
+}
 
 export async function channelsScreen(cookie: string | null, d: Db = db(), now = new Date()): Promise<{ redirect: string } | { channels: ChannelsView }> {
   const who = sessionOfCookie(cookie);
@@ -34,17 +62,25 @@ export async function channelsScreen(cookie: string | null, d: Db = db(), now = 
   if (!c) return { redirect: loginAt("/channels") };
   const member = Boolean(c.who.member);
   if (await settleStrangers(c.store, c.cfg, now)) await touched(c.w.id);
-  const [doors, strangers, env] = await Promise.all([doorsView(c.store), toConfirm(c.store), c.env()]);
+  const [doors, strangers, env, states, events, collected] = await Promise.all([doorsView(c.store), toConfirm(c.store), c.env(), sourceStates(c.store, c.cfg, now), c.store.sourceEvents(now.toISOString()), c.store.collected(now.toISOString())]);
+  const ownerName = (key: unknown) => (typeof key === "string" ? c.w.members.find((m) => m.key === key)?.name ?? key : null);
   const secret = member && doors.length ? await doorsSecret(d, c.w.id, true) : null;
   return {
     channels: {
       at: now.toISOString(),
-      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone },
+      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone, autoAdd: c.cfg.autoAdd },
       member,
+      owner: c.w.members.some((m) => m.key === c.who.member && m.role === "owner"),
       doors: doors.map((door) => {
         const preset = door.preset ? presetOf(door.preset) : undefined;
         return { ...door, key: secret ? doorKey(secret, door.name) : null, vendor: preset?.vendor ?? null, handshake: preset?.handshake ?? null, signature: preset?.signature ?? null, vendorSecretSet: Boolean(env[vendorSecretName(door.name)]), setup: preset?.setup ?? [], docs: preset ? preset.slug : null };
       }),
+      sources: sourceRows(c.cfg.sources.map((x) => {
+        const name = x.name ?? x.type;
+        const state = states.find((s) => s.name === name);
+        return { name, type: x.type, how: x.webhook === true ? "pushed" as const : "pulled" as const, owner: ownerName(x.owner), lastEventAt: events.find((e) => e.source === name)?.lastAt ?? null, readAt: state?.lastSuccessAt ?? null, stale: state?.stale ?? true };
+      })),
+      collected,
       presets: PRESETS.filter((p) => !doors.some((door) => door.name === p.slug)).map((p) => ({ slug: p.slug, vendor: p.vendor, event: p.event, lands: p.lands })),
       toConfirm: strangers,
     },

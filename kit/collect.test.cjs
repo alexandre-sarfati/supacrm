@@ -15,7 +15,7 @@ fs.writeFileSync(process.env.KIT_LOCAL, "{}");
 fs.writeFileSync(process.env.KIT_INSTANCE, JSON.stringify({ timezone: "Europe/Paris", inside_domains: ["ours.io"],
 	members: { ada: { founder: "Ada Founder", mailbox: "ada@ours.io" }, ben: { founder: "Benjamin Second", alsoSigns: ["Ben"], follow: true, campaignMailboxes: "^ben" } } }));
 const gmail = require("./mcp/gmail.cjs"), crm = require("./mcp/book.cjs");
-const { meetings, campaignsSince } = require("./collect.cjs");
+const { meetings, campaignsSince, whatsappGist } = require("./collect.cjs");
 const b64 = s => Buffer.from(s).toString("base64url");
 const mail = (headers, text) => ({ payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })), mimeType: "text/plain", body: { data: b64(text) } } });
 
@@ -50,4 +50,15 @@ test("a thread of the followed member's campaign mailbox is his, a thread of thi
 		assert.deepEqual(got.map(c => [c.handles[0].value, c.events.map(e => [e.externalId, e.out, e.owner])]),
 			[["mo@acme.example", [["instantly:e1", false, "ben"], ["instantly:e2", true, "ben"]]], ["zed@acme.example", [["instantly:e3", false, undefined]]]]);
 	} finally { global.fetch = real; }
+});
+
+test("a WhatsApp line says who wrote, where, and the first words said, never the whole text", () => {
+	const long = "Salut Ada, est-ce que ton API peut envoyer des messages depuis mon appli à moi sans passer par la tienne";
+	assert.equal(whatsappGist({ out: false, text: long }), 'They wrote: "Salut Ada, est-ce que ton API peut envoyer des messages depuis mon…"');
+	assert.equal(whatsappGist({ out: true, text: "Oui, je te montre demain" }), 'The founder wrote: "Oui, je te montre demain"');
+	assert.equal(whatsappGist({ out: true, text: "[group Acme x Ours, teammate] On regarde" }), 'A teammate wrote in the group Acme x Ours: "On regarde"');
+	assert.equal(whatsappGist({ out: false, text: "[voice note] Je te rappelle ce soir" }), 'They wrote, a voice note: "Je te rappelle ce soir"');
+	assert.equal(whatsappGist({ out: false, text: "[voice note, not transcribed]" }), "They wrote, a voice note");
+	assert.equal(whatsappGist({ out: false, text: "[image IMG_1.jpg]" }), "They wrote, an image");
+	assert.equal(whatsappGist({ out: false, text: "" }), "They wrote");
 });

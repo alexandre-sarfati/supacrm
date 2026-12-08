@@ -43,11 +43,13 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
     <OpenLink href={c.open(x.key)} current={c.cur === x.key} className="deal">
       <span className="deal-head">
         <Ringed name={x.name} ways={ways} size={30} src={x.avatar && safeHref(x.avatar)} />
-        <span className="min-w-[55%] flex-1">
+        <span className="min-w-0 flex-1">
           <b className="deal-name">{x.name}</b>
-          <span className="deal-sub">{tidySub(x.sub) ?? "\u00a0"}</span>
+          <span className="deal-subline">
+            <span className="deal-sub">{tidySub(x.sub) ?? "\u00a0"}</span>
+            {x.amount && <span className={cn("deal-amount", x.proposal && "is-open")}>{x.proposal && <span className="sr-only">Open proposal: </span>}{cardAmount(x.amount)}</span>}
+          </span>
         </span>
-        {x.amount && <span className={cn("deal-amount", x.proposal && "is-open")}>{x.proposal && <span className="sr-only">Open proposal: </span>}{cardAmount(x.amount)}</span>}
         {owner(x.owner)}
       </span>
       {said && mark ? (
@@ -78,7 +80,6 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
           {ways.slice(0, WAYS_SHOWN).map((w) => <Mark key={w} way={w} className="size-3.5" />)}
           {ways.length > WAYS_SHOWN && <span className="tabular-nums">+{ways.length - WAYS_SHOWN}</span>}
         </span>
-        {c.product && <span className="tabular-nums"><span className="sr-only">Priority </span>{x.score}</span>}
       </span>
     </OpenLink>
   );
@@ -100,11 +101,11 @@ function Line({ k, name, detail, right, c, children }: { k: string; name: string
 function Folded({ rest, waiting = [], c }: { rest: LineView[]; waiting?: LineView[]; c: Ctx }) {
   const all = [...rest, ...waiting];
   if (!all.length) return null;
-  const words = [rest.length > 0 && `${n(rest.length)} more`, waiting.length > 0 && `${n(waiting.length)} waiting`].filter(Boolean).join(" · ");
+  const words = `${n(all.length)} more`;
   return (
     <details className="fold">
       <summary>{words}<ChevronDown aria-hidden="true" className="chev" /></summary>
-      {all.slice(0, REST_LISTED).map((l) => <Line key={l.key} k={l.key} name={l.name} right={String(l.score)} c={c} />)}
+      {all.slice(0, REST_LISTED).map((l) => <Line key={l.key} k={l.key} name={l.name} c={c} />)}
       {all.length > REST_LISTED && <p className="px-2 py-1.5 text-[12px] text-ink-3">and {n(all.length - REST_LISTED)} more: use the search box.</p>}
     </details>
   );
@@ -113,7 +114,7 @@ function Folded({ rest, waiting = [], c }: { rest: LineView[]; waiting?: LineVie
 function StageHead({ id, title, count, sum, rule }: { id: string; title: string; count: number; sum: string | null; rule?: string }) {
   return (
     <header className="stage-head" data-tip={[rule, sum && `On these cards: ${sum}`].filter(Boolean).join(". ") || undefined} style={{ "--dot": STAGE_DOT[id] } as React.CSSProperties}>
-      <h2><i aria-hidden="true" /><span className="truncate">{title}</span><span className="stage-count">{n(count)}</span></h2>
+      <h2><i aria-hidden="true" /><span>{title}</span><span className="stage-count">{n(count)}</span></h2>
       {sum && <span className="stage-sum">{sum}</span>}
       {rule && <span className="sr-only">{rule}</span>}
     </header>
@@ -134,7 +135,7 @@ function Column({ col, rule, waiting, c }: { col: BoardView["columns"][number]; 
             {today.map((x) => <PersonCard key={x.key} x={x} c={c} />)}
             {later.length > 0 && (
               <details className="fold">
-                <summary>Later <span className="font-mono text-ink-3">{n(later.length)}</span><ChevronDown aria-hidden="true" className="chev" /></summary>
+                <summary>{n(later.length)} with {later.length === 1 ? "a later reminder" : "later reminders"}<ChevronDown aria-hidden="true" className="chev" /></summary>
                 {later.map((x) => (
                   <Line key={x.key} k={x.key} name={x.name} c={c}>
                     {x.next && <><ChannelIcon channel={x.next.channel} words={x.next.channelWords} /><Due at={x.next.at} c={c} /></>}

@@ -41,13 +41,19 @@ export function pushedFrom(mappings: (Mapping | null | undefined)[], line: { out
   return lineFrom(specs.find((s) => s.from) ?? specs[0] ?? line);
 }
 
-export const PATH_FIELDS = ["email", "phone", "linkedin", "handle", "name", "at", "kind", "text", "subject", "externalId"] as const;
+export const PATH_FIELDS = ["email", "phone", "linkedin", "handle", "name", "at", "kind", "text", "subject", "externalId", "account"] as const;
 type PathField = (typeof PATH_FIELDS)[number];
 export type Mapping = Partial<Record<PathField, string>> & {
   /** The list of events when one request carries several: a path to it, or `.` when the body itself is the list. */
   each?: string;
   /** What each kind of event is in the book; `*` is every other kind; `null` leaves a kind out. None: every event is `chat replied`. */
   lines?: Record<string, LineSpec | null>;
+  /**
+   * Whose each account of ours is, when the tool serves several (`account`: the path to the account the event came
+   * through, a LinkedIn account's id, a mailbox, a line): its value, then the member's key. An event of an account
+   * named here is that member's line; any other is the workspace's own.
+   */
+  owners?: Record<string, string>;
 };
 
 /** What a mapping read in one event. `ids` are exact keys; `handle` is the tool's own id of them, said with the channel. */
@@ -60,6 +66,9 @@ export type Mapped = {
   name: string | null;
   at: string | null;
   kind: string | null;
+  /** The account of ours the event came through, and the member the mapping says it is (`owners`). */
+  account: string | null;
+  owner: string | null;
   /** The line the book would keep, or null when the mapping leaves this kind out. */
   line: (LineSpec & { note: string }) | null;
 };
@@ -172,6 +181,7 @@ export function mapEvent(event: unknown, mapping: Mapping, door: string): Mapped
   const spec = lines ? (kind !== null && kind in lines ? lines[kind]! : "*" in lines ? lines["*"]! : defaultLine(door, kind)) : defaultLine(door, kind);
   const subject = get("subject");
   const gist = gistOf(get("text"));
+  const account = get("account")?.slice(0, 120) ?? null;
   return {
     externalId: get("externalId")?.slice(0, 200) ?? null,
     email: email && EMAIL.test(email) ? email : null,
@@ -181,6 +191,8 @@ export function mapEvent(event: unknown, mapping: Mapping, door: string): Mapped
     name: get("name")?.slice(0, VALUE_MAX) ?? null,
     at: momentOf(get("at")),
     kind,
+    account,
+    owner: (account !== null && Object.hasOwn(mapping.owners ?? {}, account) ? mapping.owners![account] : null) ?? null,
     line: spec ? { ...spec, note: `${spec.says}${subject ? ` (${plain(subject).slice(0, SUBJECT_MAX)})` : ""}${gist ? `: ${gist}` : ""}` } : null,
   };
 }
@@ -191,8 +203,8 @@ export function mappingOf(given: unknown): Mapping | string {
   const g = given as Record<string, unknown>;
   const out: Mapping = {};
   for (const [k, v] of Object.entries(g)) {
-    if (k === "lines") continue;
-    if (k !== "each" && !(PATH_FIELDS as readonly string[]).includes(k)) return `No field \`${k}\` in a mapping: ${PATH_FIELDS.join(", ")}, each, lines.`;
+    if (k === "lines" || k === "owners") continue;
+    if (k !== "each" && !(PATH_FIELDS as readonly string[]).includes(k)) return `No field \`${k}\` in a mapping: ${PATH_FIELDS.join(", ")}, each, lines, owners.`;
     if (typeof v !== "string" || !v.trim() || v.length > 400) return `\`${k}\` is a path of at most 400 characters.`;
     for (const piece of v.split(" | ").flatMap((a) => a.split(" + "))) if (!/^".*"$/.test(piece.trim()) && piece.trim() !== "." && !stepsOf(piece.trim())?.length) return `\`${k}\`: \`${piece.trim()}\` is not a path (written as the payload is: \`data.customer.email\`, \`answers[0].text\`, \`fields[type=email].value\`).`;
     out[k as PathField | "each"] = v.trim();
@@ -213,6 +225,11 @@ export function mappingOf(given: unknown): Mapping | string {
     }
     if (Object.keys(lines).length > 60) return "`lines` holds at most 60 kinds.";
     out.lines = lines;
+  }
+  if (g.owners !== undefined) {
+    const owners = Object.entries(typeof g.owners === "object" && g.owners !== null && !Array.isArray(g.owners) ? g.owners : { "": null });
+    if (!out.account || owners.length > 40 || owners.some(([id, member]) => !id || id.length > 120 || typeof member !== "string" || !/^[a-z0-9_-]{1,40}$/.test(member))) return "`owners` goes with `account` (the path to the account of yours an event came through): each account's value, then the key of the member whose account it is.";
+    out.owners = Object.fromEntries(owners) as Record<string, string>;
   }
   return out;
 }

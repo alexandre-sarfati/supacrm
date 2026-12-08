@@ -15,6 +15,7 @@ import { CopyLine } from "@/components/settings/copy-line";
 import { Keys } from "@/components/settings/keys";
 import { Team } from "@/components/settings/team";
 import { WorkspaceForm } from "@/components/settings/workspace-form";
+import { AutoAdd, DeleteWorkspace, ShortName, YourName } from "@/components/settings/workspace-admin";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Settings · ${PRODUCT.title}` };
@@ -41,11 +42,11 @@ export default async function Settings() {
 
   return (
     <AppShell tab="settings">
-      <div className="mx-auto max-w-[920px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
-        <header className="pb-[var(--s-5)]">
+      <div className="mx-auto max-w-[1040px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
+        <header className="pb-[var(--s-4)]">
           <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">Settings</h1>
           <p className="mt-1.5 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">Connect your assistant, bring your team, and see everything that fills your CRM.</p>
-          <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-1">
+          <nav aria-label="Sections" className="mt-3 flex flex-wrap gap-1 lg:hidden">
             {[["setup", "Connect your AI"], ["team", "Team"], ["sources", "Sources"], ["workspace", "Workspace"]].map(([id, title]) => (
               <a key={id} href={`#${id}`} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-[14px] text-ink-2 transition-colors hover:border-ink hover:text-ink pointer-coarse:py-2.5">{title}</a>
             ))}
@@ -161,6 +162,9 @@ export default async function Settings() {
 
         <Section id="workspace" title="Workspace" about={`Its name, and the time zone that decides when "today" starts.`}>
           <WorkspaceForm name={v.workspace.name} timezone={v.workspace.timezone} owner={v.me.owner} />
+          <ShortName slug={v.workspace.slug} owner={v.me.owner} />
+          <YourName name={v.me.name ?? ""} />
+          <AutoAdd on={v.workspace.autoAdd} owner={v.me.owner} />
           <Part title="Notifications">
             <ul className={list}>
               <li className={cn(row, "items-center")}>
@@ -174,6 +178,10 @@ export default async function Settings() {
               </li>
             </ul>
           </Part>
+        </Section>
+
+        <Section id="delete" title="Delete workspace" about="For the owner only.">
+          <DeleteWorkspace slug={v.workspace.slug} owner={v.me.owner} />
         </Section>
 
         <section aria-label="Account" className="border-t border-line py-7">

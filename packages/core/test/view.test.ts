@@ -26,6 +26,8 @@ const cfg: Config = {
   catalogue: JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "instances", "example", "rulebook.json"), "utf8")),
   sources: [],
   staleAfterMinutes: 60,
+  ranks: true,
+  autoAdd: false,
 };
 
 const account = (id: string, over: Partial<FeedPerson> = {}): FeedPerson => ({
@@ -137,8 +139,39 @@ describe("one person's view", () => {
     assert.deepEqual(p.timeline.map((l) => [l.kind, l.title]), [["signal", "Opened the checkout, did not pay"], ["touch", "Proposal sent: EUR 500 a month"], ["step", "Signed up"]]);
     assert.equal(p.timeline[0]!.detail, "2 times");
     assert.equal(p.timeline[1]!.detail, "by Alex");
-    assert.deepEqual(p.usage.map((u) => [u.value, u.label]), [["15", "invitations sent"], ["3", "messages sent"], ["2", "days from their AI"], ["yesterday", "last active"]]);
+    assert.deepEqual(p.usage.map((u) => [u.value, u.label]), [["15", "Invitations sent"], ["3", "Messages sent"], ["2", "Days from their AI"], ["yesterday", "Last active"]]);
     assert.deepEqual(p.links, [{ label: "Customer page", href: "/leads/a3" }]);
+  });
+
+  it("somebody with an account who is also reached elsewhere is one person, and the panel says their account: plan, charge, paid, since when, on the product's own host", async () => {
+    const store = await testStore();
+    const paying: FeedPerson = { ...account("t1"), paying: true, everPaid: true, money: { ...account("t1").money, mrrEur: 22, plan: { name: "Pro quarterly", months: 3, amount: 66, listAmount: 132, currency: "EUR", periodEnd: "2026-12-15T00:00:00Z", lastPaid: { amount: 79.2, at: "2026-09-15T00:00:00Z" }, paidBy: null }, nextCharge: { amountEur: 66, at: "2026-12-15T12:00:00Z", plan: "Pro quarterly" } } };
+    await store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [paying] }, NOW.toISOString());
+    const key = (await store.findPerson("shop:t1"))!;
+    // The same person seen by a campaign (their email) and by a messaging channel (their number): no second row.
+    const seen = async (lead: Record<string, unknown>, done: LogArgs["done"]) => (await log(store, cfg, { lead, done } as LogArgs, "alexandre", NOW)) as { ok: boolean; person: string };
+    const mail = await seen({ id: "c-1", email: "T1@acme.fr" }, { channel: "email", outcome: "replied", note: "Yes, send it", at: "2026-12-02T10:00:00Z" });
+    const chat = await seen({ id: "w-1", phone: "+33612345678" }, { channel: "whatsapp", outcome: "replied", note: "Call me", at: "2026-12-02T11:00:00Z" });
+    assert.deepEqual([mail, chat].map((x) => [x.ok, x.person]), [[true, key], [true, key]]);
+    assert.equal((await store.query("SELECT count(*)::int AS n FROM person", 1)).rows[0]!.n, 1);
+    assert.deepEqual((await store.query("SELECT DISTINCT person FROM record", 5)).rows, [{ person: key }], "every source's record sits under the one person");
+    const p = (await personView(store, { ...cfg, sources: [{ type: "feed", name: "shop", location: "https://admin.shop.example/api/feed" }] }, key, NOW))!;
+    assert.deepEqual(p.money.map((m) => [m.label, m.value]), [["Plan", "Pro quarterly"], ["Next charge", "€66 on 15 Dec"], ["Last paid", "€79 on 15 Sept"], ["Signed up", "20 Nov"]]);
+    assert.ok(p.usage.some((u) => u.label === "Last active"));
+    assert.deepEqual(p.timeline.filter((l) => l.kind === "touch").map((l) => l.channel).sort(), ["email", "whatsapp"]);
+    assert.deepEqual(p.links, [{ label: "Customer page", href: "https://admin.shop.example/leads/t1" }]);
+  });
+
+  it("a booking pushed as a line and as a signal is one line of the story, and the reason says it once", async () => {
+    const store = await testStore();
+    await store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [account("b1")] }, NOW.toISOString());
+    const at = "2026-12-02T15:01:41.337Z";
+    const out = (await log(store, cfg, { person: "shop:b1", done: { channel: "meeting", outcome: "booked", at, externalId: "calcom:8EDown3mkSTX1G7KFbofV6", collected: true, note: "Booked: 2026-12-04 11:30 Europe/Paris with Alex (outreach, cal.com booking 8EDown3mkSTX1G7KFbofV6)" }, signal: { source: "calendar", kind: "call_booked", at, detail: "Booked 2026-12-04 11:30 Europe/Paris with Alex (outreach, cal.com booking 8EDown3mkSTX1G7KFbofV6)" } } as LogArgs, "alexandre", NOW)) as { ok: boolean };
+    assert.equal(out.ok, true, JSON.stringify(out));
+    const p = (await personView(store, cfg, "shop:b1", NOW))!;
+    assert.deepEqual(p.timeline.filter((l) => /book/i.test(l.title)).map((l) => l.kind), ["touch"]);
+    assert.match(p.score.why, /Call booked on 2 Dec for 4 Dec, 11:30 with Alex$/);
+    assert.doesNotMatch(p.score.why, /\(|cal\.com|Europe/);
   });
 
   it("answers to every key a person ever had, and to nobody with null", async () => {

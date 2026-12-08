@@ -55,6 +55,19 @@ export interface Config {
    * replaces, which still posts). The first pass after it is turned on tells nothing older than itself.
    */
   notify?: { enabled?: boolean; webhookEnv: string; alertsWebhookEnv?: string; morningHour?: number; eveningHour?: number; language?: string };
+  /**
+   * THE WORKSPACE HAS A RANKING VOCABULARY OF ITS OWN (its catalogue: stages, fit, plays, who is a customer): the two
+   * tools' answers then carry it (`standing`, `play`, the reasons, the customer's proofs) and enforce its rules. A
+   * workspace without one gets plain answers: who, what was said, the reminder. Given as written (`ranks`), else
+   * read from the catalogue: one that defines anything ranks.
+   */
+  ranks: boolean;
+  /**
+   * "Add new people automatically": a channel's event that names somebody the book does not hold, by a real identity
+   * (an email address, a phone number, a profile address) and not from a sender no person reads, adds them
+   * (`book/any.ts`). Off when left out: a workspace made before the setting keeps its strangers under To confirm.
+   */
+  autoAdd: boolean;
 }
 
 /** Whether this instance posts to its team at all. */
@@ -80,6 +93,8 @@ export function configOf(w: Pick<Workspace, "config" | "members">): Config {
     staleAfterMinutes: c.staleAfterMinutes ?? 60,
     ...(c.channels ? { channels: c.channels } : {}),
     notify: c.notify,
+    ranks: c.ranks ?? Object.keys(c.catalogue ?? {}).length > 0,
+    autoAdd: c.autoAdd === true,
   };
 }
 

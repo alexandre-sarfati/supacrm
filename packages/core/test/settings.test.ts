@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
-import { createKey, createWorkspace, membersOfEmail, verifyKey, workspace } from "@gtmsync/db";
+import { asset, createKey, createWorkspace, membersOfEmail, putAsset, Store, verifyKey, workspace } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import type { Caller, Db } from "@gtmsync/db";
 import { handle } from "../src/http/app.ts";
@@ -117,5 +117,56 @@ describe("Settings", () => {
     assert.equal((await verifyKey(t.d, read))!.member, null);
     const gone = sessionCookie({ workspace: t.id, member: "ghost" }).split(";")[0]!;
     assert.deepEqual(await settingsAct(gone, { do: "createKey", label: "Mine" }, t.d), { ok: false, message: "Your session ended. Sign in again." });
+  });
+
+  it("renames you, changes the short name and keeps the old one answering", async () => {
+    const t = await team();
+    assert.deepEqual(await settingsAct(t.member, { do: "renameSelf", name: "Benjamin" }, t.d), { ok: true });
+    assert.equal((await workspace(t.d, t.id))!.members.find((m) => m.key === "ben")!.name, "Benjamin");
+    assert.equal((await settingsAct(t.member, { do: "renameSelf", name: " " }, t.d)).ok, false);
+
+    assert.deepEqual(await settingsAct(t.member, { do: "slug", slug: `${t.slug}-x` }, t.d), { ok: false, message: "Only the owner can change this." });
+    assert.equal((await settingsAct(t.owner, { do: "slug", slug: "Not A Slug" }, t.d)).ok, false);
+    assert.equal((await settingsAct(t.owner, { do: "slug", slug: "settings" }, t.d)).ok, false, "a reserved word");
+    const other = await team();
+    assert.equal((await settingsAct(t.owner, { do: "slug", slug: other.slug }, t.d)).ok, false, "another workspace's");
+    await putAsset(t.d, t.id, "people/a.webp", "image/webp", Buffer.from("x"));
+    const next = `${t.slug}-new`;
+    assert.deepEqual(await settingsAct(t.owner, { do: "slug", slug: next }, t.d), { ok: true });
+    assert.equal((await workspace(t.d, next))!.id, t.id);
+    assert.equal((await workspace(t.d, t.slug))!.id, t.id, "the old short name still answers");
+    assert.ok(await asset(t.d, t.slug, "people/a.webp"), "a file's old address too");
+    assert.equal((await settingsAct(other.owner, { do: "slug", slug: t.slug }, t.d)).ok, false, "an old short name stays this workspace's");
+    assert.deepEqual(await settingsAct(t.owner, { do: "slug", slug: t.slug }, t.d), { ok: true }, "going back to it");
+    assert.equal((await workspace(t.d, t.slug))!.slug, t.slug);
+    assert.equal((await workspace(t.d, next))!.id, t.id);
+  });
+
+  it("switches adding new people, the owner only", async () => {
+    const t = await team();
+    const s = await settingsScreen(t.owner, t.d);
+    assert.ok("settings" in s && s.settings.workspace.autoAdd === false, "off for a workspace that never set it");
+    assert.equal((await settingsAct(t.member, { do: "autoAdd", on: true }, t.d)).ok, false);
+    assert.deepEqual(await settingsAct(t.owner, { do: "autoAdd", on: true }, t.d), { ok: true });
+    assert.equal((await workspace(t.d, t.id))!.config.autoAdd, true);
+  });
+
+  it("deletes the workspace for its owner only, its short name typed, every row and key gone", async () => {
+    const t = await team();
+    const key = await createKey(t.d, t.id, "alex", "Mine");
+    const store = new Store(t.d, t.id);
+    await store.saveLead({ source: "founder", sourceId: "a@x.example", name: "A", email: "a@x.example" }, new Date().toISOString());
+    await settingsAct(t.owner, { do: "slug", slug: `${t.slug}-b` }, t.d);
+    assert.deepEqual(await settingsAct(t.member, { do: "deleteWorkspace", confirm: `${t.slug}-b` }, t.d), { ok: false, message: "Only the owner can change this." });
+    assert.equal((await settingsAct(t.owner, { do: "deleteWorkspace", confirm: "T" }, t.d)).ok, false, "the name typed wrong");
+    assert.equal((await settingsAct(t.owner, { do: "deleteWorkspace", confirm: t.slug }, t.d)).ok, false, "an old short name is not it");
+    assert.ok(await workspace(t.d, t.id));
+    assert.deepEqual(await settingsAct(t.owner, { do: "deleteWorkspace", confirm: `${t.slug}-b` }, t.d), { ok: true, deleted: true });
+    assert.equal(await workspace(t.d, t.id), null);
+    assert.equal(await workspace(t.d, t.slug), null, "its old short name is free again");
+    assert.equal(await verifyKey(t.d, key), null);
+    const left = await t.d.pool.query("SELECT count(*)::int AS n FROM record WHERE workspace_id=$1 UNION ALL SELECT count(*)::int FROM member WHERE workspace_id=$1", [t.id]);
+    assert.deepEqual(left.rows.map((r) => r.n), [0, 0]);
+    assert.deepEqual(await settingsScreen(t.owner, t.d), { redirect: "/login?next=%2Fsettings" });
   });
 });

@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { createKey, createWorkspace, issueOpenTicket, putAsset, redeemLoginLink, redeemOpenTicket, Store } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
+import { PRODUCT } from "@gtmsync/rules/product";
 import { loadInstance } from "../src/config.ts";
 import { handle, screen } from "../src/http/app.ts";
 import { embeddedSession, readOnlySession } from "../src/http/settings.ts";
 import { configOf } from "../src/config.ts";
-import { handleOf, ownerKeyOf, sumWords } from "../src/view/board.ts";
+import { handleOf, nameOf, ownerKeyOf, sumWords } from "../src/view/board.ts";
+import { textWithoutIds } from "../src/view/words.ts";
 import { account, NOW } from "./connectors/book.ts";
 
 // The product over HTTP, on a workspace made from the example instance (instances/example/): the keys, the views, the
@@ -109,13 +111,13 @@ describe("over HTTP", () => {
     assert.equal((await call("/login", { method: "POST", body: new URLSearchParams({ key: "nope" }) })).status, 401);
 
     // The tools: a member's key only. A read key is refused, a cookie never writes, nobody is told where to sign in.
-    assert.equal((await rpc(look, "gtmsync_ask", {})).status, 403);
+    assert.equal((await rpc(look, "supacrm_ask", {})).status, 403);
     assert.equal((await call("/mcp", { method: "POST", headers: { cookie: typed.headers.get("set-cookie")!.split(";")[0]! } })).status, 401, "a cookie never writes");
     const nobody = await call("/mcp", { method: "POST" });
     assert.match(nobody.headers.get("www-authenticate")!, /resource_metadata="https:\/\/book\.example\.com\/\.well-known\/oauth-protected-resource"/);
-    const wrote = await rpc(own, "gtmsync_log", { person: "a1@acme.fr", next: { channel: "call", due: "2026-12-04", what: "Call" } });
+    const wrote = await rpc(own, "supacrm_log", { person: "a1@acme.fr", next: { channel: "call", due: "2026-12-04", what: "Call" } });
     assert.equal(((await wrote.json()) as { result: { isError?: boolean } }).result.isError, undefined);
-    const todo = JSON.parse(((await (await rpc(own, "gtmsync_ask", {})).json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { todo: { who: string; next: { owner: string } }[] };
+    const todo = JSON.parse(((await (await rpc(own, "supacrm_ask", {})).json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { todo: { who: string; next: { owner: string } }[] };
     assert.equal(todo.todo.find((t) => t.who.includes("Person a1"))!.next.owner, "alexandre", "the line is signed with the key's member");
     assert.deepEqual(Object.keys(((await (await call("/view/last-touches", { key: look })).json()) as { accounts: object }).accounts), []);
 
@@ -123,7 +125,12 @@ describe("over HTTP", () => {
     type Lines = { total: number; theirs: number; found: number; ways: { way: string; count: number }[]; lines: { name: string; theirs: boolean; key: string }[] };
     assert.equal((await call("/view/activity")).status, 401);
     assert.equal(((await (await call("/view/activity", { key: look })).json()) as Lines).total, 0, "a reminder is not something that happened");
-    const said = await rpc(own, "gtmsync_log", { person: "a1@acme.fr", done: { channel: "email", outcome: "replied", note: "Yes, send it over." } });
+    // The names installs made before the rename still call: answered, never listed, and a person's words are left alone.
+    const old = (await (await rpc(own, "gtmsync_ask", { person: "a1@acme.fr" })).json()) as { result: { isError?: boolean; content: { text: string }[] } };
+    assert.equal(old.result.isError, undefined);
+    assert.match(old.result.content[0]!.text, /a1@acme\.fr/);
+    assert.equal(PRODUCT.current(`{"name":"gtmsync_log","arguments":{"note":"she said \\"name\\": \\"gtmsync_ask\\" and gtmsync_log"}}`), `{"name":"supacrm_log","arguments":{"note":"she said \\"name\\": \\"gtmsync_ask\\" and gtmsync_log"}}`);
+    const said = await rpc(own, "supacrm_log", { person: "a1@acme.fr", done: { channel: "email", outcome: "replied", note: "Yes, send it over." } });
     assert.equal(((await said.json()) as { result: { isError?: boolean } }).result.isError, undefined);
     const lines = (await (await call("/view/activity", { key: look })).json()) as Lines;
     assert.deepEqual([lines.total, lines.theirs, lines.found, lines.lines[0]!.name, lines.lines[0]!.theirs], [1, 1, 1, "Person a1", true]);
@@ -134,13 +141,25 @@ describe("over HTTP", () => {
     assert.ok("tab" in feed && feed.tab === "activity" && feed.activity.lines.length === 1 && feed.person?.header.name === "Person a1", "the Activity page and the open person");
     assert.equal(((await (await call("/view/people?q=a3", { key: look })).json()) as { rows: { name: string }[] }).rows[0]!.name, "Person a3");
     for (const col of [...(b.columns as { sum: unknown }[]), b.won as { sum: unknown }]) assert.ok(col.sum === null || typeof col.sum === "string", "a stage says what is on its table, or null");
-    assert.equal(sumWords([{ currency: "EUR", amount: 1440 }, { currency: "USD", amount: 38400 }, { currency: "EUR", amount: 60 }, { currency: "USD", amount: 0 }]), "$38,400 + €1,500");
+    assert.equal(sumWords([{ currency: "EUR", amount: 1440 }, { currency: "USD", amount: 38400 }, { currency: "EUR", amount: 60 }, { currency: "USD", amount: 0 }]), "$38,400 · €1,500");
     assert.equal(sumWords([]), null);
+    // A page draws no tool's own id, and a name stored in capitals reads as a name.
+    assert.equal(textWithoutIds("One follow-up in thread 1a23c6a45eb23b71 if no answer (thread 1a23c6a45eb23b71), send the draft r-110077712345 today"), "One follow-up if no answer, send the draft today");
+    assert.equal(textWithoutIds("Check Gmail thread 1a23c6a2d886b46f for his answer."), "Check Gmail for his answer.");
+    assert.equal(nameOf({ name: null, email: "marie.dupont@atelier.example" }), "Marie Dupont");
+    assert.equal(nameOf({ name: "hello@atelier.example", email: "hello@atelier.example", company: "Atelier Onze" }), "Atelier Onze");
+    assert.equal(nameOf({ name: null, email: "j.smith42@atelier.example" }), "j.smith42@atelier.example");
+    assert.equal(textWithoutIds("Setting up for Klose (thread 1a23c6a45eb23b71, message 1a23c6a45eb23b72)"), "Setting up for Klose");
+    assert.equal(textWithoutIds("Booked a call on 7 Dec (Booked 2026-12-08 11:30 Europe/Paris with Alex (outreach, cal.com booking 8EDown3mkSTX1G7KFbofV6))"), "Booked a call on 7 Dec (Booked 8 Dec, 11:30 with Alex (outreach))");
+    assert.equal(textWithoutIds("2026-12-08T11:30:00.000Z"), "2026-12-08T11:30:00.000Z", "a date field is left as it is");
+    assert.equal(textWithoutIds("Call at 12:00 about the thread of 2026, 40 messages"), "Call at 12:00 about the thread of 2026, 40 messages");
+    assert.equal(nameOf({ name: "Thomas LURME", email: null }), "Thomas Lurme");
+    assert.equal(nameOf({ name: "AJ Li", email: null }), "AJ Li");
 
     // A WORKSPACE THAT READS NO PRODUCT speaks plainly: New, Proposal, no word about an account nobody has; and a yes wins.
     const plain = await hosted({ empty: true });
     type Plain = { product: boolean; columns: { id: string; title: string; count: number; shown: { name: string; stage: string; movedFrom: string | null }[] }[]; won: { count: number; sum: string | null; shown: { name: string; amount: string | null }[] }; entrances: { title: string }[] };
-    const log = async (args: unknown) => assert.equal(((await (await plain.rpc(plain.own, "gtmsync_log", args)).json()) as { result: { isError?: boolean } }).result.isError, undefined);
+    const log = async (args: unknown) => assert.equal(((await (await plain.rpc(plain.own, "supacrm_log", args)).json()) as { result: { isError?: boolean } }).result.isError, undefined);
     await log({ lead: { name: "Jane Doe", email: "jane@example.org" }, done: { channel: "email", outcome: "proposed", proposal: { amount: 900, currency: "CHF", per: "once", scope: "A year for the team." }, at: "2026-12-01T09:00:00Z" } });
     await log({ lead: { name: "John Roe", email: "john@example.org" }, done: { channel: "email", outcome: "sent", note: "Hello John." } });
     const open = (await (await plain.call("/view/board", { key: plain.look })).json()) as Plain;
@@ -153,9 +172,36 @@ describe("over HTTP", () => {
     const team = [{ key: "alexandre", name: "Alex Founder", emails: [] }, { key: "ben", name: "Ben Second", emails: [] }, { key: "b2", name: "Ben Third", emails: [] }];
     assert.deepEqual(["alex", "alexandre", "ben", "b2", "nobody", null].map((said) => ownerKeyOf(team, said)), ["alexandre", "alexandre", "ben", "b2", "nobody", null]);
     assert.deepEqual(team.map((o) => handleOf(team, o)), ["alex", "ben", "b2"]);
-    assert.equal(sumWords([{ currency: "EUR", amount: 500, per: "month" }, { currency: "EUR", amount: 900, per: "once" }, { currency: "USD", amount: 40, per: "month" }])?.replace(/\s/g, " "), "€500/mo + $40/mo + €900");
+    assert.equal(sumWords([{ currency: "EUR", amount: 500, per: "month" }, { currency: "EUR", amount: 900, per: "once" }, { currency: "USD", amount: 40, per: "month" }])?.replace(/\s/g, " "), "€500/mo · $40/mo · €900");
     assert.equal(b.product, true, "a book that holds accounts keeps the product's words");
     assert.equal(b.columns[0].title, "To contact");
+  });
+
+  it("an old address of one person opens them on the board; an unknown one is a search, never a dead end", async () => {
+    const { call, look, store } = await hosted();
+    const cookie = (await call(`/open?token=${look}&next=/pipeline`)).headers.get("set-cookie")!.split(";")[0]!;
+    const page = (path: string, signedIn = true) => call(path, { headers: { accept: "text/html", ...(signedIn ? { cookie } : {}) } });
+    const key = (await store.findPerson("shop:a3"))!;
+    const there = `/pipeline?p=${encodeURIComponent(key)}`;
+    // The product's own id (what its pages and emails link with), the key, an email: every shape, one person.
+    for (const path of ["/leads/a3", "/lead/a3/", "/person/a3", "/p/a3", "/people/a3", "/customers/a3", `/leads/${encodeURIComponent(key)}`, "/person/a3%40acme.fr", "/p/A3%40ACME.fr"]) {
+      const res = await page(path);
+      assert.deepEqual([res.status, res.headers.get("location")], [303, there], path);
+    }
+    // Signed out: the sign-in first, then back to the same address.
+    const out = await page("/leads/a3", false);
+    assert.deepEqual([out.status, out.headers.get("location")], [303, `/login?next=${encodeURIComponent("/leads/a3")}`]);
+    // Nobody by that id: the 404 with the search filled in and the way back, and no line under the card.
+    const none = await page("/leads/zz%22nobody");
+    const html = await none.text();
+    assert.equal(none.status, 404);
+    assert.match(html, /<form method="get" action="\/people" role="search">/);
+    assert.match(html, /name="q" value="zz&quot;nobody"/);
+    assert.match(html, /href="\/pipeline"/);
+    assert.doesNotMatch(html, /Privacy|never writes/);
+    // Any other lost address: the same page, the search empty. A script is answered in JSON as before.
+    assert.match(await (await page("/no/such/page")).text(), /name="q" value=""/);
+    assert.deepEqual([(await call("/leads/a3", { key: look })).status, (await call("/leads/a3", { key: look })).headers.get("location")], [404, null]);
   });
 
   it("serves a workspace's photos to anybody, its health to its keys, and nothing of another workspace", async () => {
@@ -173,14 +219,14 @@ describe("over HTTP", () => {
     await b.store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [account("only-b")] }, NOW.toISOString());
     assert.equal((await a.call("/view/person?p=shop:only-b", { key: a.own })).status, 404, "a's key never reads b's person");
     assert.equal((await b.call("/view/person?p=shop:only-b", { key: b.look })).status, 200);
-    const sql = JSON.parse(((await (await a.rpc(a.own, "gtmsync_ask", { sql: "SELECT count(*) AS n FROM person" })).json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { rows: { n: number }[] };
+    const sql = JSON.parse(((await (await a.rpc(a.own, "supacrm_ask", { sql: "SELECT count(*) AS n FROM person" })).json()) as { result: { content: { text: string }[] } }).result.content[0]!.text) as { rows: { n: number }[] };
     assert.equal(sql.rows[0]!.n, 3, "the assistant's own SELECT counts its workspace alone");
   });
 
   it("keeps a person's photo as a file of the workspace under a name nobody can guess, shows it, and drops it on `none`", async () => {
     const { call, rpc, own, look, slug } = await hosted();
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("an invented picture")]);
-    const refused = async (avatar: string) => ((await (await rpc(own, "gtmsync_log", { person: "shop:a3", facts: { avatar, source: "their profile page" } })).json()) as { result: { isError?: boolean } }).result.isError === true;
+    const refused = async (avatar: string) => ((await (await rpc(own, "supacrm_log", { person: "shop:a3", facts: { avatar, source: "their profile page" } })).json()) as { result: { isError?: boolean } }).result.isError === true;
     assert.equal(await refused("https://media.example/photo.jpg"), true, "the address of an image elsewhere is refused: it expires");
     assert.equal(await refused(`data:image/png;base64,${jpeg.toString("base64")}`), true, "the bytes are not the image the address says");
     const header = async () => ((await (await call("/view/person?p=shop:a3", { key: look })).json()) as { header: { avatar: string | null } }).header;
@@ -216,7 +262,7 @@ describe("over HTTP", () => {
     const again = new URL((await answer(own)).headers.get("location")!);
     const tokens = (await (await trade({ ...code, code: again.searchParams.get("code")!, code_verifier: verifier })).json()) as { access_token: string; refresh_token: string };
     const mcp = (token: string) => call("/mcp", { method: "POST", key: token, headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
-    assert.deepEqual(((await (await mcp(tokens.access_token)).json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name), ["gtmsync_ask", "gtmsync_log"]);
+    assert.deepEqual(((await (await mcp(tokens.access_token)).json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name), ["supacrm_ask", "supacrm_log"]);
     const fresh = (await (await trade({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })).json()) as { access_token: string; refresh_token: string };
     assert.equal((await trade({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })).status, 400, "a refresh token is traded once");
     assert.equal((await mcp(fresh.access_token)).status, 200);

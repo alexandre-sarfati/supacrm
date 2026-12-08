@@ -11,7 +11,7 @@ import { configOf, loadInstance } from "./config.ts";
 import { pass } from "./http/app.ts";
 import { buildServer } from "./mcp/server.ts";
 
-const USAGE = `${PRODUCT.name} migrate
+const USAGE = `pnpm cli migrate
   workspace <slug> --from <instance folder>      make or update a workspace from its files (config, catalogue, sources, photos)
   key <slug> <member|read> [--label text]        a member's personal key, or the workspace's read key: shown once
   keys <slug> | revoke <slug> --label text

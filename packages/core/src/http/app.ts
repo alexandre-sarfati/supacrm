@@ -33,6 +33,7 @@ import { linkedinPush } from "../connectors/linkedin.ts";
 import { signedBy } from "../connectors/signed.ts";
 import type { PushedCall } from "../connectors/calls.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
+import { personPath } from "@gtmsync/rules";
 import { takePush } from "../book/push.ts";
 import { doorKey, doorsSecret, settleStrangers, takeAny, vendorSecretName } from "../book/any.ts";
 import { accountFeedOf } from "../book/detail.ts";
@@ -61,7 +62,7 @@ import type { PageQuery } from "../web/page.ts";
 import { challenge, CORS, json, oauth, originOf, resourceOf } from "./oauth.ts";
 import { allowed, lastGood, redis, touched } from "./redis.ts";
 import { DOOR_CALLS, ipOf, loginAt, login, localPath } from "./login.ts";
-import { BLIND, shell } from "./pages.ts";
+import { BLIND, esc, shell } from "./pages.ts";
 import { embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
 import { approve } from "./approve.ts";
 import { measure, mcpClientOf } from "./measure.ts";
@@ -197,9 +198,9 @@ async function mcp(c: Ctx, req: Request): Promise<Response> {
   // A write changes the book: what Redis kept of it is stale from now. A read costs one counter more; simpler than asking each tool.
   // Settings says when each member's assistant last called (at most one write a minute).
   const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), await c.env()).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
-  const sent = await req.clone().text();
+  const sent = PRODUCT.current(await req.text());
   if (first) measure("first_mcp_call", { client: mcpClientOf(sent) });
-  const res = await transport.handleRequest(req);
+  const res = await transport.handleRequest(new Request(req.url, { method: req.method, headers: req.headers, ...(req.method === "GET" || req.method === "HEAD" ? {} : { body: sent }) }));
   if (sent.includes(`"${PRODUCT.tool.log}"`)) await touched(c.store.workspace);
   for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
   return res;
@@ -370,7 +371,34 @@ async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
 
 /** A person at a browser asked for a page (not a script, not an assistant): the answer is a page too. */
 const wantsPage = (req: Request) => (req.headers.get("accept") ?? "").includes("text/html");
-const lost = () => shell("Nobody lives here", `${BLIND}<h1>Nobody lives <em>at this address.</em></h1><p>The page moved, or the link has a typo. Everyone you talk to is still in your book, safe.</p><p><a class="go" href="/pipeline">See everyone</a></p>`, 404);
+/**
+ * NOBODY HERE, NEVER A DEAD END: the search of the book, filled with what the address asked for, and the way back to
+ * the pipeline. No line under the card: this page sells nothing.
+ */
+const lost = (asked = "") =>
+  shell(
+    "Nobody lives here",
+    `${BLIND}<h1>Nobody lives <em>at this address.</em></h1><p>${asked ? `Nobody in your book answers to <code>${esc(asked)}</code>.` : "The page moved, or the link has a typo."} Everyone you talk to is still in your book: find them by name, email or number.</p><form method="get" action="/people" role="search"><label>Find a person<input type="search" name="q" value="${esc(asked)}" maxlength="100" placeholder="A name, an email, a number" autofocus></label><p><button>Search</button></p></form><p><a href="/pipeline">Back to the pipeline</a></p>`,
+    404,
+    {},
+    "",
+    false,
+  );
+
+/**
+ * AN OLD ADDRESS OF ONE PERSON (`/leads/<id>`, `/person/<id>`, `/p/<id>`: what a product's own pages, an email or an
+ * older board linked to). The id is a key, an old key, an email, a profile, or the account's id in the product.
+ */
+const OLD_PERSON = /^\/(?:leads?|persons?|people|p|pipeline|contacts?|customers?)\/([^/]+)\/?$/;
+function oldPersonRef(path: string): string | null {
+  const m = OLD_PERSON.exec(path);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]!).trim().slice(0, 200) || null;
+  } catch {
+    return null;
+  }
+}
 
 export async function handle(req: Request, d: Db = db()): Promise<Response> {
   try {
@@ -436,7 +464,14 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
     }
     // A session names a member who may have left since: nobody (ctxOf).
     const c = who ? await ctxOf(d, who) : null;
+    const old = browser ? oldPersonRef(path) : null;
+    // Signed out, an old address signs in first and comes back: whose book it is decides who lives there.
+    if (old && !c) return new Response(null, { status: 303, headers: { location: loginAt(path) } });
     if (!c) return browser && !path.startsWith("/view/") ? lost() : new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+    if (old) {
+      const key = (await c.store.findPerson(old)) ?? (await c.store.findAccount(old));
+      return key ? new Response(null, { status: 303, headers: { location: personPath(key) } }) : lost(old);
+    }
 
     if (path === "/mcp") return await mcp(c, req);
     if (get && path === "/health") return json(await health(c.store, c.cfg, now, await c.env()));

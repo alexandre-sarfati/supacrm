@@ -61,9 +61,10 @@ rotating keys): `docs/runbook.md`.
 ## Name and words
 
 **supacrm**, lowercase, in a sentence, a page title and the wordmark (`PRODUCT.title`, `PRODUCT.logo`). The identifiers
-keep `gtmsync` until the rename (docs/rename.md): code, URLs, the CLI, packages (`@gtmsync/*`), the MCP server's key and
-its tools (`gtmsync_ask`, `gtmsync_log`); `GTMSYNC_` for variables; `~/.gtmsync/`, `~/.gtmsync-cloud/` for local data;
-the Keychain service `gtmsync`.
+keep `gtmsync` until the rename (docs/rename.md): code, packages (`@gtmsync/*`), the kit's MCP server key;
+`GTMSYNC_` for variables; `~/.gtmsync/`, `~/.gtmsync-cloud/` for local data;
+the Keychain service `gtmsync`. The tools are `supacrm_ask` and `supacrm_log` (`PRODUCT.tool`); a call under their old
+names (`gtmsync_ask`, `gtmsync_log`) is still answered and never listed (`PRODUCT.current`).
 
 | We say | We never say |
 |---|---|

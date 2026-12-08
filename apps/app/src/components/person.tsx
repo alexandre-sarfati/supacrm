@@ -35,7 +35,7 @@ function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
     <dl className="divide-y divide-row overflow-hidden rounded-lg border border-row bg-surface">
       {rows.map(([k, v], i) => (
         <div key={`${k}-${i}`} className="flex items-baseline justify-between gap-4 px-3 py-1.5 text-[13px]">
-          <dt className="shrink-0 text-ink-2">{k}</dt>
+          <dt className="shrink-0 text-ink-2">{k.slice(0, 1).toUpperCase() + k.slice(1)}</dt>
           <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{v}</dd>
         </div>
       ))}
@@ -70,13 +70,14 @@ function Head({ l }: { l: TimelineLine }) {
 }
 
 /** One thing that happened per line: its tool's tile with an arrow for who it came from, the line in the page's voice, the day; a click on the row opens the whole note. */
-function Story({ lines, day }: { lines: TimelineLine[]; day: (iso: string) => string }) {
+function Story({ rows, day }: { rows: Row[]; day: (iso: string) => string }) {
   return (
     <ol className="story">
-      {lines.map((l, i) => {
+      {rows.map((l, i) => {
+        if ("group" in l) return <Talk key={`${l.group[0]!.at}-${i}`} lines={l.group} day={day} />;
         const Dir = l.from === "them" ? ArrowDownLeft : l.from === "us" && l.kind === "touch" ? ArrowUpRight : null;
         return (
-          <li key={`${l.at}-${i}`} data-way={markOfLine(l)} data-from={l.from}>
+          <li key={`${l.at}-${i}`} data-way={markOfLine(l)} data-from={l.from} data-said={l.said ? "" : undefined}>
             <span className="story-tile">
               <Tile way={markOfLine(l)} size={24} />
               {Dir && <span className="story-dir" title={l.from === "them" ? "From them" : "From you"}><Dir aria-hidden="true" /></span>}
@@ -113,14 +114,58 @@ function Story({ lines, day }: { lines: TimelineLine[]; day: (iso: string) => st
   );
 }
 
+/** Channels where one talk is many short lines: a day of them reads as one row. */
+const CHATTY = new Set(["whatsapp", "linkedin", "chat"]);
+type Row = TimelineLine | { group: TimelineLine[] };
+
+/** The story as rows: consecutive messages of one day on one chatty channel are one row, opened on demand; everything else is its own. */
+function rowsOf(lines: TimelineLine[], day: (iso: string) => string): Row[] {
+  const rows: Row[] = [];
+  for (let i = 0; i < lines.length; ) {
+    const l = lines[i]!;
+    let j = i + 1;
+    if (l.kind === "touch" && l.quoted && l.channel && CHATTY.has(l.channel)) while (j < lines.length && lines[j]!.kind === "touch" && lines[j]!.quoted && lines[j]!.channel === l.channel && markOfLine(lines[j]!) === markOfLine(l) && day(lines[j]!.at) === day(l.at)) j++;
+    rows.push(j - i > 1 ? { group: lines.slice(i, j) } : l);
+    i = j;
+  }
+  return rows;
+}
+
+/** A day's messages on one channel as one row: how many, the fullest thing said (their words first), and every line behind it. */
+function Talk({ lines, day }: { lines: TimelineLine[]; day: (iso: string) => string }) {
+  const first = lines[0]!;
+  const way = markOfLine(first);
+  // What the day was about: the fullest thing they said, else the fullest thing we did ("ok" says nothing of a day).
+  const fullest = (of: TimelineLine[]) => of.reduce<TimelineLine | undefined>((best, l) => (l.quote && l.quote.length > (best?.quote?.length ?? 0) ? l : best), undefined);
+  const gist = fullest(lines.filter((l) => l.from === "them")) ?? fullest(lines);
+  const theirs = lines.some((l) => l.from === "them");
+  return (
+    <li data-way={way} data-from={theirs ? "them" : "us"} data-said={lines.some((l) => l.said) ? "" : undefined}>
+      <span className="story-tile"><Tile way={way} size={24} /></span>
+      <details className="story-line">
+        <summary>
+          <span className="block min-w-0">
+            <span className={cn("block text-ink", theirs && "font-semibold")}>{lines.length} messages on {markOf(way).name}</span>
+            {gist?.quote && <q className="story-quote">{gist.quote}</q>}
+          </span>
+          <ChevronDown aria-hidden="true" className="story-chev" />
+        </summary>
+        <Story rows={lines} day={day} />
+      </details>
+      <time dateTime={first.at}>{day(first.at)}</time>
+    </li>
+  );
+}
+
 function Stories({ lines, day }: { lines: TimelineLine[]; day: (iso: string) => string }) {
+  const rows = rowsOf(lines, day);
   return (
     <>
-      <Story lines={lines.slice(0, STORY_VISIBLE)} day={day} />
-      {lines.length > STORY_VISIBLE && (
+      <Story rows={rows.slice(0, STORY_VISIBLE)} day={day} />
+      {rows.length > STORY_VISIBLE && (
         <details data-rest className={cn(more, "mt-2")}>
           <summary className="inline-flex min-h-8 cursor-pointer items-center">Show all {lines.length}</summary>
-          <Story lines={lines.slice(STORY_VISIBLE)} day={day} />
+          <Story rows={rows.slice(STORY_VISIBLE)} day={day} />
         </details>
       )}
     </>
@@ -174,6 +219,9 @@ function Panel({ p }: { p: PersonView }) {
   const has = (kind: ContactView["kind"]) => p.contact.points.some((c) => c.kind === kind);
   const bare = (kind: ContactView["kind"], value: string | null, href: string): ContactView[] => (value && !has(kind) ? [{ kind, value, href, best: true, whatsapp: false, seen: [], heldBy: [] }] : []);
   const ids = [...p.contact.points, ...bare("email", h.email, `mailto:${h.email}`), ...bare("phone", h.phone, `tel:${(h.phone ?? "").replace(/[^+\d]/g, "")}`), ...bare("linkedin", h.linkedinUrl ? "LinkedIn" : null, h.linkedinUrl ?? "")];
+  // WhatsApp's internal id of their chat is for a tool, not a person: with a phone number beside it, it is folded.
+  const fold = (c: ContactView) => c.kind === "whatsapp" && ids.some((o) => o.kind === "phone");
+  const [shownIds, foldedIds] = [ids.filter((c) => !fold(c)), ids.filter(fold)];
   // Their ring: the ways you actually talk, newest first; nobody talked to yet wears the ways you could.
   const talked = [...new Set(p.timeline.filter((l) => l.kind === "touch").map(markOfLine))];
   const ways = talked.length ? talked : [...new Set(ids.map((c) => KIND_WAY[c.kind]).filter((w) => w !== "site"))];
@@ -187,7 +235,7 @@ function Panel({ p }: { p: PersonView }) {
     <>
       <div className="px-5 pt-1 pb-4">
         <div className="flex items-center gap-3.5">
-          <Ringed name={h.name} ways={ways} size={52} src={h.avatar && safeHref(h.avatar)} ring className="draw" />
+          <Ringed name={h.name} ways={ways} size={52} src={h.avatar && safeHref(h.avatar)} />
           <div className="min-w-0">
             <h2 className="text-[18px] leading-6 font-semibold tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{h.name}</h2>
             {h.sub && <p className="text-[13.5px] leading-5 text-ink-2">{h.sub}</p>}
@@ -205,7 +253,13 @@ function Panel({ p }: { p: PersonView }) {
           <CopyButton text={ask} />
         </p>
         <div className="mt-3">
-          {ids.length > 0 ? <Ids points={ids} day={day} /> : muted("No email, number or profile yet. Your assistant adds each one the moment it sees it.")}
+          {ids.length > 0 ? <Ids points={shownIds} day={day} /> : muted("No email, number or profile yet. Your assistant adds each one the moment it sees it.")}
+          {foldedIds.length > 0 && (
+            <details className={cn(more, "mt-2")}>
+              <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center text-[13px]">{foldedIds.length === 1 ? "1 more id" : `${foldedIds.length} more ids`}, for your tools</summary>
+              <Ids points={foldedIds} day={day} />
+            </details>
+          )}
           {p.contact.suggestions.length > 0 && (
             <div className="mt-4">
               <p className="mb-2 text-[13px] text-ink-2">Suggested, not used until you say yes:</p>
@@ -220,6 +274,17 @@ function Panel({ p }: { p: PersonView }) {
           )}
         </div>
       </div>
+
+      {(p.proposal || p.money.length > 0 || p.usage.length > 0) && (
+        <Block label="Their account">
+          <Facts
+            rows={[
+              ...(p.proposal ? [["proposal", <span key="p"><b>{p.proposal.amount}</b><span className="text-ink-3"> · sent {day(p.proposal.sentAt)}{p.proposal.reference ? ` · ${p.proposal.reference}` : ""}</span><br /><span className="text-ink-3">{p.proposal.scope}</span></span>] as [string, React.ReactNode]] : []),
+              ...[...p.money, ...p.usage].map((f): [string, React.ReactNode] => [f.label, f.value]),
+            ]}
+          />
+        </Block>
+      )}
 
       <Block label="Reminder">
         {p.next ? (
@@ -244,7 +309,7 @@ function Panel({ p }: { p: PersonView }) {
       </Block>
 
       <Block label="The story" note={p.timeline.length ? (p.timeline.length === 1 ? "1 line" : `${p.timeline.length} lines`) : undefined}>
-        {p.timeline.length > 0 && <StoryFilter ways={storyWays} theirs={p.timeline.filter((l) => l.from === "them").length} />}
+        {p.timeline.length > 0 && <StoryFilter ways={storyWays} theirs={p.timeline.filter((l) => l.said).length} />}
         {p.timeline.length ? <Stories lines={p.timeline} day={day} /> : muted("Nothing yet. Every call, email and message becomes one dated line here.")}
         {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-[13px] text-ink-2">The product&apos;s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
         {p.product === "kept" && <p className="mt-3 text-[13px] text-ink-3">The product&apos;s own lines are the last ones read: its feed is slow to answer.</p>}
@@ -266,7 +331,7 @@ function Panel({ p }: { p: PersonView }) {
           {s.lines.length > 0 && (
             <details className={cn(more, "mt-3")}>
               <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center">{s.lines.length === 1 ? "1 line" : `${s.lines.length} lines`} of this request</summary>
-              <Story lines={s.lines} day={day} />
+              <Story rows={s.lines} day={day} />
             </details>
           )}
         </Block>
@@ -293,17 +358,6 @@ function Panel({ p }: { p: PersonView }) {
           </div>
         ) : muted(`Ask your AI about ${p.header.name.split(" ")[0]}. What it knows shows up here.`)}
       </Block>
-
-      {(p.proposal || p.money.length > 0 || p.usage.length > 0) && (
-        <Block label="Money and use">
-          <Facts
-            rows={[
-              ...(p.proposal ? [["proposal", <span key="p"><b>{p.proposal.amount}</b><span className="text-ink-3"> · sent {day(p.proposal.sentAt)}{p.proposal.reference ? ` · ${p.proposal.reference}` : ""}</span><br /><span className="text-ink-3">{p.proposal.scope}</span></span>] as [string, React.ReactNode]] : []),
-              ...[...p.money, ...p.usage].map((f): [string, React.ReactNode] => [f.label, f.value]),
-            ]}
-          />
-        </Block>
-      )}
 
       <Block label="Facts">
         <Facts

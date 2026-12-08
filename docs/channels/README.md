@@ -15,7 +15,7 @@ POST https://<your app>/in/<workspace>/any/<channel>?key=<the channel's key>
 1. **Mapped.** The channel's mapping reads the person's keys (email, phone, LinkedIn address, the tool's own id), when it happened, what kind of event it is, and the first words of what they wrote.
 2. **Matched on exact keys only.** An email, a phone number, a LinkedIn address or a tool's id the book already holds for exactly one person. Never a name, never a guess.
 3. **Landed.** One line in that person's timeline, written once however many times the tool sends it. The keys the event carried that the book did not have yet are kept on the person.
-4. **Or kept to confirm.** Somebody the book does not hold, or a key two people hold, is not written anywhere in the book and creates nobody. They wait under **To confirm**, on the Channels page and for your assistant (`gtmsync_ask {lane: "channels"}`). Add them, or say whose key it is, and what waited lands by itself. With the local kit, `kit/reconcile.cjs` reads the same list through the book and settles it with the strangers of the other channels: one to-confirm path.
+4. **Or kept to confirm.** Somebody the book does not hold, or a key two people hold, is not written anywhere in the book and creates nobody. They wait under **To confirm**, on the Channels page and for your assistant (`supacrm_ask {lane: "channels"}`). Add them, or say whose key it is, and what waited lands by itself. With the local kit, `kit/reconcile.cjs` reads the same list through the book and settles it with the strangers of the other channels: one to-confirm path.
 
 What they wrote does not go in the book: a line keeps its first twelve words. The last five payloads of each channel are kept beside the mapping, so that it can be written and fixed; older ones are dropped.
 
@@ -48,9 +48,9 @@ Apollo sends no webhook with a fixed shape: bring its people in with a file (bel
 
 ## Any other tool
 
-1. Create the channel (Channels page, or `gtmsync_log {source: {channel: "my-tool"}}`) and point the tool's webhook at its address.
+1. Create the channel (Channels page, or `supacrm_log {source: {channel: "my-tool"}}`) and point the tool's webhook at its address.
 2. Let it send one event. With no mapping yet, it waits in the channel's inbox.
-3. Ask your assistant to map it: it reads the waiting payload (`gtmsync_ask {lane: "channels"}`), proposes a mapping and saves it (`gtmsync_log {source: {channel, mapping}}`). What waited is read at once. You can also write the mapping yourself on the Channels page.
+3. Ask your assistant to map it: it reads the waiting payload (`supacrm_ask {lane: "channels"}`), proposes a mapping and saves it (`supacrm_log {source: {channel, mapping}}`). What waited is read at once. You can also write the mapping yourself on the Channels page.
 
 ## A mapping
 
@@ -84,6 +84,7 @@ A mapping is JSON: each field is a path in the payload.
 | `subject` | What it is about (a form's title, a meeting's name). |
 | `externalId` | The event's id: the same id twice is one line. |
 | `each` | The list of events, when one request carries several. |
+| `account`, `owners` | When the tool serves several accounts of yours (two LinkedIn accounts, two mailboxes): `account` is the path to the one the event came through, and `owners` says whose each one is, its value then the member's key (`{ "acc_1": "marie" }`). The event is then that member's line; an account not named is the workspace's own. |
 | `lines` | Per `kind`, the line to write: `channel` (`email`, `linkedin`, `call`, `meeting`, `whatsapp`, `chat`, `event`), `outcome` (`replied`, `sent`, `booked`, `talked`, `no_answer`), `says` (the line's words), and optionally `signal` (a signal of your rulebook). `*` is every other kind; `null` leaves a kind out. `from` (`them` or `us`) says whose act a call or a meeting was, shown on the person's page: put the payload's direction in `kind` (`"kind": "event + data.direction"`) and give each direction its line. Without it a `replied` or `booked` line is theirs and the others are ours. |
 
 Paths:

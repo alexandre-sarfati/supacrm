@@ -55,8 +55,7 @@ https://mcp.supacrm.ai/mcp            # or http://localhost:3405/mcp on your own
 A local agent can use a personal key instead: `Authorization: Bearer bk_…` (`pnpm cli key <workspace> <member>`).
 Two tools: `supacrm_ask` reads (one person and everything said with them, who wrote lately, a read-only SELECT);
 `supacrm_log` appends about one person (`signal`, `facts`, `brief`, `done`, `correct`, `next` (a reminder you set),
-`support`), signed and idempotent. Ask your assistant: *"who is Maya, and what did she say last?"* (A self-hosted
-server still names them `gtmsync_ask` and `gtmsync_log` until the rename, `docs/rename.md`.)
+`support`), signed and idempotent. Ask your assistant: *"who is Maya, and what did she say last?"*
 
 Optional, on your own machine: the kit (`kit/README.md`, installed with `kit/install.sh`, `kit/INSTALL.md`) is an
 example of what your assistant can do with the book. It collects your mailbox and WhatsApp locally and writes a brief

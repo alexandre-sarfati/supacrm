@@ -2,17 +2,18 @@
  * SETTINGS, for the browser whose session this is (the Next page `/settings` draws `settingsScreen`; its server
  * actions call `settingsAct`). Through the same door as every other request (`ctxOf`): a session names a member of a
  * workspace, and that member is read again on each call. A member manages their own keys; the owner (`member.role`)
- * runs the team (members, their Google emails, the daily caps) and the workspace (name, time zone). Nothing here
+ * runs the team (members, their Google emails, the daily caps) and the workspace (name, short name, time zone, whether
+ * channels add new people, and its deletion). Every member renames themselves. Nothing here
  * sends anything: the owner invites by a link they pass on themselves (`/join/…`, seven days, one in force), or adds
  * somebody's Google email; either way the teammate signs in with Google.
  */
-import { addMember, connectedClients, createKey, db, mcpSeen, memberKeys, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
+import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, renameMember, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
 import type { Db, KeyRow, Role } from "@gtmsync/db";
 import { sourceStates } from "../notify/health.ts";
 import { notifyOn } from "../config.ts";
 import { ctxOf } from "./app.ts";
 import type { Ctx } from "./app.ts";
-import { loginAt, MAX_MEMBERS, memberKey, newInvite, validZone } from "./login.ts";
+import { loginAt, MAX_MEMBERS, memberKey, newInvite, RESERVED, SLUG, validZone } from "./login.ts";
 import type { Invite } from "./login.ts";
 import { touched } from "./redis.ts";
 import { sessionOfCookie } from "./session.ts";
@@ -21,7 +22,7 @@ type SettingsView = {
   at: string;
   /** The member looking (null: a browser signed in with the workspace's read key) and whether they own the workspace. */
   me: { key: string | null; name: string | null; owner: boolean };
-  workspace: { name: string; slug: string; timezone: string };
+  workspace: { name: string; slug: string; timezone: string; autoAdd: boolean };
   members: { key: string; name: string; emails: string[]; avatar: string | null; role: Role; cap: number | null; mcpAt: string | null }[];
   /** The looking member's own keys and the assistants they connected by OAuth. */
   keys: KeyRow[];
@@ -60,7 +61,7 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
     settings: {
       at: now.toISOString(),
       me: { key: member, name: me?.name ?? null, owner: isOwner(c) },
-      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone },
+      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone, autoAdd: c.cfg.autoAdd },
       members: c.w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: c.cfg.owners.find((o) => o.key === m.key)?.avatar ?? null, role: m.role ?? "member", cap: caps[m.key] ?? null, mcpAt: seen[m.key] ?? null })),
       keys,
       assistants,
@@ -85,8 +86,12 @@ export type SettingsAction =
   | { do: "invite"; name: string; email: string }
   | { do: "inviteLink" }
   | { do: "endInvite" }
-  | { do: "workspace"; name: string; timezone: string };
-export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string } | { ok: false; message: string };
+  | { do: "workspace"; name: string; timezone: string }
+  | { do: "renameSelf"; name: string }
+  | { do: "slug"; slug: string }
+  | { do: "autoAdd"; on: boolean }
+  | { do: "deleteWorkspace"; confirm: string };
+export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string; /** The workspace is gone: the browser leaves. */ deleted?: true } | { ok: false; message: string };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CAP = 100;
@@ -107,6 +112,13 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
     return { ok: true, key: await createKey(d, ws, me, label) };
   }
   if (a.do === "revokeKey") return (await revokeMemberKey(d, ws, me, a.id)) ? { ok: true } : no("That key isn\u2019t yours, or it is already revoked.");
+  if (a.do === "renameSelf") {
+    const name = a.name.trim();
+    if (!name || name.length > 80) return no("Type your name, 80 characters at most.");
+    await renameMember(d, ws, me, name);
+    await touched(ws);
+    return { ok: true };
+  }
 
   if (!isOwner(c)) return no("Only the owner can change this.");
   const member = "member" in a ? c.w.members.find((m) => m.key === a.member) : undefined;
@@ -142,6 +154,19 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
   } else if (a.do === "endInvite") {
     await updateWorkspace(d, ws, { config: { invite: undefined } });
     return { ok: true };
+  } else if (a.do === "slug") {
+    const slug = a.slug.trim().toLowerCase();
+    if (slug === c.w.slug) return { ok: true };
+    if (!SLUG.test(slug)) return no("The short name takes 3 to 32 lowercase letters, digits or hyphens, and starts and ends with a letter or a digit.");
+    if (RESERVED.has(slug) || !(await changeSlug(d, ws, slug))) return no(`\u201c${slug}\u201d is taken. Pick another short name.`);
+  } else if (a.do === "autoAdd") {
+    await updateWorkspace(d, ws, { config: { autoAdd: a.on } });
+  } else if (a.do === "deleteWorkspace") {
+    // Typed as it is, to the letter: the short name, the one thing nobody types by accident.
+    if (a.confirm.trim() !== c.w.slug) return no(`Type ${c.w.slug} to delete this workspace.`);
+    await eraseWorkspace(d, ws);
+    await touched(ws);
+    return { ok: true, deleted: true };
   } else if (a.do === "workspace") {
     const name = a.name.trim();
     const timezone = a.timezone.trim();

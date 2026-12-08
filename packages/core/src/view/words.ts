@@ -190,6 +190,7 @@ export function gistOf(note: string | null | undefined): string | null {
   return `${(word > 0 ? cut.slice(0, word) : cut).replace(/[,:;]$/, "")}…`;
 }
 
+const WHO_ONLY = /^(They|The founder|A teammate) wrote\b[^:"“]*$/;
 /** A head the collector or a founder writes before a quote ("Wrote in Slack: …", "WhatsApp: …"): short, no quote mark of its own. */
 const SAID_HEAD = /^([^:"“”]{1,40}):\s*["“]?(.+?)["”]?$/s;
 const lowerFirst = (s: string) => s.slice(0, 1).toLowerCase() + s.slice(1);
@@ -200,11 +201,23 @@ const lowerFirst = (s: string) => s.slice(0, 1).toLowerCase() + s.slice(1);
  * whose act it was (`them` or `us`); the quote is the note's first sentence, without the head a channel wrote before it,
  * and `quoted` says whether it is somebody's own words (a message) or a fact (a call's note, a proposal, a tool's record).
  */
+/**
+ * Their own answer, in their words: what "They said" keeps. A reply always; a yes or a no only when its note is their
+ * words, not our own note of how it ended ("Closed: …", "Parked: …").
+ */
+export function saidByThem(t: { channel: Channel; outcome: string; note: string | null | undefined }): boolean {
+  if (t.outcome === "replied") return true;
+  if (t.outcome !== "declined" && t.outcome !== "accepted") return false;
+  const quotable = t.channel === "email" || t.channel === "whatsapp" || t.channel === "linkedin" || t.channel === "chat";
+  return quotable && !!t.note && !SAID_HEAD.test(firstSentence(t.note));
+}
+
 export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | null | undefined }, first: string, from: "us" | "them" | "product"): { act: string; quote: string | null; quoted: boolean } {
   const said = t.note ? firstSentence(t.note) : "";
   const head = SAID_HEAD.exec(said);
-  const quote = head?.[2] ?? (said || null);
   const { channel: c, outcome: o } = t;
+  // A message line that only says who wrote ("They wrote", "The founder wrote in the group …") holds no words of anybody: no quote.
+  const quote = head?.[2] ?? (c === "whatsapp" && WHO_ONLY.test(said) ? null : said || null);
   // Words somebody wrote are quoted; a call's or a meeting's note, a proposal or what a tool recorded is a fact about it.
   const quoted = (c === "email" || c === "whatsapp" || c === "linkedin" || c === "chat") && o !== "proposed";
   // Something that happened in a tool (a form filled, a checkout paid): its head is the act, done by them ("Filled your form: 40 seats").
@@ -233,4 +246,40 @@ export function placeName(type: "region" | "language", code: string | null): str
   } catch {
     return null;
   }
+}
+
+/**
+ * A TEXT WITHOUT A TOOL'S OWN IDS: "(thread 1a23c6a45eb23b71)", "in thread 1a23…", "draft r-1100777…" are for a machine.
+ * The whole aside or phrase goes with its id; no word is put in its place.
+ * A page drops them; the note itself keeps them, so an assistant still reads which thread it was.
+ */
+const ID = String.raw`(?:id )?(?=[\w-]*\d)[A-Za-z]{0,3}-?[0-9A-Za-z_-]{8,}`;
+const THING = "(?:drafts?|threads?|messages?|msg|conversations?|campaigns?|bookings?)";
+/** The tool a thing is named with ("cal.com booking …"): it goes with the phrase. */
+const TOOL = String.raw`(?:[a-z0-9-]+\.[a-z]{2,} )?`;
+const ID_ASIDE = new RegExp(String.raw`\s*\((?:${THING} ${ID}(?:, | and |; )?)+\)`, "gi");
+const ID_PLACE = new RegExp(String.raw`\s+(?:in|on|of) ${THING} ${ID}`, "gi");
+/** A draft is the thing to send: it stays, without its id ("Send the draft waiting"). */
+const ID_DRAFT = new RegExp(String.raw`\b((?:the |a )?drafts?) ${ID}`, "gi");
+const ID_NAMED = new RegExp(String.raw`\s*\b(?:the |a )?${TOOL}${THING} ${ID}`, "gi");
+/** A machine's moment in a sentence ("2026-12-08 11:30 Europe/Paris"): the day and the hour as a person reads them. A date field (ISO, with its T) is never one. */
+const MOMENT = /\b(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)(?::\d\d)?(?: [A-Z][A-Za-z_]+\/[A-Za-z_]+)?(?![\d:])/g;
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sept", "Oct", "Nov", "Dec"];
+export const textWithoutIds = (text: string): string =>
+  text
+    .replace(ID_ASIDE, "")
+    .replace(ID_PLACE, "")
+    .replace(ID_DRAFT, "$1")
+    .replace(ID_NAMED, "")
+    .replace(MOMENT, (all, _y, m, d, hour) => (MONTH[Number(m) - 1] ? `${Number(d)} ${MONTH[Number(m) - 1]}, ${hour}` : all))
+    .replace(/,\s*\)/g, ")")
+    .replace(/\(\s*,\s*/g, "(")
+    .replace(/ +([,.;:])/g, "$1")
+    .trim();
+/** Every text of a view, cleaned once on its way out (`textWithoutIds`); keys, addresses and dates are left as they are. */
+export function withoutIds<T>(view: T): T {
+  if (typeof view === "string") return (/\d/.test(view) ? textWithoutIds(view) : view) as T;
+  if (Array.isArray(view)) return view.map(withoutIds) as T;
+  if (view && typeof view === "object") return Object.fromEntries(Object.entries(view).map(([k, v]) => [k, withoutIds(v)])) as T;
+  return view;
 }

@@ -19,7 +19,7 @@ import { pushedFrom } from "../connectors/any.ts";
 import type { Mapping } from "../connectors/any.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { toolOf } from "./book.ts";
-import { CHANNEL_WORDS, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, withoutChannel } from "./words.ts";
+import { CHANNEL_WORDS, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, withoutChannel, withoutIds } from "./words.ts";
 
 /** What a product's feed says of one account beyond its facts: dated lines for the timeline. `marks` are what happened to a line since ("clicked", when). */
 export type FeedDetail = { timeline?: { at: string; kind: "step" | "email"; title: string; marks?: { label: string; at: string }[] }[] };
@@ -33,6 +33,8 @@ export type ProductLines = { detail: FeedDetail | null; state: "read" | "kept" |
 export type TimelineLine = {
   at: string;
   kind: "touch" | "brief" | "email" | "signal" | "step";
+  /** Their own answer, in their words: what "They said" keeps. */
+  said?: boolean;
   title: string;
   /** A thing done in the page's voice, by first name: "You called Maya", "Maya wrote on WhatsApp" (`voiceOf`). */
   act?: string;
@@ -109,8 +111,31 @@ function blocksOf(raw: unknown): BlockView[] {
   });
 }
 
+/**
+ * A link of the catalogue written as a path ("/leads/{id}") is a page of THE PRODUCT, so it opens on the host its feed
+ * is read from, never on the book's own (found live, 8 Dec: the board answered "nobody lives here" for its own link).
+ * A feed read from a file names no host: the path stays, and the board's old-address rule answers it.
+ */
+const SYMBOL: Record<string, string> = { EUR: "€", USD: "$", GBP: "£" };
+/** An amount as a founder reads it, whole: "€66", "$1,200"; a currency with no sign of its own keeps its code ("120 CHF"). */
+const moneyWords = (amount: number, currency: string): string => (SYMBOL[currency.toUpperCase()] ? `${SYMBOL[currency.toUpperCase()]}${n(Math.round(amount))}` : `${n(Math.round(amount))} ${currency.toUpperCase()}`);
+const sentence = (label: string): string => label.slice(0, 1).toUpperCase() + label.slice(1);
+
+/** A booking as the reason, said once: "Booked a call on 7 Dec (Booked 8 Dec, 11:30 with Alex (outreach))" reads "Call booked on 7 Dec for 8 Dec, 11:30 with Alex". */
+function bookingWhy(why: string): string {
+  return why.replace(/Booked a call (on [^(]+?) \(Booked:? ((?:[^()]|\([^()]*\))*)\)/g, (_all, when: string, what: string) => `Call booked ${when} for ${what.replace(/\s*\([^()]*\)$/, "")}`);
+}
+
+function productHref(cfg: Config, href: string): string {
+  if (!href.startsWith("/")) return href;
+  const feed = cfg.sources.find((s) => s.type === "feed" && /^https?:\/\//.test(s.location ?? ""));
+  return feed ? new URL(href, feed.location!).toString() : href;
+}
+
 /** Null when the book holds nobody under this key, old key, email or LinkedIn address. */
-export async function personView(store: Store, cfg: Config, ref: string, now: Date, product: ProductLines | Promise<ProductLines> = { detail: null, state: "none" }): Promise<PersonView | null> {
+/** The view as a page reads it: no tool's own id in any text. */
+export const personView = async (...asked: Parameters<typeof personViewOf>) => withoutIds(await personViewOf(...asked));
+async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, product: ProductLines | Promise<ProductLines> = { detail: null, state: "none" }): Promise<PersonView | null> {
   const key = await store.findPerson(ref);
   const one = key ? await loadPeople(store, now, key) : null;
   const facts = one?.facts[0];
@@ -159,7 +184,7 @@ export async function personView(store: Store, cfg: Config, ref: string, now: Da
     }
     const tool = toolOf(t, doors);
     const voice = voiceOf(t, first, theirs(t));
-    timeline.push({ at: t.at, kind: "touch", title: gist ? `${lineWords(t)}: ${gist}` : lineWords(t), ...voice, ...(sent ? { quote: gist, quoted: false } : {}), detail: `by ${who(t.by)}`, ...(tool ? { tool } : {}), ...(t.note && whole !== gist ? { note: t.note } : {}), channel: t.channel, from: theirs(t), ...(call ? { evidence: { recording: call.recording, transcript: call.transcript } } : {}) });
+    timeline.push({ at: t.at, kind: "touch", title: gist ? `${lineWords(t)}: ${gist}` : lineWords(t), ...voice, ...(sent ? { quote: gist, quoted: false } : {}), detail: `by ${who(t.by)}`, ...(tool ? { tool } : {}), ...(t.note && whole !== gist ? { note: t.note } : {}), channel: t.channel, from: theirs(t), said: saidByThem(t), ...(call ? { evidence: { recording: call.recording, transcript: call.transcript } } : {}) });
   }
   if (brief) timeline.push({ at: new Date(brief.at), kind: "brief", title: "Brief written", detail: `with ${assistant(brief.actor)}`, from: "us" });
   // Everything of the book is read by now: the product's lines are waited for last, and only as long as their reader allows.
@@ -176,7 +201,10 @@ export async function personView(store: Store, cfg: Config, ref: string, now: Da
     const told = s.detail && (!own.has(`${s.kind} ${s.at.toISOString()}`) || signalDef(book, s.kind).role === "cancel_reason") ? s.detail.replace(/_/g, " ") : null;
     return [s.count != null && s.count > 1 ? `${s.count} times` : null, told].filter(Boolean).join(" · ");
   };
+  // An outside event written twice (a booking is a line done AND a signal of theirs, on the same instant) is told once, by its line.
+  const eventAt = new Set(touches.flatMap((t) => (t.externalId && t.outcome !== "planned" ? [t.at.getTime()] : [])));
   for (const s of facts.signals) {
+    if (eventAt.has(s.at.getTime())) continue;
     const told = signalDetail(s);
     timeline.push({ at: s.at, kind: "signal", title: signalWords(book, words, s.kind), ...(told ? { detail: told } : {}), from: "them" });
   }
@@ -190,7 +218,9 @@ export async function personView(store: Store, cfg: Config, ref: string, now: Da
   const proposal = openProposalOf(touches, now);
   const c = money.nextCharge;
   // What the billing system takes, in the currency it takes it in; else what they pay a month.
-  const stake = c && c.amountEur > 0 ? `${n(Math.round(c.own?.amount ?? c.amountEur))} ${c.own?.currency ?? "EUR"} on ${day(c.at)}` : money.mrrEur > 0 ? `${n(Math.round(money.mrrEur))} EUR a month` : null;
+  const stake = c && c.amountEur > 0 ? `${moneyWords(c.own?.amount ?? c.amountEur, c.own?.currency ?? "EUR")} on ${day(c.at)}` : money.mrrEur > 0 ? `${moneyWords(money.mrrEur, "EUR")} a month` : null;
+  const paid = money.plan?.lastPaid ?? null;
+  const topUp = money.topUps.find((t) => t.kind === "paid") ?? null;
   const shown = (pairs: [string, string | null | false][]) => pairs.flatMap(([label, value]) => (value ? [{ label, value }] : []));
   const reach = await readContacts(store, key, records);
   const contactView = (p: (typeof reach.points)[number]): ContactView => ({ kind: p.kind, value: p.kind === "linkedin" ? `in/${p.value}` : p.value, href: p.href, best: reach.best[p.kind] === p, whatsapp: p.whatsapp, seen: p.seen, heldBy: p.heldBy });
@@ -205,7 +235,7 @@ export async function personView(store: Store, cfg: Config, ref: string, now: Da
     ? [open.request.waitingOn === "them" ? `${asked0}, we answered: waiting on them` : open.hoursWaiting > 0 ? `${asked0}, no answer for ${waitedWords(open.hoursWaiting)}` : `${asked0}, waiting on us`, ...others.map((x) => reasonWords([x], now, tz).replace(/^./, (c) => c.toLowerCase()))].join("; ")
     : reasons
       ? reasonWords(reasons, now, tz)
-      : vocab.why(r.why);
+      : bookingWhy(vocab.why(r.why));
   return {
     key,
     at: now.toISOString(),
@@ -241,14 +271,20 @@ export async function personView(store: Store, cfg: Config, ref: string, now: Da
             churnRisk: reasons && (others.length ? [reasonWords(others, now, tz)] : []),
           }
         : null,
+    // The product's block, top to bottom as a founder asks it: on what plan, what comes next, what was paid, since when.
     money: shown([
-      [c ? "next charge" : "they pay", stake],
-      ["card failed", money.cardFailedAt && day(money.cardFailedAt)],
-      ["access ends", money.cancelAt && day(money.cancelAt)],
-      ["signed up", facts.signedUpAt && day(facts.signedUpAt)],
+      ["Plan", money.plan?.name ?? (money.freePeriod ? "Free period" : facts.inTrial ? "Trial" : null)],
+      ["Trial ends", facts.inTrial && money.trialEndsAt && day(money.trialEndsAt)],
+      [c ? "Next charge" : "They pay", stake],
+      ["Last paid", paid && `${moneyWords(paid.amount, money.plan!.currency)} on ${day(paid.at)}`],
+      ["Paid by", money.plan?.paidBy ?? null],
+      ["Last top-up", topUp && `${moneyWords(topUp.amount, topUp.currency)} on ${day(topUp.at)}`],
+      ["Card failed", money.cardFailedAt && day(money.cardFailedAt)],
+      ["Access ends", money.cancelAt && day(money.cancelAt)],
+      ["Signed up", facts.signedUpAt && day(facts.signedUpAt)],
     ]),
-    usage: shown([...(words.numbers ?? []).map((m): [string, string | false] => [m.label, (usage.metrics[m.metric] ?? 0) > 0 && n(usage.metrics[m.metric]!)]), ["last active", usage.lastActiveAt && agoWords(usage.lastActiveAt, now, tz)]]),
-    links: facts.accountId ? (words.links ?? []).map((l) => ({ label: l.label, href: l.href.replace("{id}", encodeURIComponent(facts.accountId!)) })) : [],
+    usage: shown([...(words.numbers ?? []).map((m): [string, string | false] => [sentence(m.label), (usage.metrics[m.metric] ?? 0) > 0 && n(usage.metrics[m.metric]!)]), ["Last active", usage.lastActiveAt && agoWords(usage.lastActiveAt, now, tz)]]),
+    links: facts.accountId ? (words.links ?? []).map((l) => ({ label: l.label, href: productHref(cfg, l.href.replace("{id}", encodeURIComponent(facts.accountId!))) })) : [],
     product: state,
   };
 }

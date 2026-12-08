@@ -60,7 +60,7 @@ In the state folder: `findings.json` (REVIEW's last result) · `attempts.json` (
 | Variable | Default | Is |
 |---|---|---|
 | `KIT_NAME` | the name in `packages/rules/src/product.ts` | the product's name, when the kit is copied away from the repo |
-| `KIT_SERVER`, `KIT_ASK`, `KIT_LOG` | `gtmsync`, `gtmsync_ask`, `gtmsync_log` | the book's MCP server key and its two tools |
+| `KIT_SERVER`, `KIT_ASK`, `KIT_LOG` | `gtmsync`, `supacrm_ask`, `supacrm_log` | the book's MCP server key and its two tools |
 | `KIT_STATE` | `~/.local/state/gtmsync` | everything a run keeps |
 | `KIT_PROFILE` | none | the founder's omp profile; the launchd label is `ai.gtmsync.hourly[-<profile>]` |
 | `KIT_MCP_JSON` | omp's config, else Claude Code's | where the book's url and bearer are read |

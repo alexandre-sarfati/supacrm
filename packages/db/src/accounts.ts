@@ -57,7 +57,7 @@ export async function openWorkspace(d: Db, w: { slug: string; name: string; conf
 }
 
 export async function workspace(d: Db, idOrSlug: string): Promise<Workspace | null> {
-  const row = (await d.pool.query<{ id: string; slug: string; name: string; config: Record<string, unknown> }>("SELECT id, slug, name, config FROM workspace WHERE id=$1 OR slug=$1", [idOrSlug])).rows[0];
+  const row = (await d.pool.query<{ id: string; slug: string; name: string; config: Record<string, unknown> }>("SELECT id, slug, name, config FROM workspace WHERE id=$1 OR slug=$1 OR id=(SELECT workspace_id FROM workspace_alias WHERE slug=$1) ORDER BY (slug=$1 OR id=$1) DESC LIMIT 1", [idOrSlug])).rows[0];
   if (!row) return null;
   const members = (await d.pool.query<Member>("SELECT key, name, emails, avatar, role FROM member WHERE workspace_id=$1 ORDER BY position, key", [row.id])).rows;
   return { ...row, members };
@@ -131,6 +131,45 @@ export async function updateWorkspace(d: Db, workspaceId: string, change: { name
   if (held) await d.pool.query("UPDATE workspace SET config=$2 WHERE id=$1", [workspaceId, JSON.stringify({ ...held.config, ...change.config })]);
 }
 
+/** Whether a short name is free: no workspace holds it, as its own or as an old one (`workspace_alias`). */
+export async function slugFree(d: Db, slug: string): Promise<boolean> {
+  return !(await d.pool.query("SELECT 1 FROM workspace WHERE slug=$1 UNION ALL SELECT 1 FROM workspace_alias WHERE slug=$1", [slug])).rowCount;
+}
+
+/**
+ * A new short name. The old one stays the workspace's as an alias, so every address made with it keeps answering;
+ * going back to an old name of its own takes it out of the aliases. False when another workspace holds it.
+ */
+export async function changeSlug(d: Db, workspaceId: string, slug: string): Promise<boolean> {
+  const c = await d.pool.connect();
+  try {
+    await c.query("BEGIN");
+    const held = (await c.query<{ slug: string }>("SELECT slug FROM workspace WHERE id=$1 FOR UPDATE", [workspaceId])).rows[0];
+    const other = await c.query("SELECT 1 FROM workspace WHERE slug=$1 AND id<>$2 UNION ALL SELECT 1 FROM workspace_alias WHERE slug=$1 AND workspace_id<>$2", [slug, workspaceId]);
+    if (!held || other.rowCount) {
+      await c.query("ROLLBACK");
+      return false;
+    }
+    if (held.slug !== slug) {
+      await c.query("DELETE FROM workspace_alias WHERE slug=$1", [slug]);
+      await c.query("INSERT INTO workspace_alias(slug,workspace_id,created_at) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING", [held.slug, workspaceId, now()]);
+      await c.query("UPDATE workspace SET slug=$2 WHERE id=$1", [workspaceId, slug]);
+    }
+    await c.query("COMMIT");
+    return true;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
+/** A member's name as the board and the lines show it. */
+export async function renameMember(d: Db, workspaceId: string, member: string, name: string) {
+  await d.pool.query("UPDATE member SET name=$3 WHERE workspace_id=$1 AND key=$2", [workspaceId, member, name]);
+}
+
 /** A member's Google emails, as given (lowercased). */
 export async function setMemberEmails(d: Db, workspaceId: string, member: string, emails: string[]) {
   await d.pool.query("UPDATE member SET emails=$3 WHERE workspace_id=$1 AND key=$2", [workspaceId, member, [...new Set(emails.map((e) => e.trim().toLowerCase()))]]);
@@ -161,7 +200,7 @@ export async function putAsset(d: Db, workspaceId: string, path: string, type: s
 }
 
 export async function asset(d: Db, workspaceSlug: string, path: string): Promise<{ type: string; bytes: Buffer } | null> {
-  return (await d.pool.query<{ type: string; bytes: Buffer }>("SELECT a.type, a.bytes FROM asset a JOIN workspace w ON w.id=a.workspace_id WHERE w.slug=$1 AND a.path=$2", [workspaceSlug, path])).rows[0] ?? null;
+  return (await d.pool.query<{ type: string; bytes: Buffer }>("SELECT a.type, a.bytes FROM asset a JOIN workspace w ON w.id=a.workspace_id WHERE (w.slug=$1 OR w.id=(SELECT workspace_id FROM workspace_alias WHERE slug=$1)) AND a.path=$2", [workspaceSlug, path])).rows[0] ?? null;
 }
 
 const LINK_MS = 15 * 60_000;

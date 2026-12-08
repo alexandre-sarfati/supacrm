@@ -5,12 +5,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const HOME = process.env.HOME || "";
+const product = key => { try { return fs.readFileSync(path.join(__dirname, "..", "packages", "rules", "src", "product.ts"), "utf8").match(new RegExp(`^const ${key} = "([\\w-]+)"`, "m"))[1]; } catch { return ""; } };
 function productName() {
-	if (process.env.KIT_NAME) return process.env.KIT_NAME;
-	try { return fs.readFileSync(path.join(__dirname, "..", "packages", "rules", "src", "product.ts"), "utf8").match(/^const name = "([\w-]+)"/m)[1]; }
-	catch { throw new Error("KIT_NAME is not set and packages/rules/src/product.ts is not beside the kit: export KIT_NAME=<the product's name>"); }
+	const found = process.env.KIT_NAME || product("name");
+	if (!found) throw new Error("KIT_NAME is not set and packages/rules/src/product.ts is not beside the kit: export KIT_NAME=<the product's name>");
+	return found;
 }
 const name = productName();
+/** What the book's two tools are named after (the public name), and the name they had before: a book or an assistant
+ *  that still speaks the old one is understood (guard.ts). */
+const tool = product("tool") || name;
 /** The founder's local settings, never in git: KIT_LOCAL, else ~/.gtmsync/instance.json. None: {}. Beside the call tool
  *  and the keys it may name `profile` (his omp profile), `instance` (his instance file) and `tokens` (where oauth.py
  *  keeps its files): what the environment does not say is read there, so the doctor, a run by hand and the schedule agree. */
@@ -100,8 +104,9 @@ function callTool() {
 const names = {
 	name, profile, state, instance, instanceFile, member, founders, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
 	server: process.env.KIT_SERVER || name,
-	ask: process.env.KIT_ASK || `${name}_ask`,
-	log: process.env.KIT_LOG || `${name}_log`,
+	ask: process.env.KIT_ASK || `${tool}_ask`,
+	log: process.env.KIT_LOG || `${tool}_log`,
+	was: { ask: `${name}_ask`, log: `${name}_log` },
 	/** Where oauth.py keeps its token files (mode 600): KIT_TOKENS, else the kit's mcp/ folder (gitignored). */
 	tokens: process.env.KIT_TOKENS || local().tokens || path.join(__dirname, "mcp"),
 	label: `ai.${name}.hourly${profile ? `-${profile}` : ""}`,

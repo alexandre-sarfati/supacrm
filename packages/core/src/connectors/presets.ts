@@ -357,6 +357,7 @@ export const PRESETS: Preset[] = [
       "Once the secret is saved, every call must carry BeReach's Standard Webhooks signature: one it did not sign, or signed more than five minutes ago, is refused.",
       "A BeReach workspace has one webhook. Read it first with GET https://api.bereach.ai/workspace/webhook: setting it again moves it to this address and keeps its secret.",
       "The person is found by their LinkedIn address, then by LinkedIn's member id, which stays the same when they change their address. A name alone never places an event.",
+      "Several LinkedIn accounts in one BeReach workspace share its webhook: each event says its account (`data.account.id`). Tell your assistant whose each account is and it saves `owners` in the mapping; an account not named is the workspace's own.",
       "BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click. A reply's text is not sent: the line says they replied, and when.",
     ],
     signature: "standard-webhooks",
@@ -369,6 +370,7 @@ export const PRESETS: Preset[] = [
       kind: "type",
       text: "data.text",
       externalId: "id",
+      account: "data.account.id",
       lines: {
         "invitation.accepted": { channel: "linkedin", outcome: "replied", says: "Accepted your invitation on LinkedIn", signal: "invitation_accepted", from: "them" },
         "reply.received": { channel: "linkedin", outcome: "replied", says: "Replied on LinkedIn" },

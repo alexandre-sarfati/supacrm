@@ -10,8 +10,6 @@ them. Renaming one without a bridge breaks those installs; this file is the orde
 
 | Identifier | Where it comes from | Who breaks if it changes alone |
 |---|---|---|
-| tools `gtmsync_ask`, `gtmsync_log` | `PRODUCT.tool` (from `PRODUCT.name`) | every assistant's permissions and prompts (`mcp__gtmsync__gtmsync_ask`), the kit (`KIT_ASK`, `KIT_LOG`), skills that name them |
-| resource `gtmsync://how-to` | `PRODUCT.howTo` | assistants that read it by address |
 | env `GTMSYNC_SIGNUP`, `GTMSYNC_FEED_TOKEN` | `PRODUCT.envValue`, `sources.json` `tokenEnv` | the hosted deploy's environment, each workspace's stored source config |
 | cookies `gtmsync_session`, `gtmsync_google` | `http/session.ts`, `http/google.ts` | every signed-in browser (signed out once) |
 | OAuth realm `gtmsync` | `http/oauth.ts` `challenge` | nothing known; renamed with the cookies |
@@ -29,27 +27,27 @@ them. Renaming one without a bridge breaks those installs; this file is the orde
 What a person no longer reads: the consent page, `/welcome` and Settings name no tool (they say what the assistant
 may do: read the book, write to it), and every install line they show names the server `supacrm` in the client (the
 key is the client's own label: installs made under `gtmsync` keep working). A person still reads `gtmsync`
-in the kit's install command on `/welcome` (`~/.gtmsync-kit`, folded as optional), and in their
-assistant's own tool list (`gtmsync_ask`, `gtmsync_log`).
+in the kit's install command on `/welcome` (`~/.gtmsync-kit`, folded as optional).
 
 The database is named `book` (`DATABASE_URL`): nothing to rename there.
 
 ## The order
 
 Each step ships alone, keeps every old name answering, and is followed by `pnpm test && pnpm check`, `run.sh doctor`
-green on a live Mac, and `gtmsync_ask` (or its new name) answering for a known person.
+green on a live Mac, and `supacrm_ask` answering for a known person.
 
 1. **Packages.** `@gtmsync/*` → `@supacrm/*`, root `gtmsync` → `supacrm`: one commit, imports and `transpilePackages`
    with it. Nothing outside the repo sees it.
 2. **The app's address.** Done (7 Dec). The app answers at `app.supacrm.ai` beside `gtmsync.vercel.app` (both in
    `PUBLIC_URL`, each its own OAuth resource and issuer, so existing MCP URLs keep working), and the MCP server at
    `mcp.supacrm.ai/mcp` (`apps/mcp`: a Cloudflare Worker that is its own OAuth server, signs the person in on the app
-   and forwards to it, its tools named `supacrm_*`). Until the Google OAuth client lists `https://app.supacrm.ai` as an
+   and forwards to it). Until the Google OAuth client lists `https://app.supacrm.ai` as an
    authorized origin, its Google press signs in on `gtmsync.vercel.app` and is handed back (`GOOGLE_ORIGIN`); it stops
    by itself once the origin is listed.
-3. **Tool and resource aliases.** Register `supacrm_ask`, `supacrm_log` and `supacrm://how-to` beside the old ones
-   (same handlers). Kit, skills and docs move to the new names; `KIT_ASK`/`KIT_LOG` defaults follow. Keep the old
-   names for at least one full release after every live Mac's doctor shows the new ones.
+3. **Tools and resource.** Done (8 Dec). The server names `supacrm_ask`, `supacrm_log` and `supacrm://how-to`
+   everywhere (`PRODUCT.tool`, `PRODUCT.howTo`), the kit calls them (`KIT_ASK`/`KIT_LOG` defaults), and a call over
+   HTTP under an old name is still answered, never listed (`PRODUCT.current`; the kit's guard allows both). Remove
+   the old names once no live Mac's kit predates this step.
 4. **Environment.** `envValue` reads `SUPACRM_<key>`, else `GTMSYNC_<key>`. Set the new ones on Vercel, then change
    `tokenEnv` in the stored source configs, then drop the fallback.
 5. **Cookies and realm.** Read `supacrm_session` else `gtmsync_session`, write the new one; same for the Google nonce.

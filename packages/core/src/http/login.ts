@@ -16,7 +16,7 @@
  *   POST /sign-out                 the cookie is dropped
  */
 import { randomBytes } from "node:crypto";
-import { addMember, hashKey, issueLoginLink, loginLink, openWorkspace, membersOfEmail, redeemLoginLink, updateWorkspace, verifyKey, workspace } from "@gtmsync/db";
+import { addMember, hashKey, issueLoginLink, loginLink, openWorkspace, membersOfEmail, redeemLoginLink, slugFree, updateWorkspace, verifyKey, workspace } from "@gtmsync/db";
 import type { Db } from "@gtmsync/db";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { publicOrigins } from "../config.ts";
@@ -127,9 +127,9 @@ async function invited(d: Db, path: string, now = Date.now()) {
   return w && inv && inv.hash === hashKey(m![2]!) && inv.until > new Date(now).toISOString() ? w : null;
 }
 
-const SLUG = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
+export const SLUG = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 /** Words an address of the product already means, or that would pass for the product's own. */
-const RESERVED = new Set(["login", "join", "welcome", "settings", "pipeline", "support", "static", "mcp", "oauth", "in", "jobs", "view", "health", "open", "api", "www", "admin", "app", "example", PRODUCT.name, PRODUCT.title]);
+export const RESERVED = new Set(["login", "join", "welcome", "settings", "pipeline", "support", "static", "mcp", "oauth", "in", "jobs", "view", "health", "open", "api", "www", "admin", "app", "example", PRODUCT.name, PRODUCT.title]);
 const slugOf = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "");
 
 export function validZone(tz: string): boolean {
@@ -312,13 +312,13 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     if (!me || me.length > 80) return again("Type your name, 80 characters at most.");
     if (!team || team.length > 80) return again("Give your team a name, 80 characters at most.");
     if (!SLUG.test(slug)) return again("The short name takes 3 to 32 lowercase letters, digits or hyphens, and starts and ends with a letter or a digit.");
-    if (RESERVED.has(slug) || (await workspace(d, slug))) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
+    if (RESERVED.has(slug) || !(await slugFree(d, slug))) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
     const ip = ipOf(req);
     if (!(await allowed("signup", ip, SIGNUPS_A_DAY, 86_400)) || !(await allowed("signup", "all", SIGNUPS_AN_HOUR, 3_600))) return shell("Try again tomorrow", `<h1>Try again <em>tomorrow.</em></h1><p>Too many workspaces were created from this network today. Your team already has one? Ask its owner for the invite link.</p>`, 429);
     const tz = form.get("tz") ?? "";
     const member = memberKey(t.e);
     // Empty: no source, no catalogue, no channel, nothing of anybody else's. The rules are the core's own.
-    const id = await openWorkspace(d, { slug, name: team, config: { actor: member, timezone: tz && validZone(tz) ? tz : "UTC" }, owner: { key: member, name: me, email: t.e } });
+    const id = await openWorkspace(d, { slug, name: team, config: { actor: member, timezone: tz && validZone(tz) ? tz : "UTC", autoAdd: true }, owner: { key: member, name: me, email: t.e } });
     if (!id) return again(`\u201c${slug}\u201d is taken. Pick another short name.`);
     measure("workspace_created", { method, via: t.n?.startsWith("/oauth/authorize?") ? "assistant" : "site" });
     measure("signup_completed", { method, via: "workspace" });

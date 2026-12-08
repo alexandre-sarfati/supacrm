@@ -19,6 +19,10 @@ const OPEN_DEALS_SHOWN = 5;
 const INVARIANTS_SHOWN = 20;
 export const NAMESAKES_SHOWN = 10;
 const TODO_GROUPS = ["overdue", "due today", "no next action", "later"] as const;
+/** The same groups as a workspace with no ranking of its own reads them. */
+const PLAIN_GROUPS = ["overdue", "due today", "no reminder", "later"] as const;
+/** What `broken` names in a workspace with no ranking of its own: what needs a hand whatever the trade. */
+const PLAIN_BROKEN = new Set(["overdue", "deal_no_next_step", "request_no_owner", "debt_unsettled"]);
 
 /** A moment to the minute, UTC. */
 export const iso = (d: Date | string) => `${new Date(d).toISOString().slice(0, 16)}Z`;
@@ -45,7 +49,7 @@ export const whoOut = (r: { name: string | null; company: string | null; email: 
 const reasonsOut = (score: Score) => score.parts.slice(0, 2).map((p) => `${p.label} (+${p.points})`);
 const chargeOut = (c: NonNullable<PipelineRow["charge"]>) => `${Math.round(c.amountEur)} EUR on ${dayOf(c.at)}${c.plan ? ` (${c.plan})` : ""}`;
 /** An open support request as an answer says it: what they asked is their words, fenced. */
-const requestOut = (c: SupportCase) => ({ asked: fence(c.request.asked), channel: c.request.channel, severity: c.request.severity, kind: c.request.kind, ...(needsDecision(c.request) ? { needsYourDecision: "a member decides before anything is planned or answered: ask the owner, then log `decision`" } : {}), ...(c.request.decision ? { decision: `${c.request.decision.verdict} by ${c.request.decision.by} on ${dayOf(c.request.decision.at)}: ${fence(c.request.decision.what)}` } : {}), since: iso(c.request.since), waitingOn: c.request.waitingOn, hoursWaiting: c.hoursWaiting, late: c.late, ...(c.request.next ? { next: { due: dayOf(c.request.next.due), what: fence(c.request.next.what) } } : {}) });
+const requestOut = (c: SupportCase, ranks = true) => ({ asked: fence(c.request.asked), channel: c.request.channel, severity: c.request.severity, kind: c.request.kind, ...(ranks && needsDecision(c.request) ? { needsYourDecision: "a member decides before anything is planned or answered: ask the owner, then log `decision`" } : {}), ...(c.request.decision ? { decision: `${c.request.decision.verdict} by ${c.request.decision.by} on ${dayOf(c.request.decision.at)}: ${fence(c.request.decision.what)}` } : {}), since: iso(c.request.since), waitingOn: c.request.waitingOn, hoursWaiting: c.hoursWaiting, late: c.late, ...(c.request.next ? { next: { due: dayOf(c.request.next.due), what: fence(c.request.next.what) } } : {}) });
 
 function playOut(book: Rulebook, id: string | null) {
   const p = id ? playById(book, id) : undefined;
@@ -96,9 +100,11 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
       return deal ? [{ r, deal, next: nextActionOf(mine) }] : [];
     })
     .sort((a, b) => b.deal.silentDays - a.deal.silentDays);
-  const broken = brokenInvariants({ rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone });
+  const broken = brokenInvariants({ rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
   // SUPPORT IS NOT SALES: whoever has a request open is off the list and its counts, under a key of their own.
-  const lane = supportLane(book.support.values()).filter((c) => c.proof.verified);
+  // Without a ranking of its own a workspace does not tell customers apart: every open request is in the lane.
+  const lane = supportLane(book.support.values()).filter((c) => c.proof.verified || !cfg.ranks);
   const unverified = book.support.size - lane.length;
   const waitingOnUs = lane.filter((c) => c.request.waitingOn === "us");
   const leaving = rows.filter((r) => r.churnRisk);
@@ -108,8 +114,8 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
     note: FENCE_NOTE,
     today,
     counts: {
-      ...Object.fromEntries(TODO_GROUPS.map((g, i) => [g, people.filter((p) => p.group === i).length])),
-      waiting: due.filter((r) => !r.focus && !book.support.has(r.key)).length,
+      ...Object.fromEntries(groups.map((g, i) => [g, people.filter((p) => p.group === i).length])),
+      ...(cfg.ranks ? { waiting: due.filter((r) => !r.focus && !book.support.has(r.key)).length } : {}),
     },
     ...(deals.length
       ? {
@@ -125,10 +131,10 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
       : {}),
     ...(Object.keys(over).length ? { overCapacity: { why: "More is due than a day holds: each member's first people (their daily cap) are shown as due, the rest as `later`, in the same order.", moved: over, caps: cfg.dailyCap } } : {}),
     todo: people.slice(0, TODO_SIZE).map(({ r, why, next, last, group }) => {
-      return held({
+      const row = {
         key: r.key,
         who: whoOut(r),
-        status: TODO_GROUPS[group],
+        status: groups[group],
         onTheList: why === "new" ? "new today" : why === "talking" ? "they answered" : "action planned",
         next: nextOut(next, cfg.owners),
         lastDone: last ? doneOut(last) : "nothing",
@@ -139,11 +145,20 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
         deadline: r.deadline ? dayOf(r.deadline) : null,
         hasBrief: r.hasBrief,
         churnRisk: r.churnRisk,
-      });
+      };
+      if (cfg.ranks) return held(row);
+      const { why: _w, score: _s, reasons: _r, hasBrief: _b, churnRisk: _c, ...plain } = row;
+      return held(plain);
     }),
     // Never mixed in `todo`: how many, the longest wait, and where the list is.
-    ...(book.support.size ? { support: { needYourDecision: [...book.support.values()].filter((c) => needsDecision(c.request)).length, waitingOnUs: waitingOnUs.length, waitingOnThem: lane.length - waitingOnUs.length, late: lane.filter((c) => c.late).length, churnRisk: lane.filter((c) => c.churnRisk).length, longestWaitHours: Math.max(0, ...lane.map((c) => c.hoursWaiting)), customerUnverified: unverified, list: `${PRODUCT.tool.ask} { "lane": "support" }` } } : {}),
-    ...(leaving.length ? { churnRisk: leaving.map((r) => ({ key: r.key, who: whoOut(r), reasons: r.churnRisk!, play: playById(book.rulebook, r.playId ?? "")?.label ?? "none", link: personUrl(cfg.boardUrl, r.key) })) } : {}),
+    ...(book.support.size
+      ? {
+          support: cfg.ranks
+            ? { needYourDecision: [...book.support.values()].filter((c) => needsDecision(c.request)).length, waitingOnUs: waitingOnUs.length, waitingOnThem: lane.length - waitingOnUs.length, late: lane.filter((c) => c.late).length, churnRisk: lane.filter((c) => c.churnRisk).length, longestWaitHours: Math.max(0, ...lane.map((c) => c.hoursWaiting)), customerUnverified: unverified, list: `${PRODUCT.tool.ask} { "lane": "support" }` }
+            : { waitingOnUs: waitingOnUs.length, waitingOnThem: lane.length - waitingOnUs.length, late: lane.filter((c) => c.late).length, longestWaitHours: Math.max(0, ...lane.map((c) => c.hoursWaiting)), list: `${PRODUCT.tool.ask} { "lane": "support" }` },
+        }
+      : {}),
+    ...(leaving.length && cfg.ranks ? { churnRisk: leaving.map((r) => ({ key: r.key, who: whoOut(r), reasons: r.churnRisk!, play: playById(book.rulebook, r.playId ?? "")?.label ?? "none", link: personUrl(cfg.boardUrl, r.key) })) } : {}),
     ...(broken.length ? { broken: { count: broken.length, items: broken.slice(0, INVARIANTS_SHOWN), ...(broken.length > INVARIANTS_SHOWN ? { all: `${PRODUCT.tool.ask} { "lane": "repair" }` } : {}) } } : {}),
     ...(waiting.toConfirm || waiting.unmapped ? { channels: { ...waiting, read: `${PRODUCT.tool.ask} { "lane": "channels" }` } } : {}),
   };
@@ -197,7 +212,7 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
       note: FENCE_NOTE,
       matched: named.length,
       choose: "Several people match. Ask again with the key of the one meant.",
-      people: named.slice(0, NAMESAKES_SHOWN).map((r) => held({ key: r.key, who: whoOut(r), country: r.country, stage: r.stage })),
+      people: named.slice(0, NAMESAKES_SHOWN).map((r) => held({ key: r.key, who: whoOut(r), country: r.country, ...(cfg.ranks ? { stage: r.stage } : {}) })),
     };
   }
   const key = exact ?? named[0]?.key;
@@ -231,16 +246,16 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
     ...(extra.merged.length ? { merged: extra.merged.map((m) => fence(m)) } : {}),
     ...(side ? { followed: `${side}'s side, followed: read only. Prepare nothing, draft nothing, ask ${side} nothing and plan no action of his: \`next\` only says what to watch for in what is collected. A member who writes to them himself takes them over.` } : {}),
     identity: held({ ...who, ...Object.fromEntries(Object.entries(fenced).map(([k, v]) => [k, v ? fence(v) : null])) }),
-    unknown: [...Object.entries(who).flatMap(([k, v]) => (v ? [] : [k])), ...(deal.buyer.stance ? [] : ["stance"])],
+    unknown: [...Object.entries(who).flatMap(([k, v]) => (v ? [] : [k])), ...(deal.buyer.stance || !cfg.ranks ? [] : ["stance"])],
     // How they stand to the purchase, each with where it was read: the call brief reads these, never their source.
-    buyer: Object.fromEntries(Object.entries(deal.buyer).map(([k, f]) => [k, f && { ...f, value: typeof f.value === "string" ? f.value : fenceDeep(f.value), source: f.source ? fence(f.source) : null }])),
+    ...(cfg.ranks ? { buyer: Object.fromEntries(Object.entries(deal.buyer).map(([k, f]) => [k, f && { ...f, value: typeof f.value === "string" ? f.value : fenceDeep(f.value), source: f.source ? fence(f.source) : null }])) } : {}),
     ...(deal.quote || deal.offers.length
       ? { deal: { quote: deal.quote ? fenceDeep(deal.quote) : null, offers: fenceDeep(deal.offers), sayable: "Only `quote` amounts and offers with `approved: true` may be said or written to them; an offer not approved is the owner's to approve on the board." } }
       : {}),
     // Each way to reach them with where it was seen; a suggestion waits for the founder's yes or no.
     ...(reach.points.length ? { contact: reach.points.map(pointOut) } : {}),
     ...(reach.suggestions.length ? { contactSuggestions: { ask: "the user: yes (`log` `contact` with the same point, `confidence: \"sure\"`, `by: \"human\"`) or no (`confidence: \"wrong\"`). Never act on one before.", points: reach.suggestions.map(pointOut) } } : {}),
-    standing: held({
+    ...(cfg.ranks ? { standing: held({
       stage: ranked.stage,
       fit: ranked.fit,
       fitWhy: ranked.fitWhy,
@@ -251,13 +266,14 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
       points: ranked.score.total,
       pointParts: ranked.score.parts.map((p) => `${p.label} (+${p.points})`),
       onTheShortList: row?.focus ?? "no",
-    }),
-    play: playOut(book.rulebook, ranked.playId),
+    }), play: playOut(book.rulebook, ranked.playId) } : {}),
     next: nextOut(next, cfg.owners),
     // Each line ends with the stored line's id: what a correction names.
     done: facts.touches.filter((t) => !isNext(t)).map((t) => `${doneOut(t)} [line ${store.lineOf(t.id ?? "")}]`),
     // The support story, apart from what was done to sell: the request and where it stands, the two proofs, every line of it oldest first.
-    ...(requests.length || row?.churnRisk
+    ...(requests.length && !cfg.ranks
+      ? { support: { request: open ? { ...requestOut(open, false), lane: "Support tab: off the short list while it is open" } : null, lines: requests.map((t) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${fence(t.note)}` : ""} [line ${store.lineOf(t.id ?? "")}]`) } }
+      : (requests.length || row?.churnRisk) && cfg.ranks
       ? {
           support: {
             request: open ? { ...requestOut(open), lane: proof.verified ? "Support tab: no card on the sales board while it is open, however long it waits" : "Support tab, under \"customer unverified\": no card on the sales board while it is open" } : null,
@@ -294,7 +310,7 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
       : {}),
     ...(extra.said.length ? { sourceFacts: extra.said.map((s) => ({ source: s.source, facts: fenceDeep(s.facts) })) } : {}),
     signals: facts.signals.map(signalOut),
-    ...registerOut(cfg, brief, await store.histories(key)),
+    ...((r) => (cfg.ranks || brief !== "none" ? r : { channels: r.channels }))(registerOut(cfg, brief, await store.histories(key))),
     brief,
   };
 }
@@ -304,12 +320,12 @@ async function askSupport(store: Store, cfg: Config, now: Date) {
   const book = await readBook(store, cfg, now);
   const who = new Map(book.pipeline.rows.map((r) => [r.key, whoOut(r)]));
   const all = supportLane(book.support.values());
-  const decide = all.filter((c) => needsDecision(c.request));
-  const lane = all.filter((c) => c.proof.verified && !needsDecision(c.request));
+  const decide = cfg.ranks ? all.filter((c) => needsDecision(c.request)) : [];
+  const lane = all.filter((c) => (c.proof.verified || !cfg.ranks) && !decide.includes(c));
   const us = lane.filter((c) => c.request.waitingOn === "us").length;
-  const out = (c: SupportCase) => ({ key: c.key, who: who.get(c.key) ?? "unknown", ...requestOut(c), ...(c.churnRisk ? { churnRisk: c.churnRisk } : {}), link: personUrl(cfg.boardUrl, c.key) });
+  const out = (c: SupportCase) => ({ key: c.key, who: who.get(c.key) ?? "unknown", ...requestOut(c, cfg.ranks), ...(c.churnRisk && cfg.ranks ? { churnRisk: c.churnRisk } : {}), link: personUrl(cfg.boardUrl, c.key) });
   // Verified customers whose next action stands as a sales line: each sells them something, or is an answer owed that belongs here.
-  const toCheck = book.people.facts.flatMap((p) => {
+  const toCheck = !cfg.ranks ? [] : book.people.facts.flatMap((p) => {
     const next = book.support.has(p.key) ? null : nextActionOf(p.touches);
     return next && customerProofOf(p, now).verified ? [{ key: p.key, who: who.get(p.key) ?? "unknown", next: nextOut(next, cfg.owners) }] : [];
   });
@@ -320,10 +336,10 @@ async function askSupport(store: Store, cfg: Config, now: Date) {
     waitingOnThem: lane.length - us,
     ...(decide.length ? { needsYourDecision: { why: "Cases a member decides (money, legal, security, a complaint, a contract, a partner, our fault on their account, the press, an exception): nothing is planned or sent, not even an acknowledgement, until a member's `decision` is logged.", people: decide.map((c) => ({ ...out(c), ...(c.proof.verified ? {} : { missing: c.proof.missing }) })) } } : {}),
     list: lane.map(out),
-    customerUnverified: {
+    ...(cfg.ranks ? { customerUnverified: {
       why: "An open request of somebody one proof short of a customer (the proof missing is named). Answered like any request; not on the sales board while it is open.",
       people: all.filter((c) => !c.proof.verified && !needsDecision(c.request)).map((c) => ({ ...out(c), missing: c.proof.missing })),
-    },
+    } } : {}),
     ...(toCheck.length ? { customersWithASalesAction: { why: `Verified customers whose next action is filed under sales. When it answers, fixes or books again something they asked, log it again with \`reason: "support"\`; when it sells, leave it.`, people: toCheck } } : {}),
   };
 }
@@ -332,7 +348,7 @@ async function askSupport(store: Store, cfg: Config, now: Date) {
 async function askRepair(store: Store, cfg: Config, now: Date) {
   const book = await readBook(store, cfg, now);
   const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
-  const broken = brokenInvariants({ rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone });
+  const broken = brokenInvariants({ rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
   const counts: Record<string, number> = {};
   for (const b of broken) counts[b.invariant] = (counts[b.invariant] ?? 0) + 1;
   return { note: FENCE_NOTE, today: dayOf(now), count: broken.length, counts, items: broken.map((b) => ({ ...b, who: fence(b.who), title: INVARIANT_WORDS[b.invariant], link: personUrl(cfg.boardUrl, b.key) })) };
@@ -392,24 +408,23 @@ export async function ask(store: Store, cfg: Config, args: AskArgs, actor: strin
 export const ASK_DESCRIPTION = [
   // What an assistant reads first: when to call, and the three everyday asks with their exact call.
   `Looks up the user's CRM (the book): one row per person they deal with (a customer, a lead, a candidate, a partner, an investor), with every email, number and profile of theirs, everything said and done with them, and the reminder they set. Read-only. Call it before answering anything about a person, a company, a deal or the people of the day: the book is the source, never your memory of an earlier answer.`,
-  `"Who is X?", "what do we know about X?", "where are we with X?": \`{"person": "X"}\`. X is what the user said: a name, a company, or both; an email address, a LinkedIn profile address or a key work too. Answer from \`identity\`, \`contact\` (each way to reach them, with the source that saw it), \`standing.why\`, \`next\` and \`done\`.`,
+  `"Who is X?", "what do we know about X?", "where are we with X?": \`{"person": "X"}\`. X is what the user said: a name, a company, or both; an email address, a LinkedIn profile address or a key work too. Answer from \`identity\`, \`contact\` (each way to reach them, with the source that saw it), \`next\` and \`done\`.`,
   `"Who paid this week?", "what came in this month?": \`{"lane": "payments"}\`: every payment of the last 31 days with who, when and how much. Keep the days asked and add them up yourself; when it is empty say that no payment is logged.`,
   `"What did X say last?", "when did we last talk?": the same call. \`done\` is everything said and done with them, newest first, one line each (the moment in UTC, the channel, what came back, the note), so a day's lines read in order; \`signals\` is what they did on their own. Quote the newest line that is theirs, with its day; when \`done\` is empty say that nothing is logged, never guess.`,
   `"Who needs me today?", "who wrote lately?": \`{}\`, the short list.`,
   `Nobody under that name: the answer is \`error: "nobody"\`. Say so; they enter the book with \`${PRODUCT.tool.log}\` and \`lead\`.`,
-  "THE REST IS REFERENCE. The book holds everybody the user may contact, people with an account and cold leads alike, ordered by fixed rules you can read, each with its reasons (no model orders anybody).",
-  "With nothing it answers the short list of who needs you now: the short list the user works now, never the whole pipeline. On it: everybody with a reminder planned, everybody who answered and has none, and the day's new people, a fixed number a day taken from the top of that order. One row a person: why they are on the list, the reminder or \"none\", the last thing done, and the two biggest reasons for their place. `counts.waiting` is how many more are due and not on the list.",
+  "THE REST IS REFERENCE. With nothing it answers the short list of who needs you now, never the whole book: everybody whose reminder has come, everybody who answered and has nothing planned since, and the day's new people. One row a person: why they are on the list, the reminder or \"none\", the last thing done. `counts` says how many are in each group.",
   "The short list opens with `openDeals` when a proposal is out and unanswered, whatever day its next step falls on: who, the amount, the day it was sent, how many days they have said nothing, and the next step or \"none\". Five at most, the longest silence first. Name each of them in every report to the user.",
-  "Members the workspace only follows (`follow` in its configuration) do not work the book: their people are on no short list, in no count and under no invariant. Prepare nothing for them, ask the followed member nothing, and never plan an action of his: their `next` only says what to watch for in what is collected.",
-  "`broken` lists what is wrong in the short list itself (no brief, no reminder, a deal with no next step, a reminder past its day): repair each with the log tool.",
-  "SUPPORT IS NOT SALES. Somebody who is owed an answer is not somebody to sell to. A customer is two proofs, both needed: billing says they pay now, the product says they are on a paid offer or hold credit (a trial is not a customer). A request is open when one was logged (`support`) or when a verified customer's reminder is an answer owed (`next` with `reason: \"support\"`). While it is open they are never in `todo` nor its counts, and never on the board: the short list carries one key `support` with how many wait on us, how many are late (a working day, weekends not counted), how many carry the tag churn risk, the longest wait, and how many requests are of somebody not verified. With `lane: \"support\"` it answers the list itself: each request with what they asked, the channel, the severity, since when, who waits, the working hours waited, the answer planned, and `churnRisk` (the reasons) when it has waited more than 5 working days on us or carries money or a debt of ours. Answer those who wait on us before any sale. `customerUnverified` in that answer is the second group: the open requests of people one proof short, with the proofs `missing`; they are answered the same and are not in `todo` either.",
-  "`churnRisk` lists the customers who may leave AFTER a support case: their request is closed and a signal remains (it took more than 5 working days, a cancel or refund ask, a refund or promise of ours not settled, a call we missed, a complaint, a charge coming soon after): the reasons and how to keep them. It is a sales category: they are on the board and their row in `todo` carries the reasons. Nobody with an open request is ever in `todo`, in `churnRisk` or on the board, however long it has waited: lateness and the tag \"Churn risk\" show on their line of the support list. With `lane: \"repair\"` it answers everything broken in the book, by invariant: beside the short list's own (no brief, no reminder, a reminder past its day), a customer's answer owed that is filed under sales (`misfiled`), a customer who wrote over a working day ago with no request and no answer (`inbound_unanswered`), a request with no owner, somebody in support and in sales at once (`both_lanes`), a request closed with a refund or promise not settled (`debt_unsettled`). Repair each with the log tool.",
+  "Members the workspace only follows (`follow` in its configuration) do not work the book: their people are on no short list. Prepare nothing for them, ask the followed member nothing, and never plan an action of his: their `next` only says what to watch for in what is collected.",
+  "`broken` lists what needs a hand in the short list (a reminder past its day, a proposal with no next step): repair each with the log tool.",
+  "Somebody who asked for help is owed an answer, not a pitch: while their request is open they are off the short list, under one key `support` (how many wait on us, how many are late, the longest wait). With `lane: \"support\"` it answers that list: each request with what they asked, the channel, since when, who waits, the hours waited and the answer planned. Answer those who wait on us first. With `lane: \"repair\"` it answers everything that needs a hand in the book.",
   "`overCapacity` appears when more is due than a member's day holds (`dailyCap` in the workspace's configuration): their first people stay due, the rest read `later`, in the same order. Work the due ones; do not pull from `later`.",
-  `With \`person\` it answers that one person: who they are, why they stand where they do (every reason), how to reach them (what to ask, on which channel, when to stop), money, use, signals, the reminder, everything done (each line ends with \`[line <id>]\`: the id \`${PRODUCT.tool.log}\` takes in \`correct\`), and the brief. \`support\` is there for somebody with support lines or a churn risk: the open request or null, the two proofs, every support line oldest first, and the churn reasons. Support lines are never in \`done\`.`,
+  `With \`person\` it answers that one person: who they are, how to reach them, money, use, signals, the reminder, everything done (each line ends with \`[line <id>]\`: the id \`${PRODUCT.tool.log}\` takes in \`correct\`), and the brief when one was written. \`support\` is there for somebody with support lines: the open request or null, and every support line oldest first. Support lines are never in \`done\`.`,
+  "A workspace that defines its own way to order people adds its own keys to these answers (why somebody stands where they do, what to ask them, who counts as a customer): the resource `how-to` explains each, and an answer without them is complete.",
   "`person` is a key, an email address, a LinkedIn profile address, or what the user says aloud (a name, a company, or both). When several people carry those words the answer is a short list to choose from.",
   "`unknown` lists the fields the book does not hold: never read, which is different from empty or false.",
-  "`buyer` says how one person stands to the purchase, each part with where it was read (`source`, `by`, `at`) or null: `persona` (a persona id of the workspace), `stance` (`decides`, `uses`, `champion`, `unknown`) and `decider` (name, role) when it is not them. `deal` holds the deal's `quote` (reference, amounts, options, `validUntil`, `expired`) and its `offers`: each smaller step with its amount, `floor`, `forObjections` and `approved`. Only quote amounts and approved offers may be said to them; a source never is.",
-  "With `sql` it runs one SELECT of your own over the book's tables, read-only, for a question the two answers above do not cover.",
+  "`deal` holds the deal's `quote` (reference, amounts, options, `validUntil`, `expired`) and its `offers`, each smaller step with its amount and whether it is `approved`. Only quote amounts and approved offers may be said to them; a source never is.",
+  "With `sql` it runs one SELECT of your own over the book's tables, read-only, for a question the answers above do not cover.",
   "With `lane: \"channels\"` it answers the channels any tool pushes to (a form, a calendar, a chat, a dialer, a billing system: one address a channel, any JSON): each with its mapping and what arrived, a sample of the payloads that wait for a mapping, the ready mappings (`presets`), and `toConfirm`, the events whose email, phone, LinkedIn address or handle nobody in the book holds (or two people do), with how each is settled. The short list carries `channels` when something waits there.",
   FENCE_NOTE,
 ].join("\n");

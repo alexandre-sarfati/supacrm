@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { createWorkspace, setSecret, Store } from "@gtmsync/db";
+import { createWorkspace, setSecret, Store, updateWorkspace } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
-import { askChannels, doorKey, doorsSecret, logSource, vendorSecretName } from "../src/book/any.ts";
+import { askChannels, doorKey, doorsSecret, isMachineSender, logSource, vendorSecretName } from "../src/book/any.ts";
 import { eventsOf, mapEvent, mappingOf, read } from "../src/connectors/any.ts";
 import { PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
 import { handle } from "../src/http/app.ts";
+import { channelsScreen } from "../src/http/channels.ts";
+import { sessionCookie } from "../src/http/session.ts";
+import { log } from "../src/book/log.ts";
 import { sheetOf } from "../src/http/welcome.ts";
 import { personView } from "../src/view/person.ts";
 import { config, NOW } from "./connectors/book.ts";
@@ -112,6 +115,41 @@ describe("the ready mappings", () => {
   });
 });
 
+describe("a tool that serves several accounts of ours", () => {
+  it("an event is the line of the member whose account it came through; an account nobody named is the workspace's own", async () => {
+    const { store, cfg, maya, post } = await book();
+    const member = cfg.owners.find((o) => o.key !== cfg.actor)!.key;
+    const sample = presetOf("bereach")!.sample as { data: Record<string, unknown> };
+    const event = (id: string, account: string, minute: number) => ({ ...sample, id, timestamp: `2026-12-07T10:${minute}:00.000Z`, type: "message.sent", data: { ...sample.data, account: { id: account }, sentAt: `2026-12-07T10:${minute}:00.000Z`, text: `Hello Maya ${id}` } });
+    assert.equal(typeof mappingOf({ ...presetOf("bereach")!.mapping, account: undefined, owners: { acc_theirs: member } }), "string", "`owners` needs the path to the account");
+    assert.equal(typeof mappingOf({ ...presetOf("bereach")!.mapping, owners: { acc_theirs: 7 } }), "string");
+    assert.equal(((await logSource(store, cfg, { channel: "bereach", mapping: { ...presetOf("bereach")!.mapping, owners: { acc_theirs: member } } }, undefined, "alexandre", NOW)) as { ok: boolean }).ok, true);
+    for (const [id, account, minute] of [["e1", "acc_theirs", 20], ["e2", "acc_other", 21]] as const) assert.equal(((await (await post("bereach", event(id, account, minute))).json()) as { events: { status: string }[] }).events[0]!.status, "landed");
+    const owners = Object.fromEntries((await store.touches(maya)).map((t) => [t.external_id, t.owner]));
+    assert.equal(owners["bereach:e1"], member, JSON.stringify(owners));
+    assert.notEqual(owners["bereach:e2"], member, "the account not named is not theirs");
+    assert.ok("bereach:e2" in owners, JSON.stringify(owners));
+  });
+});
+
+describe("the Channels page", () => {
+  it("lists every source of the setup, pushed or pulled, and what the assistants collect, each with its last event", async () => {
+    const d = await testDb();
+    const slug = `t-${randomBytes(6).toString("hex")}`;
+    const cfg = config({ sources: [{ type: "feed", name: "shop", location: "https://shop.example/feed" }, { type: "calcom", name: "calendar", webhook: true, tokenEnv: "CAL", owner: "ben" }, { type: "calcom", name: "calendar-team", tokenEnv: "CAL2" }] });
+    const id = await createWorkspace(d, { slug, name: "T", config: cfg as unknown as Record<string, unknown>, members: cfg.owners.map((o) => ({ ...o, avatar: null })) });
+    const store = new Store(d, id);
+    await store.saveLead({ source: "founder", sourceId: MAYA.email, ...MAYA }, NOW.toISOString());
+    const maya = (await store.findPerson(MAYA.email))!;
+    const earlier = new Date(NOW.getTime() - 3_600_000).toISOString();
+    assert.equal(((await log(store, cfg, { person: maya, done: [{ channel: "email", outcome: "replied", note: "Asked for the price", at: earlier, collected: true }], signal: { kind: "booked", source: "calendar", at: earlier, externalId: "b1" }, next: { channel: "email", due: "2027-01-15", what: "Follow" } }, "alexandre", NOW)) as { ok: boolean }).ok, true);
+    const s = await channelsScreen(sessionCookie({ workspace: id, member: "alexandre" }).split(";")[0]!, d, NOW);
+    assert.ok("channels" in s);
+    assert.deepEqual(s.channels.sources.map((x) => [x.name, x.how, x.owner, x.lastEventAt]), [["shop", "pulled", null, null], ["calendar", "both", "Ben", earlier]], "a tool set up twice is one row");
+    assert.deepEqual(s.channels.collected.map((x) => [x.channel, x.lines, x.lastAt]), [["email", 1, earlier]], "a day planned ahead is not an event");
+  });
+});
+
 describe("the door", () => {
   it("refuses a wrong key, takes the key five ways, answers a tool that checks the address", async () => {
     const { d, id, slug, post, store, cfg } = await book();
@@ -183,6 +221,45 @@ describe("the door", () => {
     assert.equal(((await (await post("homegrown", { ...body, id: "evt-10", what: "page.viewed" })).json()) as { events: { status: string }[] }).events[0]!.status, "skipped", "a kind the mapping leaves out");
     const rows = await store.inbox("homegrown", 10);
     assert.ok(rows.filter((r) => r.payload).length <= 5, "the last payloads only");
+  });
+});
+
+describe("add new people automatically", () => {
+  const as = (email: string, phone: string, id: string) => JSON.parse(JSON.stringify(presetOf("typeform")!.sample).replaceAll(MAYA.email, email).replaceAll(MAYA.phone, phone).replace("resp0example0id01", id));
+
+  it("on, somebody new with a real identity is added and the event is theirs", async () => {
+    const { d, id, store, post } = await book();
+    await updateWorkspace(d, id, { config: { autoAdd: true } });
+    const res = (await (await post("typeform", as("omar.haddad@fernhill.example", "+14155550177", "r-omar"))).json()) as { events: { status: string; person: string }[] };
+    assert.equal(res.events[0]!.status, "landed");
+    const omar = (await store.findPerson("omar.haddad@fernhill.example"))!;
+    assert.equal(res.events[0]!.person, omar);
+    assert.equal(await store.findPerson("+14155550177"), omar, "the phone the event carried is theirs too");
+    assert.equal((await store.touches(omar)).filter((t) => t.outcome === "replied").length, 1);
+  });
+
+  it("on, a machine's sender and a key held by two people still wait under To confirm", async () => {
+    const { d, id, store, cfg, post } = await book();
+    await updateWorkspace(d, id, { config: { autoAdd: true } });
+    const bot = (await (await post("typeform", as("no-reply@fernhill.example", "+14155550188", "r-bot"))).json()) as { events: { status: string }[] };
+    assert.equal(bot.events[0]!.status, "stranger");
+    assert.equal(await store.findPerson("no-reply@fernhill.example"), null);
+    await store.saveLead({ source: "founder", sourceId: "lena@fernhill.example", name: "Lena Brook", email: "lena@fernhill.example", phone: "+14155550199" }, NOW.toISOString());
+    const two = (await (await post("typeform", as(MAYA.email, "+14155550199", "r-two"))).json()) as { events: { status: string }[] };
+    assert.equal(two.events[0]!.status, "stranger", "held by several people: a person chooses");
+    assert.equal((await askChannels(store, cfg, NOW)).toConfirm.length, 2);
+  });
+
+  it("off (a workspace made before the setting), nobody is added", async () => {
+    const { store, post } = await book();
+    const res = (await (await post("typeform", as("omar.haddad@fernhill.example", "+14155550177", "r-omar"))).json()) as { events: { status: string }[] };
+    assert.equal(res.events[0]!.status, "stranger");
+    assert.equal(await store.findPerson("omar.haddad@fernhill.example"), null);
+  });
+
+  it("tells a machine's sender from a person", () => {
+    for (const e of ["noreply@x.example", "No-Reply+abc@x.example", "mailer-daemon@x.example", "notifications@x.example", "bounce@x.example", "news@mail.x.example", "anyone@mcsv.net", "a@em.sendgrid.net"]) assert.ok(isMachineSender(e), e);
+    for (const e of ["omar.haddad@fernhill.example", "noreen@x.example", "replyto.jane@x.example"]) assert.ok(!isMachineSender(e), e);
   });
 });
 

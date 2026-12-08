@@ -11,7 +11,7 @@ import type { Channel, Touch } from "@gtmsync/rules";
 import { nameOf, ownerView } from "./board.ts";
 import type { OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
-import { gistOf, isTheirs, lineWords, voiceOf } from "./words.ts";
+import { gistOf, isTheirs, lineWords, voiceOf, withoutIds } from "./words.ts";
 
 /** One line as a page says it: who did what, the words, through which tool, and who spoke. */
 export function lastOf(t: Touch, id: { name: string | null; email: string | null }, doors: ReadonlyMap<string, { preset: string | null }>): LastView {
@@ -53,7 +53,9 @@ export type BookRow = {
 };
 export type BookView = { at: string; timezone: string; total: number; found: number; q: string; rows: BookRow[] };
 
-export async function bookView(store: Store, cfg: Config, q: string, now: Date): Promise<BookView> {
+/** The view as a page reads it: no tool's own id in any text. */
+export const bookView = async (...asked: Parameters<typeof bookViewOf>) => withoutIds(await bookViewOf(...asked));
+async function bookViewOf(store: Store, cfg: Config, q: string, now: Date): Promise<BookView> {
   const people = await loadPeople(store, now);
   const doors = new Map((await store.doors()).map((d) => [d.name, d]));
   const all = people.facts.map((f): BookRow & { t: number; who: { name: string; company: string | null; email: string | null } } => {

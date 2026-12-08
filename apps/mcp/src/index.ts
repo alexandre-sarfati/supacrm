@@ -6,7 +6,7 @@
  *
  *   GET  /authorize    the assistant's sign-in: sent on to the app's consent page (Google or an email link there)
  *   GET  /callback     the app's answer: its one-use code traded, with the bridge secret, for that member's key
- *   POST /mcp          a JSON-RPC call, forwarded with the member's key; the names put in the app's words and back
+ *   POST /mcp          a JSON-RPC call, forwarded with the member's key
  *   POST /mail         the app's sign-in letters, sent from the product's own address (Cloudflare Email Sending)
  *   GET  /health
  *   cron, every 5 min  THE WATCH from outside the app: the app's `/health` (its database, schema, Redis, mail) and the
@@ -20,7 +20,6 @@
  */
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import type { AuthRequest, OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { toApp, toClient } from "./names.ts";
 import { challenge, registrationProblem } from "./edge.ts";
 
 interface Mailer {
@@ -155,7 +154,7 @@ async function mcp(req: Request, env: Env, ctx: ExecutionContext & { props: Prop
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }
-  const body = req.method === "POST" ? toApp(await req.text()) : undefined;
+  const body = req.method === "POST" ? await req.text() : undefined;
   const up = await fetch(new URL("/mcp", env.APP_BASE), { method: req.method, headers, body });
   if (up.status === 401) {
     // The key was revoked, or the member left the workspace: the grant ends here too. A personal key has no grant.
@@ -172,7 +171,7 @@ async function mcp(req: Request, env: Env, ctx: ExecutionContext & { props: Prop
     if (v) out.set(h, v);
   }
   out.set("cache-control", "no-store");
-  return new Response(up.body ? toClient(await up.text()) : null, { status: up.status, headers: out });
+  return new Response(up.body, { status: up.status, headers: out });
 }
 
 const EMAIL = /^[^\s@<>()",;]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/i;

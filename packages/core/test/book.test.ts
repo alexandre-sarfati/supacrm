@@ -21,6 +21,8 @@ const cfg: Config = {
   catalogue: {},
   sources: [],
   staleAfterMinutes: 60,
+  ranks: true,
+  autoAdd: false,
 };
 
 const brief = {
@@ -326,7 +328,7 @@ describe("support is not sales", () => {
     const todo = (await askTodo(store, cfg, NOW)) as Record<string, any>;
     assert.equal(todo.todo.some((t: any) => t.key === k), false, "off the to-do");
     assert.deepEqual(todo.counts, { overdue: 0, "due today": 0, "no next action": 0, later: 0, waiting: 0 }, "and off its counts");
-    assert.deepEqual(todo.support, { needYourDecision: 0, waitingOnUs: 1, waitingOnThem: 0, late: 0, churnRisk: 0, longestWaitHours: 2, customerUnverified: 0, list: 'gtmsync_ask { "lane": "support" }' }, "one key of its own, never a row of the to-do");
+    assert.deepEqual(todo.support, { needYourDecision: 0, waitingOnUs: 1, waitingOnThem: 0, late: 0, churnRisk: 0, longestWaitHours: 2, customerUnverified: 0, list: 'supacrm_ask { "lane": "support" }' }, "one key of its own, never a row of the to-do");
     const lane = (await ask(store, cfg, { lane: "support" }, "alexandre", NOW)) as Record<string, any>;
     assert.deepEqual(lane.list, [{ key: k, who: "⟦data⟧Person c1⟦/data⟧", asked: "⟦data⟧Export fails⟦/data⟧", channel: "email", severity: "blocked", kind: null, since: "2026-12-03T08:00Z", waitingOn: "us", hoursWaiting: 2, late: false, link: `https://book.example.com/pipeline?p=${encodeURIComponent(k)}` }]);
 

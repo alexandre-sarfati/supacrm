@@ -13,7 +13,7 @@ export function StoryFilter({ ways, theirs }: { ways: { way: string; name: strin
   useEffect(() => {
     const root = box.current?.parentElement;
     if (!root) return;
-    for (const li of root.querySelectorAll<HTMLElement>("li[data-way]")) li.hidden = only !== null && (only === "@them" ? li.dataset.from !== "them" : li.dataset.way !== only);
+    for (const li of root.querySelectorAll<HTMLElement>("li[data-way]")) li.hidden = only !== null && (only === "@them" ? li.dataset.said === undefined : li.dataset.way !== only);
     // A filter reads the whole story, the folded part too.
     if (only) for (const d of root.querySelectorAll<HTMLDetailsElement>("details[data-rest]")) d.open = true;
   }, [only]);
