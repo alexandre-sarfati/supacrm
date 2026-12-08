@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import { createHmac, randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { createWorkspace, setSecret, Store } from "@gtmsync/db";
+import { testDb } from "@gtmsync/db/testing";
+import { askChannels, doorKey, doorsSecret, logSource, vendorSecretName } from "../src/book/any.ts";
+import { eventsOf, mapEvent, mappingOf, read } from "../src/connectors/any.ts";
+import { PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
+import { handle } from "../src/http/app.ts";
+import { sheetOf } from "../src/http/welcome.ts";
+import { personView } from "../src/view/person.ts";
+import { config, NOW } from "./connectors/book.ts";
+
+// Any tool's webhook at one door: a mapping reads who it is about, the book's exact keys say whether it holds them.
+process.env.SECRETS_KEY = "test";
+
+const MAYA = { name: "Maya Okafor", email: "maya.okafor@northwind-labs.example", phone: "+14155550134", linkedinUrl: "https://www.linkedin.com/in/maya-okafor-northwind" };
+/** The presets whose payload names the person by the tool's own id only. */
+const BY_HANDLE: Record<string, string> = { crisp: "session_36ba3566-0000-4000-8000-000000000002", slack: "U123ABC456", telegram: "5550134" };
+
+/** The samples all happen at one instant, and two lines of one channel at one instant are one line: each tool gets its own minute. */
+const minutesLater = (sample: unknown, i: number): unknown => JSON.parse(JSON.stringify(sample).replace(/2026-12-07T10:(\d\d)/g, (_, m) => `2026-12-07T10:${String(Number(m) + i).padStart(2, "0")}`).replace(/17966(\d{5})/g, (_, n) => `17966${Number(n) + 60 * i}`));
+
+async function book() {
+  const d = await testDb();
+  const slug = `t-${randomBytes(6).toString("hex")}`;
+  const cfg = config();
+  const id = await createWorkspace(d, { slug, name: "T", config: cfg as unknown as Record<string, unknown>, members: cfg.owners.map((o) => ({ ...o, avatar: null })) });
+  const store = new Store(d, id);
+  await store.saveLead({ source: "founder", sourceId: MAYA.email, ...MAYA }, NOW.toISOString());
+  const maya = (await store.findPerson(MAYA.email))!;
+  const post = async (channel: string, body: unknown, init: { key?: string; headers?: Record<string, string> } = {}) => {
+    const key = init.key ?? doorKey((await doorsSecret(d, id, true))!, channel);
+    return handle(new Request(`https://book.example.com/in/${slug}/any/${channel}${init.headers ? "" : `?key=${key}`}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: JSON.stringify(body) }), d);
+  };
+  const lines = async () => (await store.touches(maya)).filter((t) => t.outcome !== "planned");
+  return { d, id, slug, cfg, store, maya, post, lines };
+}
+
+describe("the path language", () => {
+  it("reads a payload as it is written", () => {
+    const p = { a: { b: [{ c: "x" }, { c: "y", t: "k" }] }, n: 42, e: "", list: [{ type: "email", v: "E" }, { type: "phone", v: "P" }], d: { direction: "inbound", from: "1", to: "2" }, deep: [{ f: { type: "long" }, v: "L" }] };
+    assert.equal(read(p, "a.b[0].c"), "x");
+    assert.equal(read(p, "a.b[t=k].c"), "y");
+    assert.equal(read(p, "list[type=phone].v"), "P");
+    assert.equal(read(p, "deep[f.type=long].v"), "L");
+    assert.equal(read(p, "a.b[].t"), "k");
+    assert.equal(read(p, "missing | e | n"), "42");
+    assert.equal(read(p, 'a.b[0].c + "and" + n'), "x and 42");
+    assert.equal(read(p, "d[direction=inbound].from | d.to"), "1");
+    assert.equal(read({ ...p, d: { ...p.d, direction: "outbound" } }, "d[direction=inbound].from | d.to"), "2");
+    assert.deepEqual(eventsOf([1, 2], null), [1, 2]);
+    assert.deepEqual(eventsOf({ events: [{ a: 1 }] }, { each: "events" }), [{ a: 1 }]);
+    assert.equal(typeof mappingOf({ email: "a.b", lines: { "*": { channel: "fax", outcome: "replied", says: "x" } } }), "string");
+    assert.equal(typeof mappingOf({ nope: "a" }), "string");
+  });
+});
+
+describe("the ready mappings", () => {
+  for (const p of PRESETS) {
+    it(`${p.slug}: reads its documented sample`, () => {
+      assert.notEqual(typeof mappingOf(p.mapping), "string", "a mapping the door would save");
+      const m = mapEvent(p.sample, p.mapping, p.slug);
+      assert.ok(m.externalId, "an id to write it once");
+      assert.ok(m.line, "a line");
+      assert.equal(m.at?.slice(0, 13), "2026-12-07T10", "when it happened, not when it came");
+      if (p.slug in BY_HANDLE) assert.equal(m.handle, BY_HANDLE[p.slug]);
+      else if (p.slug === "ringover") assert.equal(m.phone, "14155550134");
+      else if (p.slug === "bereach") assert.equal(m.linkedin, MAYA.linkedinUrl);
+      else assert.equal(m.email, MAYA.email);
+      assert.ok(!/demo next week/.test(m.line!.note), "what they wrote stays out: its first words only");
+      assert.ok(m.line!.note.length < 220);
+      assert.match(p.docs, /^https:\/\//);
+      const page = new URL(`../../../docs/channels/${p.slug}.md`, import.meta.url);
+      assert.ok(existsSync(page), `docs/channels/${p.slug}.md`);
+      assert.equal(readFileSync(page, "utf8"), presetDoc(p), "the page says what the preset does: `node scripts/channel-docs.ts` writes it again");
+    });
+  }
+
+  it("every sample lands on the one person the book holds by that key, once", async () => {
+    const { store, cfg, maya, post, lines } = await book();
+    for (const [i, p] of PRESETS.entries()) {
+      const sample = minutesLater(p.sample, i);
+      assert.equal((await logSource(store, cfg, { channel: p.slug }, undefined, "alexandre", NOW) as { mapped: boolean }).mapped, true, `${p.slug}: a door named as a preset has its mapping`);
+      const first = (await (await post(p.slug, sample)).json()) as { events: { status: string; person: string | null; why?: string }[] };
+      if (p.slug in BY_HANDLE) {
+        assert.equal(first.events[0]!.status, "stranger", `${p.slug}: an id nobody said theirs waits`);
+        const said = (await logSource(store, cfg, { channel: p.slug, handle: BY_HANDLE[p.slug]! }, maya, "alexandre", NOW)) as { ok: boolean; landed: number };
+        assert.deepEqual([said.ok, said.landed], [true, 1], `${p.slug}: said theirs, the waiting event lands`);
+      } else assert.deepEqual([first.events[0]!.status, first.events[0]!.person], ["landed", maya], `${p.slug}: ${first.events[0]!.why ?? ""}`);
+      const again = (await (await post(p.slug, sample)).json()) as { events: { duplicate?: true }[] };
+      assert.equal(again.events[0]!.duplicate, true, `${p.slug}: sent twice, written once`);
+    }
+    const got = await lines();
+    assert.equal(got.length, PRESETS.length, "one line per tool");
+    assert.ok(got.every((t) => t.by === "collector"));
+    assert.deepEqual([...new Set(got.map((t) => t.channel))].sort(), ["call", "chat", "email", "event", "linkedin", "meeting"]);
+    assert.equal(await store.findPerson("stripe-customer:cus_Example0001"), maya, "the tool's own id is a key of theirs from then on");
+    // Their page names each line by its tool and says whose act it was, as the payload said.
+    const out = JSON.parse(JSON.stringify(presetOf("aircall")!.sample).replace('"inbound"', '"outbound"').replace(/"id":\s*(\d+)/, '"id": 9$1')) as unknown;
+    assert.equal(((await (await post("aircall", out)).json()) as { events: { status: string }[] }).events[0]!.status, "landed");
+    const page = (await personView(store, cfg, maya, NOW))!.timeline.filter((l) => l.kind === "touch");
+    const line = (tool: string, starts: string) => page.find((l) => l.detail === `via ${tool}` && l.title.startsWith(starts));
+    assert.equal(line("Slack", "Wrote in Slack")?.from, "them");
+    assert.equal(line("Telegram", "Wrote on Telegram")?.from, "them");
+    assert.equal(line("Zoom", "Joined a Zoom meeting")?.from, "them", "they joined: not our act");
+    assert.equal(line("Calendly", "Booked on Calendly")?.from, "them");
+    assert.equal(line("Aircall", "Called us")?.from, "them", "an inbound call is theirs");
+    assert.equal(line("Aircall", "We called them")?.from, "us", "an outbound call is ours");
+    assert.ok(!page.some((l) => /in-app chat/i.test(l.title)), "no tool's line is called the in-app chat");
+  });
+});
+
+describe("the door", () => {
+  it("refuses a wrong key, takes the key five ways, answers a tool that checks the address", async () => {
+    const { d, id, slug, post, store, cfg } = await book();
+    await logSource(store, cfg, { channel: "tally" }, undefined, "alexandre", NOW);
+    const key = doorKey((await doorsSecret(d, id, false))!, "tally");
+    const tally = presetOf("tally")!.sample as { eventId: string };
+    const n = (i: number) => ({ ...tally, eventId: `e${i}` });
+    assert.equal((await post("tally", n(0), { key: "ck_wrong" })).status, 401);
+    assert.equal((await post("tally", n(0), { key: doorKey((await doorsSecret(d, id, false))!, "typeform") })).status, 401, "a door's key opens that door only");
+    assert.equal((await post("tally", n(1), { headers: { authorization: `Bearer ${key}` } })).status, 200);
+    assert.equal((await post("tally", n(2), { headers: { authorization: `Basic ${Buffer.from(`any:${key}`).toString("base64")}` } })).status, 200);
+    assert.equal((await post("tally", n(3), { headers: { "x-channel-key": key } })).status, 200);
+    assert.equal((await post("tally", n(4), { headers: { "x-telegram-bot-api-secret-token": key } })).status, 200);
+    assert.equal((await post("tally", n(5), { headers: { "x-signature-256": createHmac("sha256", key).update(JSON.stringify(n(5))).digest("hex") } })).status, 200);
+    assert.equal((await post("tally", n(6), { headers: {} })).status, 401, "no key at all");
+    assert.equal((await handle(new Request(`https://book.example.com/in/${slug}/any/tally`, { method: "HEAD" }), d)).status, 200);
+    assert.deepEqual(await (await post("slack", { type: "url_verification", challenge: "c-1" })).json(), { challenge: "c-1" });
+    const zoomCheck = { event: "endpoint.url_validation", payload: { plainToken: "plain-1" } };
+    assert.equal((await post("zoom", zoomCheck)).status, 400, "Zoom's check needs Zoom's secret");
+    await setSecret(d, id, vendorSecretName("zoom"), "zoom-secret");
+    assert.deepEqual(await (await post("zoom", zoomCheck)).json(), { plainToken: "plain-1", encryptedToken: createHmac("sha256", "zoom-secret").update("plain-1").digest("hex") });
+  });
+
+  it("a body too big in bytes, or nested past reason, is refused, never a crash (found on the live door, 7 Dec)", async () => {
+    const { store, cfg, post } = await book();
+    await logSource(store, cfg, { channel: "tally" }, undefined, "alexandre", NOW);
+    // 300,000 three-byte characters: 900 KB on the wire, though only 300,000 UTF-16 units.
+    assert.equal((await post("tally", { note: "€".repeat(300_000) })).status, 413);
+    const deep = await post("tally", JSON.parse("[".repeat(20_000) + "]".repeat(20_000)));
+    assert.equal(deep.status, 400);
+    assert.equal(((await deep.json()) as { error: string }).error, "invalid_body");
+  });
+
+  it("a stranger waits to be confirmed and creates nobody; known later, their events land", async () => {
+    const { store, cfg, post, maya } = await book();
+    const sample = presetOf("typeform")!.sample;
+    const stranger = JSON.parse(JSON.stringify(sample).replaceAll("maya.okafor@northwind-labs.example", "omar.haddad@fernhill.example").replaceAll("+14155550134", "+14155550177").replace("resp0example0id01", "resp-omar-1"));
+    const res = (await (await post("typeform", stranger)).json()) as { events: { status: string }[] };
+    assert.equal(res.events[0]!.status, "stranger");
+    assert.equal(await store.findPerson("omar.haddad@fernhill.example"), null, "nobody is made by a webhook");
+    const view = await askChannels(store, cfg, NOW);
+    assert.equal(view.toConfirm.length, 1);
+    assert.deepEqual([view.toConfirm[0]!.email, view.toConfirm[0]!.channel, view.toConfirm[0]!.why], ["omar.haddad@fernhill.example", "typeform", "not in the book"]);
+    assert.ok(!JSON.stringify(view).includes("ck_"), "a door's key is never read through the assistant");
+    // The founder adds them: the next pass lands what waited.
+    await store.saveLead({ source: "founder", sourceId: "omar.haddad@fernhill.example", name: "Omar Haddad", email: "omar.haddad@fernhill.example" }, NOW.toISOString());
+    const after = await askChannels(store, cfg, NOW);
+    assert.equal(after.toConfirm.length, 0);
+    const omar = (await store.findPerson("omar.haddad@fernhill.example"))!;
+    assert.notEqual(omar, maya);
+    assert.equal((await store.touches(omar)).filter((t) => t.outcome === "replied").length, 1);
+    assert.equal((await store.touches(maya)).filter((t) => t.outcome !== "planned").length, 0, "nothing on anybody else");
+  });
+
+  it("a tool with no mapping waits in the inbox; a mapping saved by the assistant reads what waited", async () => {
+    const { store, cfg, post, maya, lines } = await book();
+    const body = { id: "evt-9", happened: "2026-12-07T10:15:00Z", who: { mail: MAYA.email }, what: "demo.requested", words: "We would like a demo for our team of eight people next week please, thank you so much" };
+    const res = (await (await post("homegrown", body)).json()) as { events: { status: string }[] };
+    assert.equal(res.events[0]!.status, "unmapped");
+    const view = await askChannels(store, cfg, NOW);
+    const door = view.channels.find((c) => c.channel === "homegrown")!;
+    assert.equal(door.mapping, "none yet: what arrives waits");
+    assert.match(String(door.samples![0]), /demo\.requested/, "the payload to propose a mapping from");
+    assert.match(String(((await logSource(store, cfg, { channel: "homegrown", mapping: { email: "who.mail", lines: { "*": { channel: "telex", outcome: "replied", says: "x" } } } }, undefined, "alexandre", NOW)) as { message?: string }).message), /Nothing was written/);
+    const saved = (await logSource(store, cfg, { channel: "homegrown", mapping: { email: "who.mail", at: "happened", kind: "what", text: "words", externalId: "id", lines: { "demo.requested": { channel: "event", outcome: "replied", says: "Asked for a demo" }, "*": null } } }, undefined, "alexandre", NOW)) as { read: { status: string; person: string }[] };
+    assert.deepEqual(saved.read.map((r) => [r.status, r.person]), [["landed", maya]]);
+    const got = await lines();
+    assert.deepEqual(got.map((t) => [t.channel, t.outcome, t.note, t.external_id]), [["event", "replied", 'Asked for a demo: "We would like a demo for our team of eight people next…"', "homegrown:evt-9"]]);
+    assert.equal(((await (await post("homegrown", { ...body, id: "evt-10", what: "page.viewed" })).json()) as { events: { status: string }[] }).events[0]!.status, "skipped", "a kind the mapping leaves out");
+    const rows = await store.inbox("homegrown", 10);
+    assert.ok(rows.filter((r) => r.payload).length <= 5, "the last payloads only");
+  });
+});
+
+describe("a CRM's export file", () => {
+  const first = (csv: string) => { const s = sheetOf(csv); assert.notEqual(typeof s, "string"); return s as { rows: Record<string, string>[]; from?: string }; };
+  const want = { name: "Maya Okafor", email: MAYA.email, company: "Northwind Labs", role: "Head of Sales", phone: MAYA.phone };
+  it("HubSpot, Pipedrive, Salesforce, Attio and Apollo headers are read as they are exported", () => {
+    const hubspot = first(`Record ID,First Name,Last Name,Email,Phone Number,Company Name,Job Title,Lifecycle Stage\n7101,Maya,Okafor,${MAYA.email},${MAYA.phone},Northwind Labs,Head of Sales,Lead`);
+    assert.deepEqual([hubspot.from, hubspot.rows[0]], ["HubSpot", want]);
+    const pipedrive = first(`Person - ID,Person - Name,Person - Email - Work,Person - Email - Home,Person - Phone - Work,Person - Organization,Person - Job title\n8,Maya Okafor,${MAYA.email},maya@home.example,${MAYA.phone},Northwind Labs,Head of Sales`);
+    assert.deepEqual([pipedrive.from, pipedrive.rows[0]], ["Pipedrive", want]);
+    const salesforce = first(`Id,FirstName,LastName,Email,Phone,MobilePhone,Title,Company\n00Q1,Maya,Okafor,${MAYA.email},${MAYA.phone},,Head of Sales,Northwind Labs`);
+    assert.deepEqual([salesforce.from, salesforce.rows[0]], ["Salesforce", { ...want }]);
+    const attio = first(`Record ID,Name,Email addresses,Phone numbers,Company,Job title,LinkedIn\nr1,Maya Okafor,"${MAYA.email}, maya@home.example",${MAYA.phone},Northwind Labs,Head of Sales,${MAYA.linkedinUrl}`);
+    assert.deepEqual([attio.from, attio.rows[0]], ["Attio", { ...want, linkedinUrl: MAYA.linkedinUrl }]);
+    const apollo = first(`First Name,Last Name,Title,Company Name,Email,Work Direct Phone,Person Linkedin Url,Apollo Contact Id\nMaya,Okafor,Head of Sales,Northwind Labs,${MAYA.email},${MAYA.phone},${MAYA.linkedinUrl},a1`);
+    assert.deepEqual([apollo.from, apollo.rows[0]], ["Apollo", { ...want, linkedinUrl: MAYA.linkedinUrl }]);
+    assert.equal(first(`name,email\nMaya Okafor,${MAYA.email}`).from, undefined);
+  });
+});

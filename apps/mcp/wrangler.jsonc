@@ -1,0 +1,25 @@
+// THE HOSTED CONNECTOR AT https://mcp.supacrm.ai/mcp (what it does: src/index.ts). A custom domain on a zone of
+// the account: Cloudflare makes its DNS record and its certificate.
+// Secrets (`wrangler secret put`): BRIDGE_SECRET (the app's MCP_BRIDGE_SECRET), MAIL_SECRET (the app's MAIL_SECRET).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "supacrm-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "mcp.supacrm.ai", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "ac0d59fdf8164b288a70cab5477330b3" }],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["login@supacrm.ai"] }],
+  "vars": {
+    "APP_BASE": "https://app.supacrm.ai",
+    "MCP_ORIGIN": "https://mcp.supacrm.ai",
+    "APP_CLIENT_ID": "bc_fb3fd8d1073fa1801c58c216",
+    "MAIL_FROM": "login@supacrm.ai",
+    "MAIL_FROM_NAME": "supacrm",
+    // The watch (src/index.ts): every five minutes the app's /health and these addresses; a letter when one is down.
+    "ALERT_TO": "hello@supacrm.ai",
+    "WATCH_URLS": "https://supacrm.ai/"
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// THE OPERATOR'S COMMANDS, against the database `DATABASE_URL` names (a laptop's Postgres or the hosted one: the same
+// code). A workspace is named by its slug. What a founder's assistant does goes through `/mcp`, never through here.
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { closeDb, createKey, createWorkspace, db, keys, migrate, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
+import { PRODUCT } from "@gtmsync/rules/product";
+import { ask } from "./book/detail.ts";
+import { log } from "./book/log.ts";
+import type { LogArgs } from "./book/log.ts";
+import { configOf, loadInstance } from "./config.ts";
+import { pass } from "./http/app.ts";
+import { buildServer } from "./mcp/server.ts";
+
+const USAGE = `${PRODUCT.name} migrate
+  workspace <slug> --from <instance folder>      make or update a workspace from its files (config, catalogue, sources, photos)
+  key <slug> <member|read> [--label text]        a member's personal key, or the workspace's read key: shown once
+  keys <slug> | revoke <slug> --label text
+  secret <slug> <NAME> [--from-env VAR]          a source's token or a webhook, from the environment (VAR, else NAME), encrypted
+  sync <slug>                                     one pass: every source, the team's channel
+  ask <slug> [person] [--sql 'SELECT …'] [--as member]
+  log <slug> '<json>' [--as member]
+  serve <slug> [--as member]                      the two tools over stdio
+`;
+const [cmd, ...rest] = process.argv.slice(2);
+const flags = new Map<string, string>();
+const args: string[] = [];
+for (let i = 0; i < rest.length; i++) {
+  if (rest[i]!.startsWith("--")) flags.set(rest[i]!.slice(2), rest[++i] ?? "");
+  else args.push(rest[i]!);
+}
+// A refusal is printed like an answer, and the exit code says it was one.
+const print = (v: unknown) => {
+  process.stdout.write(`${typeof v === "string" ? v : JSON.stringify(v, null, 1)}\n`);
+  if (typeof v === "object" && v !== null && "ok" in v && v.ok === false) process.exitCode = 1;
+};
+const fail = (text: string): never => {
+  process.stderr.write(`${text}\n`);
+  process.exit(1);
+};
+
+const d = db();
+const slug = args[0] ?? "";
+const open = async () => {
+  const w = (await workspace(d, slug)) ?? fail(`no workspace \`${slug}\`\n${USAGE}`);
+  const cfg = configOf(w);
+  return { w, cfg, store: new Store(d, w.id), actor: flags.get("as") ?? cfg.actor, env: { ...process.env, ...(process.env.SECRETS_KEY ? await secrets(d, w.id) : {}) } };
+};
+
+switch (cmd) {
+  case "migrate":
+    print({ steps: await migrate(d) });
+    break;
+  case "workspace": {
+    const inst = loadInstance(flags.get("from") ?? fail(USAGE), slug);
+    const id = await createWorkspace(d, { ...inst, config: inst.config as Record<string, unknown> });
+    for (const a of inst.assets) await putAsset(d, id, a.path, a.type, a.bytes);
+    print({ workspace: id, slug, members: inst.members.map((m) => m.key), assets: inst.assets.map((a) => a.path) });
+    break;
+  }
+  case "key": {
+    const { w } = await open();
+    const member = args[1] === "read" ? null : (w.members.find((m) => m.key === args[1])?.key ?? fail(`no member \`${args[1]}\` (members: ${w.members.map((m) => m.key).join(", ")}; or \`read\`)`));
+    print(await createKey(d, w.id, member, flags.get("label") ?? (member ? "personal" : "read")));
+    break;
+  }
+  case "keys":
+    print(await keys(d, (await open()).w.id));
+    break;
+  case "revoke":
+    print({ revoked: await revokeKeys(d, (await open()).w.id, flags.get("label") ?? fail(USAGE)) });
+    break;
+  case "secret": {
+    const name = args[1] ?? fail(USAGE);
+    const value = process.env[flags.get("from-env") ?? name] ?? fail(`the value is read from the environment: set ${flags.get("from-env") ?? name}`);
+    await setSecret(d, (await open()).w.id, name, value);
+    print({ set: name });
+    break;
+  }
+  case "sync":
+    print(await pass(d, (await open()).w.id));
+    break;
+  case "ask": {
+    const { store, cfg, actor, env } = await open();
+    print(await ask(store, cfg, { person: args[1], sql: flags.get("sql"), ...(flags.get("lane") === "support" || flags.get("lane") === "repair" ? { lane: flags.get("lane") as "support" | "repair" } : {}) }, actor, new Date(), env));
+    break;
+  }
+  case "log": {
+    const { store, cfg, actor } = await open();
+    print(await log(store, cfg, JSON.parse(args[1] ?? "{}") as LogArgs, actor, new Date()));
+    break;
+  }
+  case "serve": {
+    const { store, cfg, actor, env } = await open();
+    await buildServer(store, cfg, actor, () => new Date(), env).connect(new StdioServerTransport());
+    break;
+  }
+  default:
+    process.stderr.write(USAGE);
+    process.exitCode = cmd ? 1 : 0;
+}
+if (cmd !== "serve") await closeDb(d);

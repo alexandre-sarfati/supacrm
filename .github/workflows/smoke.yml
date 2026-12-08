@@ -1,0 +1,26 @@
+name: Smoke
+# After every production deployment the host reports (a push to main deploys the app and the site): the smoke test
+# of what is live (scripts/smoke.ts). A red run means production is not serving what main says: docs/runbook.md,
+# "Roll back". The three secrets are optional (a test workspace's keys); without them the keyed checks are skipped.
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Two projects deploy from this repository; the site's environment carries its project's name.
+      - run: node scripts/smoke.ts ${{ contains(github.event.deployment.environment, 'supacrm-ai') && 'site' || 'app mcp' }}
+        env:
+          EXPECT_COMMIT: ${{ github.event.deployment.sha }}
+          SMOKE_KEY: ${{ secrets.SMOKE_KEY }}
+          SMOKE_READ_KEY: ${{ secrets.SMOKE_READ_KEY }}
+          SMOKE_DOOR: ${{ secrets.SMOKE_DOOR }}

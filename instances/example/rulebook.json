@@ -1,0 +1,406 @@
+{
+ "_": "An example catalogue, for an invented product (Acme, a prospecting tool used from an AI assistant): what its feed declares about itself. The rules hold none of this. Yours lists your own signals, usage, fit and plays (docs/architecture.md, The catalogue).",
+ "signals": {
+  "paywall_hit": {
+   "strength": "strong",
+   "did": "Hit the paywall",
+   "line": "Refused at the paywall inside their AI",
+   "role": "paywall",
+   "play": "paywall_in_ai"
+  },
+  "top_up_opened": {
+   "strength": "strong",
+   "did": "Opened the top-up",
+   "line": "Opened the top-up checkout",
+   "play": "checkout_left"
+  },
+  "hour_offer_claimed": {
+   "strength": "weak",
+   "did": "Claimed the free hour"
+  },
+  "setup_copied": {
+   "strength": "weak",
+   "did": "Copied the setup line",
+   "line": "Copied the setup line for their AI"
+  },
+  "connector_connected": {
+   "strength": "weak",
+   "did": "Connected their AI",
+   "line": "Connected Acme to their AI"
+  },
+  "linkedin_connect_failed": {
+   "strength": "weak",
+   "did": "LinkedIn connect failed",
+   "line": "LinkedIn connection failed"
+  },
+  "cold_interested": {
+   "strength": "strong",
+   "did": "Interested (Instantly)",
+   "line": "Marked interested in Instantly",
+   "spoke": true
+  }
+ },
+ "usage": {
+  "ladder": [
+   {
+    "metric": "invitationsSent",
+    "atLeast": 20,
+    "share": 1,
+    "label": "{n} invitations",
+    "heavy": true
+   },
+   {
+    "metric": "aiDays",
+    "atLeast": 5,
+    "share": 1,
+    "label": "{n} days in their AI",
+    "heavy": true
+   },
+   {
+    "metric": "invitationsSent",
+    "atLeast": 1,
+    "share": 0.7,
+    "label": [
+     "{n} invitation",
+     "{n} invitations"
+    ]
+   },
+   {
+    "metric": "aiDays",
+    "atLeast": 1,
+    "share": 0.7,
+    "label": [
+     "{n} day in their AI",
+     "{n} days in their AI"
+    ]
+   },
+   {
+    "metric": "linkedinConnected",
+    "atLeast": 1,
+    "share": 0.4,
+    "label": "LinkedIn connected"
+   },
+   {
+    "metric": "saved",
+    "atLeast": 1,
+    "share": 0.25,
+    "label": [
+     "Saved {n} person",
+     "Saved {n} people"
+    ]
+   },
+   {
+    "metric": "searches",
+    "atLeast": 1,
+    "share": 0.1,
+    "label": "Searched once"
+   }
+  ],
+  "lines": [
+   {
+    "metric": "invitationsSent",
+    "line": [
+     "{n} invitation sent",
+     "{n} invitations sent"
+    ]
+   },
+   {
+    "metric": "aiDays",
+    "line": [
+     "used from their AI {n} day",
+     "used from their AI {n} days"
+    ]
+   },
+   {
+    "metric": "linkedinConnected",
+    "line": "LinkedIn connected, nothing sent"
+   },
+   {
+    "metric": "saved",
+    "line": [
+     "saved {n} person, LinkedIn not connected",
+     "saved {n} people, LinkedIn not connected"
+    ]
+   }
+  ],
+  "nothing": "nothing done in the app yet",
+  "core": {
+   "metric": "invitationsSent",
+   "recent": "invitationsSent30d",
+   "happyAt": 100,
+   "noneYet": "nothing sent yet"
+  },
+  "stages": [
+   {
+    "stage": "connected",
+    "metric": "linkedinConnected"
+   },
+   {
+    "stage": "saved",
+    "metric": "saved"
+   },
+   {
+    "stage": "searched",
+    "metric": "searches"
+   }
+  ],
+  "neverSeen": "never seen in the app in the last six months"
+ },
+ "fit": {
+  "low": {
+   "countries": [
+    "in",
+    "pk",
+    "ng",
+    "eg",
+    "ph",
+    "bd"
+   ],
+   "why": "rarely start a trial"
+  },
+  "home": {
+   "countries": [
+    "fr",
+    "be",
+    "ch",
+    "lu",
+    "ca"
+   ],
+   "label": "French-speaking country"
+  },
+  "business": {
+   "countries": [
+    "us",
+    "gb",
+    "ie",
+    "de",
+    "at",
+    "nl",
+    "es",
+    "pt",
+    "it",
+    "se",
+    "no",
+    "dk",
+    "fi",
+    "au",
+    "nz"
+   ]
+  },
+  "against": {
+   "no_ai_at_work": "does not use AI at work"
+  }
+ },
+ "plays": [
+  {
+   "id": "hand_raise",
+   "label": "Answer a hand-raise",
+   "group": "hand_raise",
+   "ask": "Answer what they wrote, then offer 15 minutes this week.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "Once answered. One reminder after 3 days, then stop."
+  },
+  {
+   "id": "checkout_left",
+   "label": "Checkout left",
+   "group": "hand_raise",
+   "ask": "Ask what stopped them at the payment page; offer to set it up together.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "Two messages without an answer, or the trial starts.",
+   "wins": true
+  },
+  {
+   "id": "paywall_in_ai",
+   "label": "Paywall met inside their AI",
+   "group": "hand_raise",
+   "ask": "Name what they tried to do in their AI and offer the trial to finish it.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "Two messages without an answer, or the trial starts.",
+   "wins": true
+  },
+  {
+   "id": "setup_rescue",
+   "label": "Setup rescue",
+   "group": "rescue",
+   "ask": "Offer to connect LinkedIn with them in 10 minutes; ask which screen they left on.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "LinkedIn connected, or one message without an answer.",
+   "wins": true
+  },
+  {
+   "id": "trial_welcome",
+   "label": "Trial welcome, day 1",
+   "group": "money",
+   "ask": "Say who you are and ask what they want out of the 14 days.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "One message. The mid-point play takes over.",
+   "wins": true,
+   "keeps": true
+  },
+  {
+   "id": "trial_midpoint",
+   "label": "Trial mid-point, nothing sent",
+   "group": "money",
+   "ask": "Offer to send their first 10 invitations with them. Never name the coming charge or its date.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "First invitation sent, or 5 days before the charge: from then on nobody writes to them until it has passed.",
+   "wins": true,
+   "keeps": true
+  },
+  {
+   "id": "card_failed",
+   "label": "Card failed",
+   "group": "money",
+   "ask": "Tell them the charge failed and send the link to update the card.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "Paid, or 14 days after the failed charge.",
+   "wins": true,
+   "keeps": true
+  },
+  {
+   "id": "cancel_save",
+   "label": "Cancel scheduled while using",
+   "group": "money",
+   "ask": "Ask for the real reason; offer the plan or the help that answers it.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "The date access ends, or they say no.",
+   "wins": true,
+   "keeps": true
+  },
+  {
+   "id": "silent_payer",
+   "label": "Silent payer",
+   "group": "money",
+   "ask": "Ask what they wanted Acme for; offer a 15-minute restart.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "One message a quarter.",
+   "keeps": true
+  },
+  {
+   "id": "win_back",
+   "label": "Win-back",
+   "group": "rescue",
+   "ask": "Say what changed since they left; ask what was missing.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "One message without an answer.",
+   "wins": true
+  },
+  {
+   "id": "happy_customer",
+   "label": "Happy customer",
+   "group": "grow",
+   "ask": "Ask for one introduction or a review.",
+   "channel": "email",
+   "briefDepth": "profile",
+   "stop": "One ask a quarter.",
+   "keeps": true
+  },
+  {
+   "id": "cold_old_base",
+   "label": "Cold: old base",
+   "group": "cold",
+   "ask": "Tell them what Acme became since they signed up; ask if prospecting is still their problem.",
+   "channel": "linkedin",
+   "briefDepth": "stored",
+   "stop": "One message without an answer.",
+   "wins": true
+  },
+  {
+   "id": "cold_market_comment",
+   "label": "Cold: commented in a market we map",
+   "group": "cold",
+   "ask": "Pick up their comment and ask how they find clients today.",
+   "channel": "linkedin",
+   "briefDepth": "profile",
+   "stop": "Invitation not accepted in 14 days, or one message without an answer.",
+   "wins": true
+  },
+  {
+   "id": "cold_reply",
+   "label": "Cold: answered our outreach",
+   "group": "cold",
+   "ask": "Answer their reply and propose a call.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "Once answered. One reminder after 3 days, then stop.",
+   "wins": true
+  },
+  {
+   "id": "cold_market_post",
+   "label": "Cold: wrote about our subject",
+   "group": "cold",
+   "ask": "React to their post, then ask how they prospect today.",
+   "channel": "linkedin",
+   "briefDepth": "profile",
+   "stop": "Invitation not accepted in 14 days, or one message without an answer.",
+   "wins": true
+  },
+  {
+   "id": "proposal_follow_up",
+   "label": "Proposal sent, waiting for the answer",
+   "group": "money",
+   "ask": "Ask what is missing to start: a point of the scope, the price, the calendar, or somebody else's yes.",
+   "channel": "email",
+   "briefDepth": "full",
+   "stop": "A written follow-up two working days after the proposal; unanswered, a call by a founder from day 7, with a written fallback; then one last message that closes the loop.",
+   "wins": true
+  }
+ ],
+ "oldBase": {
+  "stage": "connected",
+  "days": 90,
+  "play": "cold_old_base"
+ },
+ "churn": {
+  "signals": ["call_missed_by_us", "complaint", "usage_dropped_after_support", "refund_asked"],
+  "days": 90,
+  "lateWorkingDays": 5,
+  "chargeWithinDays": 30
+ },
+ "board": {
+  "assistant": "Claude",
+  "signals": {
+   "checkout_opened": "Opened the checkout, did not pay",
+   "plan_chosen": "Chose a plan, no trial",
+   "paywall_hit": "Refused in their AI: a paid plan is needed",
+   "top_up_opened": "Opened the credit top-up checkout",
+   "hour_offer_claimed": "Claimed the one-hour offer",
+   "setup_copied": "Copied the setup line",
+   "connector_connected": "Connected Acme to their AI",
+   "linkedin_connect_failed": "LinkedIn connection failed",
+   "cancel_reason_given": "Said why they cancel",
+   "email_clicked": "Clicked one of our emails",
+   "email_replied": "Replied to one of our emails",
+   "trial_started": "Started a trial",
+   "card_failed": "Card failed",
+   "cancel_scheduled": "Scheduled a cancellation",
+   "cold_email_opened": "Opened a cold email",
+   "cold_email_clicked": "Clicked a cold email",
+   "cold_email_replied": "Replied to a cold email",
+   "cold_interested": "Marked interested after a cold email",
+   "public_post": "Wrote a post on our subject",
+   "public_comment": "Commented in a market we follow",
+   "call_booked": "Booked a call",
+   "talk_to_us": "Filled the Talk to us form",
+   "wrote_to_us": "Wrote to a founder",
+   "bigger_deal_asked": "Asked for a quote, several seats or the work done for them",
+   "we_reached_out": "A founder reached out, no answer yet"
+  },
+  "numbers": [
+   { "metric": "invitationsSent", "label": "invitations sent" },
+   { "metric": "messagesSent", "label": "messages sent" },
+   { "metric": "aiDays", "label": "days from their AI" }
+  ],
+  "links": [{ "label": "Customer page", "href": "/leads/{id}" }]
+ }
+}

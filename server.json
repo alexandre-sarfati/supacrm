@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.alexandre-sarfati/supacrm",
+  "title": "supacrm",
+  "description": "The CRM that fills itself. Just ask your AI. Open source, read and written over MCP. Never sends.",
+  "version": "0.1.0",
+  "websiteUrl": "https://supacrm.ai/docs",
+  "repository": {
+    "url": "https://github.com/alexandre-sarfati/supacrm",
+    "source": "github"
+  },
+  "icons": [
+    { "src": "https://supacrm.ai/icon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }
+  ],
+  "remotes": [
+    { "type": "streamable-http", "url": "https://mcp.supacrm.ai/mcp" }
+  ]
+}

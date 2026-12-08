@@ -1,0 +1,10 @@
+# Tokens, OAuth clients, logs and a founder's own instance never enter git. check-secrets.cjs fails on one that would.
+mcp/*.json
+mcp/*.log
+*.token
+*.secret
+*.pem
+*.key
+.env*
+/instance.json
+/instance.md

@@ -1,0 +1,88 @@
+{
+  "actor": "alexandre",
+  "owners": [
+    {
+      "key": "ben",
+      "name": "Ben Second",
+      "emails": [
+        "ben@acme.example"
+      ],
+      "avatar": "/static/team/ben-avatar.webp"
+    },
+    {
+      "key": "alexandre",
+      "name": "Alex Founder",
+      "emails": [
+        "alex@acme.example",
+        "alex.founder@gmail.example"
+      ],
+      "avatar": "/static/team/alex-avatar.webp"
+    }
+  ],
+  "timezone": "Europe/Paris",
+  "boardUrl": "https://app.acme.example",
+  "catalogue": "./rulebook.json",
+  "sources": "./sources.json",
+  "static": "./static",
+  "dailyCap": {
+    "alexandre": 5
+  },
+  "follow": {
+    "ben": "Ben"
+  },
+  "staleAfterMinutes": 60,
+  "channels": [
+    {
+      "id": "book",
+      "how": "this answer: `done`, `support`, `signals`, `fromTheProduct.sent` (what our lifecycle mails told them)"
+    },
+    {
+      "id": "product",
+      "how": "this answer's `fromTheProduct` (account, use, billing state, `theirWords`), then their in-app chat in the product's database: every `ChatMessage` of their `Conversation`s, role user. How they type to the assistant is how they write"
+    },
+    {
+      "id": "gmail",
+      "how": "the founder's mailbox, both ways: search `from:<email> OR to:<email>` and their full name; read each thread whole, ours included. A sentence we prefilled for them (a reply link) is not their writing"
+    },
+    {
+      "id": "whatsapp",
+      "how": "search_contacts on the first name, the surname and the phone; read the direct chat and the group named like them or their company; voice notes come as text"
+    },
+    {
+      "id": "linkedin",
+      "how": "their profile and posts (public page), then the founder's own LinkedIn conversation and invitation with them: the product's inbox read (`/chats/linkedin/find` with the founder's own key), else his browser. Never another member's key"
+    },
+    {
+      "id": "campaigns",
+      "how": "Instantly, campaigns named Acme only: what the campaign sent is in this answer; the text of a reply is in the Unibox (search their email, read-only)"
+    },
+    {
+      "id": "calendar",
+      "how": "cal.com bookings by their email (get_bookings attendeeEmail), past and upcoming, with the notes they typed when booking"
+    },
+    {
+      "id": "calls",
+      "how": "the calls the book holds of them: `ask {sql}` over `call` by the external ids of their `call` lines (summary, transcript, page)"
+    },
+    {
+      "id": "meetings",
+      "how": "video meeting transcripts (Google Meet). No source connected yet: write `meetings: not read, no source yet`"
+    },
+    {
+      "id": "billing",
+      "how": "Stripe customer notes and disputes, only when they asked about money; otherwise `billing: not read, no money question`"
+    },
+    {
+      "id": "team",
+      "how": "the team chat: search their name and email for what the team said about them. No tool yet: `team: not read, no tool` unless the founder pasted it"
+    }
+  ],
+  "notify": {
+    "enabled": false,
+    "webhookEnv": "SALES_WEBHOOK",
+    "alertsWebhookEnv": "ALERTS_WEBHOOK",
+    "language": "en",
+    "morningHour": 8,
+    "eveningHour": 18
+  }
+}

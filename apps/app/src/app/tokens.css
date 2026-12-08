@@ -1,0 +1,47 @@
+/* THE BRAND'S TOKENS, copied from the site's design system (apps/site/app/globals.css, "THE DESIGN SYSTEM"): the app a
+   person lands in after the landing wears the same paper, ink, accent, radii and faces. A value changes there first,
+   then here, and in the sign-in and consent pages' own sheet (packages/core/src/http/pages.ts).
+
+   - Warm paper, near-black ink, ONE accent: the red. It marks what matters (the person due today, the id that is
+     theirs, the words of a title), never a button.
+   - Actions wear the ink (a dark button), never the accent.
+   - Three radii, each pinned to a role: tag (4px), control (the button, the field: 10px), card (16px). rounded-full
+     survives on genuine circles and on a pill that only labels (a badge, a filter).
+   - Type: Fraunces 400 for titles (its italic for the red phrase), Hanken Grotesk for the interface, DM Mono for
+     labels, ids and code. */
+@theme static {
+  --color-action: #141311;
+  --color-action-hover: #2b2925;
+  --color-action-content: #ffffff;
+
+  --color-paper: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-wash: #f5f2ec;
+  --color-line: rgb(20 19 17 / 10%);
+  --color-ink: #141311;
+  --color-ink-2: #5e5a54;
+  --color-ink-3: #6f6a62;
+
+  --color-rule: #d4470f;
+  --color-rule-soft: #fbe9df;
+  --color-rule-ink: #a8380a;
+  --color-row: #e9e1d3;
+
+  --radius-tag: 4px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-xs: var(--radius-tag);
+  --radius-sm: var(--radius-tag);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-card);
+
+  --font-weight-bold: 600;
+}
+
+@theme inline {
+  --font-sans: var(--font-hanken), "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: var(--font-fraunces), "Fraunces", "Fraunces Fallback", Georgia, serif;
+  --font-mono: var(--font-dm-mono), "DM Mono", ui-monospace, monospace;
+}

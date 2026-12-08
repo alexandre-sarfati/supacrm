@@ -1,0 +1,64 @@
+{
+  "sources": [
+    {
+      "type": "feed",
+      "name": "acme",
+      "location": "https://app.acme.example/api/crm/feed",
+      "tokenEnv": "GTMSYNC_FEED_TOKEN"
+    },
+    {
+      "type": "instantly",
+      "tokenEnv": "INSTANTLY_API_KEY",
+      "include": [
+        "acme"
+      ],
+      "exclude": [
+        "partner"
+      ]
+    },
+    {
+      "type": "calcom",
+      "name": "calendar",
+      "webhook": true,
+      "tokenEnv": "CALCOM_WEBHOOK_SECRET",
+      "owner": "alexandre"
+    },
+    {
+      "type": "instantly",
+      "name": "instantly-replies",
+      "webhook": true,
+      "tokenEnv": "INSTANTLY_WEBHOOK_SECRET",
+      "ownerByMailbox": {
+        "ben": "^ben"
+      },
+      "include": [
+        "acme"
+      ],
+      "exclude": [
+        "partner"
+      ]
+    },
+    {
+      "type": "calls",
+      "name": "calls",
+      "provider": "upmeet",
+      "webhook": true,
+      "tokenEnv": "CALLS_WEBHOOK_SECRET",
+      "owner": "ben"
+    },
+    {
+      "type": "calls",
+      "name": "phone",
+      "location": "https://calls.acme.example/api/calls/recorded",
+      "tokenEnv": "CALLS_API_KEY",
+      "owner": "alexandre"
+    },
+    {
+      "type": "linkedin",
+      "name": "linkedin-alex",
+      "webhook": true,
+      "tokenEnv": "LINKEDIN_WEBHOOK_SECRET_ALEX",
+      "owner": "alexandre"
+    }
+  ]
+}

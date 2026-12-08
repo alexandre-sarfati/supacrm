@@ -1,0 +1,7 @@
+{ "items": [
+  { "id": "c-2", "name": "Acme - EN - Founders" },
+  { "id": "c-1", "name": "ACNE - FR - Agencies" },
+  { "id": "c-9", "name": "Falcone 01 - Acme lookalikes" },
+  { "id": "c-7", "name": "Other product CEO" },
+  { "id": "c-8", "name": null }
+] }

@@ -1,0 +1,101 @@
+import { MCP_URL, PRODUCT_NAME, SITE_URL } from "@/lib/site";
+
+// HOW AN ASSISTANT GETS SUPACRM. One setup line for every assistant (`SETUP_LINE`): pasted in a new chat, the assistant
+// reads llms.txt and adds supacrm itself, or tells you the two clicks only you can make. Then, per assistant, the exact
+// line to add it by hand. Read by the setup window (components/home/setup.tsx), the docs and llms.txt, so the three
+// always say the same thing. Every way signs in with OAuth: a sign-in page opens on first use, no key to paste.
+export const SETUP_LINE = `set up ${PRODUCT_NAME} - ${SITE_URL}/llms.txt`;
+
+export type Assistant = {
+  id: string;
+  name: string;
+  logo: string;
+  /** Lives in a browser or a chat app: it cannot add a server itself, you add the connector. */
+  hosted: boolean;
+  /** The exact line to add it by hand, and what to do with it. */
+  line: string;
+  kind: "address" | "command" | "config";
+  steps: string;
+};
+
+const SLUG = PRODUCT_NAME;
+
+export const ASSISTANTS: readonly Assistant[] = [
+  {
+    id: "claude",
+    name: "Claude",
+    logo: "/agents/claude.svg",
+    hosted: true,
+    line: MCP_URL,
+    kind: "address",
+    steps: "In Claude, open Settings, then Connectors, then Add custom connector. Paste the address, click Connect and sign in.",
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    logo: "/agents/chatgpt.svg",
+    hosted: true,
+    line: MCP_URL,
+    kind: "address",
+    steps: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode. Create a connector with this address and OAuth, then sign in.",
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    logo: "/agents/claude-code.svg",
+    hosted: false,
+    line: `claude mcp add --transport http ${SLUG} ${MCP_URL}`,
+    kind: "command",
+    steps: "Run it in your terminal. Then type /mcp in Claude Code and pick Authenticate.",
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    logo: "/agents/codex.svg",
+    hosted: false,
+    line: `codex mcp add ${SLUG} --url ${MCP_URL}`,
+    kind: "command",
+    steps: `Run it in your terminal. Then run codex mcp login ${SLUG} and sign in.`,
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    logo: "/agents/cursor.svg",
+    hosted: false,
+    line: `{"mcpServers":{"${SLUG}":{"url":"${MCP_URL}"}}}`,
+    kind: "config",
+    steps: "Paste it in ~/.cursor/mcp.json, or in Settings, then MCP, then Add a custom server. Cursor asks you to sign in.",
+  },
+  {
+    id: "vscode",
+    name: "VS Code",
+    logo: "/agents/vscode.svg",
+    hosted: false,
+    line: `code --add-mcp '{"name":"${SLUG}","type":"http","url":"${MCP_URL}"}'`,
+    kind: "command",
+    steps: "Run it in your terminal. VS Code asks you to sign in the first time Copilot uses it.",
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    logo: "/agents/windsurf.svg",
+    hosted: false,
+    line: `{"mcpServers":{"${SLUG}":{"serverUrl":"${MCP_URL}"}}}`,
+    kind: "config",
+    steps: "Paste it in ~/.codeium/windsurf/mcp_config.json (Cascade, then MCP servers, then View raw config). Refresh, then sign in.",
+  },
+];
+
+/** The last screen of the setup window, in the name of their assistant ("your assistant" for another one). */
+export function pasteSteps(a: Assistant | null): { title: string; steps: [string, string, string] } {
+  const name = a?.name ?? "your assistant";
+  const Name = a?.name ?? "Your assistant";
+  return {
+    title: `Now paste it in ${name}`,
+    steps: [
+      a?.hosted ? `Open ${name}, in a new chat` : `Open ${name}`,
+      "Paste the line (Cmd+V or Ctrl+V) and send it",
+      a?.hosted ? `${Name} shows you where to add ${SLUG}. Sign in, and it remembers everyone` : `${Name} adds ${SLUG} and opens the sign-in. Sign in, and it remembers everyone`,
+    ],
+  };
+}

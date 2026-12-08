@@ -1,0 +1,168 @@
+import type { Config } from "../config.ts";
+import { fileUrl, rulebookFor } from "../config.ts";
+import { factsOfFeed } from "@gtmsync/rules/feed";
+import type { FeedPerson } from "@gtmsync/rules/feed";
+import { churnRiskOf, closedOf, customerProofOf, emailKindOf, isSupport, pipelineOf, supportCaseOf } from "@gtmsync/rules";
+import type { Channel, Identity, Outcome, PersonFacts, Pipeline, Rulebook, ChurnRisk, Signal, SupportCase, Touch } from "@gtmsync/rules";
+import { MERGE_PLAY } from "@gtmsync/db";
+import type { RecordRow, Store, TouchRow } from "@gtmsync/db";
+
+/** A signal older than this is history: the rules do not read it. */
+export const SIGNAL_DAYS = 90;
+
+const IDENTITY_FIELDS = ["name", "email", "country", "city", "language", "linkedinUrl", "role", "company", "companySite", "persona"] as const;
+
+const EMPTY: Identity = { name: null, email: null, emailKind: null, country: null, city: null, language: null, linkedinUrl: null, role: null, company: null, companySite: null, persona: null };
+
+const NO_ACCOUNT: Omit<PersonFacts, "key" | "identity" | "signals" | "touches"> = {
+  accountId: null,
+  flags: [],
+  signedUpAt: null,
+  everTrial: false,
+  everPaid: false,
+  paying: false,
+  inTrial: false,
+  usage: { lastActiveAt: null, metrics: {} },
+  money: { plan: null, topUps: [], mrrEur: 0, wouldPayEur: 0, nextCharge: null, freePeriod: false, trialEndsAt: null, cardFailedAt: null, cancelAt: null, cancelAskedAt: null, stayOfferTakenAt: null, trialCancelling: false },
+};
+
+/** Who a line the collector read is written by (`touch.by`), beside `agent` and `human`. */
+export const COLLECTOR = "collector";
+
+export const touchOf = (t: TouchRow): Touch => ({
+  id: String(t.seq),
+  playId: t.play,
+  channel: t.channel as Channel,
+  outcome: t.outcome as Outcome,
+  note: t.note,
+  by: t.owner,
+  at: new Date(t.at),
+  ...(t.written_at ? { createdAt: new Date(t.written_at) } : {}),
+  externalId: t.external_id,
+  ...(t.by === COLLECTOR ? { collected: true as const } : {}),
+});
+
+/** What the book knows of one person beyond the rules' facts: where they were seen, and what their sources said. */
+type PersonExtra = { sources: string[]; firstSeenAt: Date | null; said: { source: string; facts: unknown }[]; extra: Record<string, unknown>; otherAccounts: OtherAccount[]; merged: string[]; /** Their photo: the workspace's own small copy (`log` `facts.avatar`), as an address a page loads. Null when none is kept, or their profile shows none. */ avatar: string | null };
+/** A second account of the product held by the same human (merged by hand): shown, never ranked. */
+type OtherAccount = { id: string; email: string | null; paying: boolean; inTrial: boolean; mrrEur: number; lastActiveAt: string | null };
+
+/** The account the rules read when one human holds several: the paying one, else the one in trial, else one that paid, else the last used, else the first seen. */
+function mainAccount(accounts: { row: RecordRow; feed: FeedPerson }[]) {
+  const weight = (f: FeedPerson) => (f.paying ? 4 : f.inTrial ? 3 : f.everPaid ? 2 : 0);
+  return [...accounts].sort((a, b) => weight(b.feed) - weight(a.feed) || (b.feed.usage.lastActiveAt ?? "").localeCompare(a.feed.usage.lastActiveAt ?? ""))[0];
+}
+
+/** `support`: each person's lines of the play `support`, kept out of `facts.touches` (the sales rules never read them). */
+export type People = { facts: PersonFacts[]; extra: Map<string, PersonExtra>; support: Map<string, Touch[]>; leftOut: number };
+
+function group<T extends { person: string }>(rows: T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const row of rows) by.get(row.person)?.push(row) ?? by.set(row.person, [row]);
+  return by;
+}
+
+/**
+ * ONE PERSON, ONE SET OF FACTS, from everything the book holds: the product's account when they have one, the leads
+ * the sources saw, the corrections written by hand, the signals and the touches of the ledger.
+ *
+ *   who they are   a correction wins; then the account; then each lead, the most recently read first, fills what is
+ *                  still unknown. Nothing known is ever overwritten by a guess.
+ *   two accounts   one human with two accounts of the product (merged by hand): the rules read one (`mainAccount`),
+ *                  the other is listed beside it.
+ *   left out       a lead tied to an account the feed does not list (staff, a test account): not a person to sell to.
+ */
+export async function loadPeople(store: Store, now: Date, only?: string): Promise<People> {
+  const since = new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString();
+  // One after the other: inside `store.tx` they share one connection.
+  const records = group(await store.records(only));
+  const signals = group(await store.signals(since, only));
+  const lines = await store.touches(only);
+  const touches = group(lines.filter((t) => t.play !== MERGE_PLAY));
+  const merges = group(lines.filter((t) => t.play === MERGE_PLAY));
+  const corrections = group(await store.facts(only));
+  const people: People = { facts: [], extra: new Map(), support: new Map(), leftOut: 0 };
+
+  for (const [key, mine] of records) {
+    const accounts = mine.filter((r) => r.kind === "account").map((row) => ({ row, feed: JSON.parse(row.data) as FeedPerson }));
+    const main = mainAccount(accounts);
+    const account = main?.row;
+    const leads = mine.filter((r) => r.kind === "lead").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    if (!account && leads.some((l) => l.account_ref)) {
+      people.leftOut++;
+      continue;
+    }
+    const feed = main?.feed ?? null;
+    const base = feed ? factsOfFeed(feed) : null;
+    const leadData = leads.map((l) => ({ row: l, data: JSON.parse(l.data) as Record<string, unknown> }));
+
+    const corrected = new Map((corrections.get(key) ?? []).map((f) => [f.field, f.value]));
+    const identity: Identity = { ...(base?.identity ?? EMPTY) };
+    for (const field of IDENTITY_FIELDS) {
+      if (corrected.has(field)) identity[field] = corrected.get(field) ?? null;
+      else if (identity[field] === null) identity[field] = (leadData.map((l) => l.data[field]).find((v) => typeof v === "string" && v !== "") as string | undefined) ?? null;
+    }
+    if (identity.emailKind === null || corrected.has("email")) identity.emailKind = identity.email ? emailKindOf(identity.email) : null;
+
+    const lines = (touches.get(key) ?? []).map(touchOf);
+    const outside = (signals.get(key) ?? []).map((s): Signal => ({ kind: s.kind, source: s.source, at: new Date(s.at), ...(s.count === null ? {} : { count: s.count }), ...(s.detail === null ? {} : { detail: s.detail }), ...(s.amount === null ? {} : { amount: Number(s.amount) }), ...(s.currency === null ? {} : { currency: s.currency }) }));
+    people.facts.push({
+      ...(base ?? NO_ACCOUNT),
+      key,
+      identity,
+      signals: [...outside, ...(base?.signals.filter((s) => s.at.toISOString() >= since) ?? [])].sort((a, b) => b.at.getTime() - a.at.getTime()),
+      touches: lines.filter((t) => !isSupport(t)),
+    });
+    if (lines.some(isSupport)) people.support.set(key, lines.filter(isSupport));
+    people.extra.set(key, {
+      sources: [...new Set(mine.map((r) => r.source))],
+      firstSeenAt: mine.length ? new Date(mine.map((r) => r.first_seen_at).sort()[0]!) : null,
+      said: leadData.filter((l) => l.data.facts != null).map((l) => ({ source: l.row.source, facts: l.data.facts })),
+      avatar: corrected.get("avatar")?.startsWith("/static/") ? fileUrl(corrected.get("avatar")!) : null,
+      extra: feed?.extra ?? {},
+      otherAccounts: accounts.filter((a) => a !== main).map(({ row, feed: f }) => ({ id: row.source_id, email: f.identity.email, paying: f.paying, inTrial: f.inTrial, mrrEur: f.money.mrrEur, lastActiveAt: f.usage.lastActiveAt })),
+      merged: (merges.get(key) ?? []).map((t) => `${t.at.slice(0, 10)}: ${t.note ?? ""}`).reverse(),
+    });
+  }
+  return people;
+}
+
+/** `support`: everybody with an open support request (`rules/support.ts`), a verified customer or not: all of them off the sales board and the short list. */
+export type Book = { rulebook: Rulebook; people: People; pipeline: Pipeline; briefed: Set<string>; support: Map<string, SupportCase> };
+
+/** Everybody with an open request, and everybody who is a churn risk on the board (`rules/support.ts`). */
+export function supportOf(rulebook: Rulebook, people: People, now: Date): { cases: Map<string, SupportCase>; churn: Map<string, ChurnRisk> } {
+  const [cases, churn] = [new Map<string, SupportCase>(), new Map<string, ChurnRisk>()];
+  const watched = new Set(rulebook.churn.signals);
+  for (const p of people.facts) {
+    const lines = people.support.get(p.key) ?? [];
+    if (!lines.length && !(p.paying && p.signals.some((s) => watched.has(s.kind)))) continue;
+    const risk = churnRiskOf(rulebook, p, lines, now);
+    if (risk) churn.set(p.key, risk);
+    const found = supportCaseOf(rulebook, p, lines, now);
+    if (found) cases.set(p.key, found);
+  }
+  return { cases, churn };
+}
+
+/** The whole book read and ranked at one instant. */
+export async function readBook(store: Store, cfg: Config, now: Date): Promise<Book> {
+  const rulebook = rulebookFor(cfg);
+  const people = await loadPeople(store, now);
+  const briefed = new Set((await store.briefs()).map((b) => b.person));
+  const { cases: support, churn } = supportOf(rulebook, people, now);
+  // Off the short list: whoever has a request open (one person, one place). Closed after their last
+  // word (`closedOf`, sales and support lines together): on it only with a next action planned.
+  const apart = new Set(support.keys());
+  const closed = new Set(people.facts.filter((p) => closedOf([...p.touches, ...(people.support.get(p.key) ?? [])])).map((p) => p.key));
+  return { rulebook, people, pipeline: pipelineOf(rulebook, people.facts, briefed, now, apart, churn, closed), briefed, support };
+}
+
+/** What the repair list reads of one person's support side (`rules/invariants.ts`). */
+export const supportSideOf = (book: Book, now: Date) => {
+  const facts = new Map(book.people.facts.map((p) => [p.key, p]));
+  return (key: string) => {
+    const p = facts.get(key);
+    return p ? { verified: customerProofOf(p, now).verified, open: book.support.get(key)?.request ?? null, lines: book.people.support.get(key) ?? [] } : undefined;
+  };
+};

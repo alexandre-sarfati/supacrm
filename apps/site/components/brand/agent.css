@@ -1,0 +1,32 @@
+/* THE AGENT (components/brand/agent.tsx): an ink disc with a spark in the ring of the person it reads. */
+.agent { position: relative; display: inline-grid; place-items: center; flex: none; color: rgb(20 19 17 / 28%); }
+.agent .rg { position: absolute; inset: 0; }
+.agent-core { position: relative; display: block; }
+.agent-core circle { fill: var(--color-ink, #141311); }
+.agent-core path { fill: var(--color-paper, #fbfaf7); transform-origin: 12px 12px; }
+.agent[data-blind] .agent-core circle { fill: #e6e2db; }
+.agent[data-blind] .agent-core path { fill: #b3ada4; }
+
+.agent-says { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; margin-top: 14px; padding: 12px 14px 12px 12px; border-radius: 16px; background: var(--color-ink, #141311); color: var(--color-paper, #fbfaf7); }
+.agent-says p { min-width: 0; margin: 0; font-size: var(--t-body); line-height: 1.45; }
+.agent-says b { display: block; margin-bottom: 2px; font-size: var(--t-small); font-weight: 600; opacity: .6; }
+.agent-says .agent { color: rgb(251 250 247 / 30%); }
+.agent-says .agent-core circle { fill: #fbfaf7; }
+.agent-says .agent-core path { fill: #141311; }
+.agent-says[data-blind] { background: var(--color-wash); color: var(--color-ink-2); }
+.agent-says[data-blind] .agent { color: rgb(20 19 17 / 28%); }
+.agent-says[data-blind] .agent-core circle { fill: #e6e2db; }
+.agent-says[data-blind] .agent-core path { fill: #b3ada4; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent:not([data-blind]) .agent-core path { animation: agent-spark 3.2s ease-in-out infinite; }
+  .agent:not([data-blind]) .rg { animation: orbit 40s linear infinite; }
+}
+@keyframes agent-spark { 0%, 100% { scale: 1; } 50% { scale: .8; } }
+.halo-agent { display: grid; justify-items: center; gap: 6px; z-index: 2; }
+.halo-agent b { font-size: 14px; font-weight: 600; color: var(--color-ink); }
+/* In the hero: your AI is the ink disc, awake from the start; its ring fills with the person's, segment for segment,
+   each time a new person comes in (`[data-on]`, components/home/halo-cycle.tsx). */
+@media (prefers-reduced-motion: no-preference) {
+  [data-on] .halo-agent .rg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: seg-draw .6s cubic-bezier(.3,.7,.2,1) forwards; animation-delay: calc(var(--i) * var(--fill) + .6s); }
+}

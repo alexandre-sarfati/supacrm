@@ -1,0 +1,31 @@
+name: Bug
+description: Something does not work as the README or the docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Never paste a real person's name, email, phone or message. Use invented ones (acme.example). A security problem goes to Security → Report a vulnerability, not here.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Hosted (app.supacrm.ai / mcp.supacrm.ai), Self-hosted, The kit (kit/)]
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Assistant
+      description: Claude, ChatGPT, Cursor, Claude Code, another MCP client, or none.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The ask or the command, what came back, what should have.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: From a fresh demo workspace if you can (`pnpm cli workspace demo --from instances/demo`).

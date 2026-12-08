@@ -1,0 +1,19 @@
+{
+  "name": "@gtmsync/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The one Postgres database: the book of each workspace behind one data-access layer (store.ts), workspaces, members, keys, OAuth grants, secrets.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "@gtmsync/rules": "workspace:*",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or show what you built
+    url: https://github.com/alexandre-sarfati/supacrm/discussions
+    about: Questions, setups and channels you plugged in.
+  - name: Security problem
+    url: https://github.com/alexandre-sarfati/supacrm/security/advisories/new
+    about: Report it privately, never in a public issue.
+  - name: Talk to the maintainer
+    url: https://cal.com/alexandre-sarfati/supacrm
+    about: Twenty minutes with Alexandre.

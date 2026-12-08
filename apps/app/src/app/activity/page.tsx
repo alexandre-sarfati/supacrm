@@ -1,0 +1,51 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { screen } from "@gtmsync/core/http/app";
+import type { ActivityQuery } from "@gtmsync/core/view/activity";
+import { n } from "@gtmsync/core/view/words";
+import { PRODUCT } from "@gtmsync/rules/product";
+import { ActivityList } from "@/components/activity";
+import { BesideSheet, BookKeys, OpenProvider } from "@/components/open";
+import { PersonSheet } from "@/components/person";
+import { AppShell, PageHead } from "@/components/shell";
+import { besideSheet } from "@/components/ui/sheet";
+import { paramsOf } from "@/lib/params";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: `Activity · ${PRODUCT.title}` };
+
+/** The page's address with this change, the open person kept unless said. */
+function at(q: ActivityQuery, p: string | null, patch: Partial<ActivityQuery> & { p?: string | null } = {}): string {
+  const v = { ...q, p, ...patch };
+  const out = new URLSearchParams();
+  if (v.way) out.set("way", v.way);
+  if (v.theirs) out.set("theirs", "1");
+  if (v.q) out.set("q", v.q);
+  if (v.p) out.set("p", v.p);
+  const text = out.toString();
+  return text ? `/activity?${text}` : "/activity";
+}
+
+/** EVERYTHING THAT LANDED, newest first: the board says where people are, this page what happened. */
+export default async function ActivityTab({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const s = await screen("activity", paramsOf(await searchParams), (await cookies()).toString());
+  if ("redirect" in s) redirect(s.redirect);
+  if (s.tab !== "activity") return null;
+  const { activity: a, person, p } = s;
+  const to = (key: string | null) => at(a.q, key);
+  return (
+    <AppShell tab="activity">
+      <OpenProvider>
+        <BesideSheet open={Boolean(p)} room={besideSheet}>
+          <BookKeys open={Boolean(p)} />
+          <PageHead title="Activity">
+            <span>{a.total === 1 ? "1 line" : `${n(a.total)} lines`}, newest first</span>
+            {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} shown</span></>}
+          </PageHead>
+          <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} />
+        </BesideSheet>
+        <PersonSheet p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} />
+      </OpenProvider>
+    </AppShell>
+  );
+}

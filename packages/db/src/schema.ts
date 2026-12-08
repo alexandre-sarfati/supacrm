@@ -1,0 +1,195 @@
+// THE SCHEMA, as numbered steps applied once each, in order (`migrate.ts`). A step is never edited after it ran
+// somewhere: a change is a new step.
+//
+//   workspace, member      a team and the people who work its book (a founder is a member; two founders, two members)
+//   api_key                a member's personal key (acts as them: tools, views, screens) or a workspace's read key
+//                          (views only: what a customer's own admin holds). Only its SHA-256 is kept.
+//   oauth_*                the MCP connector's OAuth 2.1 (clients that registered themselves, one-use codes, tokens)
+//   secret                 a workspace's tokens for its sources and channels, encrypted (AES-256-GCM, `secrets.ts`)
+//   asset                  a workspace's own small files (the members' photos, and a person's own under `people/<random>`)
+//   record … visit         THE BOOK, one per workspace: every row carries `workspace_id`, every key starts with it
+//
+// Instants are ISO 8601 text in UTC (`2026-12-03T10:00:00.000Z`), compared as text in the C collation: the same order
+// in SQL and in the rules, to the millisecond, with no zone to get wrong. Outside JSON is `json`, kept as written.
+//
+// THE SQL DOOR (`Store.query`): the assistant's own SELECT runs on another connection, as the role `book_reader`,
+// which holds SELECT on the book tables and nothing else. Row-level security shows it the rows of ONE workspace:
+// the one named by the setting `book.scope`, which is the workspace id and a hash of it with a secret only the
+// table owner reads (`door`). A statement may change the setting; it cannot sign another workspace's id.
+export const READER = "book_reader";
+/** The book tables the first step made; `contact`, `call` and `history` came with their own steps. */
+const FIRST_TABLES = ["person", "alias", "record", "signal", "touch", "brief", "fact", "episode", "sync"] as const;
+export const BOOK_TABLES = [...FIRST_TABLES, "contact", "call", "history"] as const;
+const readable = (t: string) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY; CREATE POLICY one_workspace ON ${t} FOR SELECT TO ${READER} USING (workspace_id = book_scope()); GRANT SELECT ON ${t} TO ${READER};`;
+
+const T = `TEXT COLLATE "C"`;
+
+export const STEPS: string[] = [
+  `
+CREATE TABLE workspace (id ${T} PRIMARY KEY, slug ${T} NOT NULL UNIQUE, name TEXT NOT NULL, config JSON NOT NULL, created_at ${T} NOT NULL);
+CREATE TABLE member (workspace_id ${T} NOT NULL REFERENCES workspace(id), key ${T} NOT NULL, name TEXT NOT NULL, emails TEXT[] NOT NULL DEFAULT '{}', avatar TEXT, position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, key));
+CREATE INDEX member_emails ON member USING gin (emails);
+CREATE TABLE api_key (hash ${T} PRIMARY KEY, workspace_id ${T} NOT NULL REFERENCES workspace(id), member ${T}, label TEXT NOT NULL, hint TEXT NOT NULL, created_at ${T} NOT NULL, revoked_at ${T});
+CREATE TABLE secret (workspace_id ${T} NOT NULL REFERENCES workspace(id), name ${T} NOT NULL, cipher TEXT NOT NULL, PRIMARY KEY (workspace_id, name));
+CREATE TABLE asset (workspace_id ${T} NOT NULL REFERENCES workspace(id), path ${T} NOT NULL, type TEXT NOT NULL, bytes BYTEA NOT NULL, PRIMARY KEY (workspace_id, path));
+CREATE TABLE oauth_client (id ${T} PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT[] NOT NULL, secret_hash TEXT, created_at ${T} NOT NULL);
+CREATE TABLE oauth_code (hash ${T} PRIMARY KEY, client_id ${T} NOT NULL, workspace_id ${T} NOT NULL, member ${T} NOT NULL, redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL, resource TEXT, expires_at ${T} NOT NULL, used_at ${T}, created_at ${T} NOT NULL);
+CREATE TABLE oauth_token (hash ${T} PRIMARY KEY, kind TEXT NOT NULL, client_id ${T} NOT NULL, workspace_id ${T} NOT NULL, member ${T} NOT NULL, resource TEXT, expires_at ${T} NOT NULL, revoked_at ${T}, created_at ${T} NOT NULL);
+CREATE INDEX oauth_token_grant ON oauth_token(client_id, workspace_id, member);
+CREATE TABLE door (secret TEXT NOT NULL);
+INSERT INTO door VALUES (md5(random()::text) || md5(random()::text) || md5(clock_timestamp()::text));
+
+CREATE TABLE meta (workspace_id ${T} NOT NULL, key ${T} NOT NULL, value TEXT NOT NULL, PRIMARY KEY (workspace_id, key));
+CREATE TABLE person (workspace_id ${T} NOT NULL, id ${T} NOT NULL, created_at ${T} NOT NULL, PRIMARY KEY (workspace_id, id));
+CREATE TABLE alias (workspace_id ${T} NOT NULL, alias ${T} NOT NULL, person ${T} NOT NULL, PRIMARY KEY (workspace_id, alias));
+CREATE TABLE record (
+  seq BIGSERIAL NOT NULL, workspace_id ${T} NOT NULL, source ${T} NOT NULL, source_id ${T} NOT NULL, person ${T} NOT NULL, kind TEXT NOT NULL, email ${T}, linkedin ${T},
+  account_ref ${T}, data JSON NOT NULL, hash TEXT, first_seen_at ${T} NOT NULL, updated_at ${T} NOT NULL, read_at ${T} NOT NULL,
+  PRIMARY KEY (workspace_id, source, source_id));
+CREATE INDEX record_person ON record(workspace_id, person);
+CREATE INDEX record_email ON record(workspace_id, email);
+CREATE INDEX record_linkedin ON record(workspace_id, linkedin);
+CREATE TABLE signal (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, person ${T} NOT NULL, kind TEXT NOT NULL, source ${T} NOT NULL, at ${T} NOT NULL,
+  count INTEGER, detail TEXT, external_id ${T} NOT NULL, actor TEXT NOT NULL, logged_at ${T} NOT NULL, UNIQUE (workspace_id, source, external_id));
+CREATE INDEX signal_person ON signal(workspace_id, person, at);
+CREATE TABLE touch (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, key ${T} NOT NULL, person ${T} NOT NULL, play TEXT NOT NULL, channel TEXT NOT NULL,
+  outcome TEXT NOT NULL, note TEXT, owner TEXT NOT NULL, actor TEXT NOT NULL, by TEXT NOT NULL, at ${T} NOT NULL, written_at ${T},
+  external_id ${T}, supersedes BIGINT, removed INTEGER NOT NULL DEFAULT 0, logged_at ${T} NOT NULL, UNIQUE (workspace_id, key));
+CREATE INDEX touch_person ON touch(workspace_id, person, at);
+CREATE INDEX touch_supersedes ON touch(supersedes) WHERE supersedes IS NOT NULL;
+CREATE TABLE brief (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, person ${T} NOT NULL, blocks JSON NOT NULL, actor TEXT NOT NULL, by TEXT NOT NULL,
+  model TEXT, at ${T} NOT NULL);
+CREATE INDEX brief_person ON brief(workspace_id, person, seq);
+CREATE TABLE fact (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, person ${T} NOT NULL, field TEXT NOT NULL, value TEXT, source TEXT, actor TEXT NOT NULL,
+  by TEXT NOT NULL, at ${T} NOT NULL);
+CREATE INDEX fact_person ON fact(workspace_id, person, seq);
+CREATE TABLE episode (workspace_id ${T} NOT NULL, id ${T} NOT NULL, person ${T} NOT NULL, family TEXT NOT NULL, held INTEGER NOT NULL, scored INTEGER NOT NULL,
+  started_at ${T} NOT NULL, drawn_at ${T} NOT NULL, closed_at ${T}, state_at_close TEXT, PRIMARY KEY (workspace_id, id));
+CREATE INDEX episode_person ON episode(workspace_id, person);
+CREATE TABLE sync (seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, source ${T} NOT NULL, at ${T} NOT NULL, people INTEGER, ms INTEGER, error TEXT);
+CREATE INDEX sync_source ON sync(workspace_id, source, seq);
+CREATE TABLE visit (workspace_id ${T} NOT NULL, actor ${T} NOT NULL, at ${T} NOT NULL, PRIMARY KEY (workspace_id, actor));
+
+CREATE FUNCTION book_scope() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT CASE WHEN encode(sha256(convert_to((SELECT secret FROM door) || ':' || split_part(s, '.', 1), 'UTF8')), 'hex') = split_part(s, '.', 2) THEN split_part(s, '.', 1) END
+  FROM (SELECT current_setting('book.scope', true) AS s) x
+$$;
+DO $$ BEGIN CREATE ROLE ${READER} LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER ROLE ${READER} SET statement_timeout = '5s';
+ALTER ROLE ${READER} SET default_transaction_read_only = on;
+REVOKE ALL ON door FROM PUBLIC;
+${FIRST_TABLES.map(readable).join("\n")}
+`,
+  // A phone number is a third way to know two records are one person (E.164, `+` and digits).
+  `
+ALTER TABLE record ADD COLUMN phone ${T};
+CREATE INDEX record_phone ON record(workspace_id, phone) WHERE phone IS NOT NULL;
+UPDATE record SET phone = '+' || regexp_replace(coalesce(data->'extra'->>'phone', data->>'phone'), '\\D', '', 'g')
+  WHERE coalesce(data->'extra'->>'phone', data->>'phone') ~ '^\\s*\\+[\\d .()-]{8,22}$' AND length(regexp_replace(coalesce(data->'extra'->>'phone', data->>'phone'), '\\D', '', 'g')) BETWEEN 8 AND 15;
+`,
+  // Settings: who runs the workspace (`owner`: its team, caps, name and time zone), when a member's assistant last
+  // called /mcp, when a key was last used. The owner of a workspace that has none is its `actor`, else its first member.
+  `
+ALTER TABLE member ADD COLUMN role TEXT NOT NULL DEFAULT 'member';
+ALTER TABLE member ADD COLUMN mcp_at ${T};
+ALTER TABLE api_key ADD COLUMN used_at ${T};
+UPDATE member m SET role = 'owner' FROM workspace w WHERE w.id = m.workspace_id
+  AND m.key = coalesce((SELECT x.key FROM member x WHERE x.workspace_id = w.id AND x.key = w.config->>'actor'), (SELECT x.key FROM member x WHERE x.workspace_id = w.id ORDER BY x.position, x.key LIMIT 1));
+`,
+  // A way to reach somebody as a source saw it (`book/contacts.ts`): a phone, an email, a LinkedIn profile, a site, with
+  // where it was seen (`source`, the message or event `external_id`, `seen_at`) and how sure the match is. Append-only
+  // like the ledger; a founder's verdict is a new row. It never merges two people: that stays `fact` phone or an email.
+  `
+CREATE TABLE contact (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, key ${T} NOT NULL, person ${T} NOT NULL, kind TEXT NOT NULL, value ${T} NOT NULL, source ${T} NOT NULL,
+  external_id ${T} NOT NULL, confidence TEXT NOT NULL, detail TEXT, seen_at ${T} NOT NULL, actor TEXT NOT NULL, by TEXT NOT NULL, logged_at ${T} NOT NULL, UNIQUE (workspace_id, key));
+CREATE INDEX contact_person ON contact(workspace_id, person);
+CREATE INDEX contact_value ON contact(workspace_id, kind, value);
+${readable("contact")}
+`,
+  // A recorded call as its recorder gave it (`book/calls.ts`): when, how long, the title, the summary, the transcript,
+  // the recording's address and who took part. The evidence behind the `call` line whose `external_id` it shares; a
+  // call no line names yet is one to match. Kept as given, never changed.
+  `
+CREATE TABLE call (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, source ${T} NOT NULL, external_id ${T} NOT NULL, at ${T} NOT NULL, duration_s INTEGER,
+  answered INTEGER NOT NULL, title TEXT, summary TEXT, transcript TEXT, recording TEXT, participants JSON NOT NULL, logged_at ${T} NOT NULL,
+  UNIQUE (workspace_id, external_id));
+CREATE INDEX call_at ON call(workspace_id, at);
+${readable("call")}
+`,
+  // How far one person's conversation on one account of a channel (a WhatsApp number, a mailbox) was read: the last
+  // message read (`checkpoint`, that message's external id); its summary and register were dropped below. A row
+  // per checkpoint: read again with no new message, it is the same row; a new message read gives a new row, the newest
+  // stands. A channel may hold several accounts (`account`: `gmail:<address>`, `whatsapp:<number>`).
+  `
+CREATE TABLE history (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, person ${T} NOT NULL, channel ${T} NOT NULL, account ${T} NOT NULL, checkpoint ${T} NOT NULL, through ${T} NOT NULL,
+  since ${T}, messages INTEGER NOT NULL, summary TEXT NOT NULL, register TEXT NOT NULL, model TEXT, actor TEXT NOT NULL, by TEXT NOT NULL, logged_at ${T} NOT NULL,
+  UNIQUE (workspace_id, person, account, checkpoint));
+CREATE INDEX history_person ON history(workspace_id, person, account, seq);
+${readable("history")}
+`,
+  // A founder's cards of one day, as his assistant prepared them (`next.cjs --due`), and what he pressed on his phone
+  // (`/today`): `action` (go, edit, sent, not_sent, done, answer, skip) with what he typed (`said`), then the moment his
+  // assistant carried it out (`picked_at`) and how (`outcome`). A queue, not the ledger: what was done is the `touch`
+  // the assistant logs. A push replaces the day's cards nothing was pressed on; a pressed card is kept as it was.
+  // `kind` info: a read-only line of the day (`why`), nothing to press.
+  `
+CREATE TABLE card (
+  workspace_id ${T} NOT NULL, owner ${T} NOT NULL, day ${T} NOT NULL, person ${T} NOT NULL, n INTEGER NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL,
+  why TEXT, text TEXT, reach TEXT, options JSON, doubts TEXT, pushed_at ${T} NOT NULL,
+  action TEXT, said TEXT, acted_at ${T}, picked_at ${T}, outcome TEXT,
+  PRIMARY KEY (workspace_id, owner, day, person));
+CREATE INDEX card_acted ON card(workspace_id) WHERE action IS NOT NULL AND picked_at IS NULL;
+`,
+  // `history` keeps the checkpoint alone: what was said is read raw at use (the brief), never from a stored summary.
+  `
+ALTER TABLE history DROP COLUMN summary, DROP COLUMN register, DROP COLUMN model;
+`,
+  // The holdout of the prepared card (the kit's `next.cjs --due`): one row a person a month, the arm their assistant drew
+  // when they first came due that month (`card`: their card is prepared; `withheld`: no card is prepared, a founder may
+  // still act on his own), by a hash of their key and the month. Drawn once, never changed. Not the `episode` holdout,
+  // which nobody contacts at all. `/results` reads it beside the lines: who answered within 14 days, who booked within 21.
+  `
+CREATE TABLE arm (
+  workspace_id ${T} NOT NULL, person ${T} NOT NULL, month ${T} NOT NULL, arm TEXT NOT NULL, owner ${T} NOT NULL, day ${T} NOT NULL, drawn_at ${T} NOT NULL,
+  PRIMARY KEY (workspace_id, person, month));
+${readable("arm")}
+`,
+  // The next action left the product (7 Dec 2026): the day's cards, `/today`, `/results` and the card's holdout are the
+  // founder's own assistant's, on his machine (the kit keeps its arms in its state folder). The book keeps people, ids,
+  // lines and signals; `next` stays a line the assistant writes. A workspace's rows were backed up before this step ran.
+  `
+DROP TABLE card;
+DROP TABLE arm;
+`,
+  // ANY CHANNEL (`core/book/any.ts`): a workspace's generic doors, `POST /in/<workspace>/any/<channel>`. `channel` is a
+  // door with its mapping (JSON paths into the vendor's payload: who, when, what); none yet: what arrives waits.
+  // `inbox` is what arrived, one row an event (`external_id`: the same event twice is one row) and what became of it:
+  // `landed` on `person`, `stranger` (nobody holds its keys: to confirm), `unmapped`, `skipped`. `mapped` is what the
+  // mapping read (ids, name, moment, the line; never the message). `payload` is the body as sent, kept for a channel's
+  // newest few only. Neither is a book table: the assistant's SELECT does not reach them.
+  `
+CREATE TABLE channel (workspace_id ${T} NOT NULL, name ${T} NOT NULL, preset TEXT, mapping JSON, created_by TEXT NOT NULL, created_at ${T} NOT NULL, updated_at ${T} NOT NULL, PRIMARY KEY (workspace_id, name));
+CREATE TABLE inbox (
+  seq BIGSERIAL PRIMARY KEY, workspace_id ${T} NOT NULL, channel ${T} NOT NULL, external_id ${T} NOT NULL, received_at ${T} NOT NULL, status TEXT NOT NULL,
+  person ${T}, mapped JSON, payload TEXT, UNIQUE (workspace_id, channel, external_id));
+CREATE INDEX inbox_channel ON inbox(workspace_id, channel, seq);
+CREATE INDEX inbox_waiting ON inbox(workspace_id, status) WHERE status IN ('stranger','unmapped');
+`,
+  // THE EMAIL LINK (`core/http/login.ts`): a sign-in by a link mailed to the address, one use, fifteen minutes. Only the
+  // SHA-256 of the link's token is kept, with the address it proves and where the browser goes once signed in.
+  `
+CREATE TABLE login_link (hash ${T} PRIMARY KEY, email TEXT NOT NULL, next TEXT NOT NULL, expires_at ${T} NOT NULL, used_at ${T}, created_at ${T} NOT NULL);
+`,
+  // A PAYMENT'S MONEY (8 Dec): a signal of any kind may carry an amount in its currency's main unit and the currency's
+  // code, so "who paid this week" is read from what was logged or pushed, with no billing source connected.
+  `
+ALTER TABLE signal ADD COLUMN amount NUMERIC, ADD COLUMN currency TEXT;
+`,
+];

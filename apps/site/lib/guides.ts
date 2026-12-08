@@ -1,0 +1,382 @@
+import type { SitePage } from "@/lib/pages";
+import { ASSISTANTS } from "@/lib/install";
+import type { PersonId } from "@/lib/people";
+import { LICENSE, MCP_URL, PRODUCT_NAME } from "@/lib/site";
+
+// THE GUIDES: three long pages for the questions people ask about this new kind of CRM, one query each (the map:
+// concepts/seo-map.md). /mcp-crm answers "what is an MCP CRM", /claude-crm "how do I use Claude as a CRM",
+// /chatgpt-contacts-memory "how do I make ChatGPT remember my contacts". Each opens on its answer, then its In short,
+// then sections a reader can act on, its questions, and the other guides. The people in the examples are the site's
+// painted cast (lib/people.ts). The words live here so llms-full.txt carries the same ones (lib/llms.ts).
+
+export type GuideSection = {
+  id: string;
+  h: string;
+  /** the words of the heading set in the red italic */
+  accent?: string;
+  p: readonly string[];
+  /** a list under the paragraphs: a ticked list, or numbered steps with a short title each */
+  list?: { kind: "checks" | "steps"; items: readonly { h?: string; p: string }[] };
+  /** one example exchange: what you ask, what the assistant answers */
+  chat?: { ask: string; answer: string };
+};
+
+export type Guide = {
+  slug: string;
+  path: string;
+  title: string;
+  description: string;
+  /** the short name: breadcrumb, related links, sitemap */
+  name: string;
+  h1: string;
+  accent: string;
+  pill: string;
+  answer: string;
+  tldr: readonly string[];
+  sections: readonly GuideSection[];
+  faq: readonly { q: string; a: string }[];
+  howTo?: { name: string; steps: readonly { name: string; text: string }[] };
+  who: PersonId;
+  alt: string;
+  published: string;
+  updated: string;
+};
+
+const claudeCode = ASSISTANTS.find((a) => a.id === "claude-code")!;
+const names = ASSISTANTS.map((a) => a.name);
+const assistantList = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+const MCP_CRM: Guide = {
+  slug: "mcp-crm",
+  path: "/mcp-crm",
+  title: "What is an MCP CRM? How it works, and what to check",
+  description: "An MCP CRM is a CRM your AI assistant reads and writes through the Model Context Protocol. How it works, its two kinds, and six things to check first.",
+  name: "What is an MCP CRM?",
+  h1: "What is an MCP CRM?",
+  accent: "MCP CRM",
+  pill: "Guide",
+  answer: `An MCP CRM is a CRM your AI assistant can read and write through the Model Context Protocol, the open standard ${assistantList} use to plug into outside tools. You ask "what did Tomás say last?" in the chat, the assistant calls the CRM, and answers from the record instead of from guesswork. The protocol is the easy part. What decides whether the answer is right is who fills the CRM.`,
+  tldr: [
+    "MCP is an open protocol: one CRM server works in every assistant that takes a remote MCP server, with no plugin per assistant.",
+    "There are two kinds: a classic CRM with an MCP server added on, which knows what your team typed, and a CRM your channels fill by themselves.",
+    "Before you connect one, check how it tells two people apart, what it may write, and where your full messages stay.",
+  ],
+  sections: [
+    {
+      id: "how",
+      h: "How it works,",
+      accent: "in one question",
+      p: [
+        "An MCP server is a small service that tells an assistant which tools it offers and what each one does, in words the model reads. A CRM's server usually offers two kinds of tool: one that looks people up, and one that writes down what happened.",
+        "You add the server once, as an address in your assistant's connectors, and sign in. From then on the assistant decides by itself when a question needs the CRM. You never name the tool. You ask about a person, and the assistant fetches that person's row before it answers.",
+      ],
+      chat: {
+        ask: "Brief me on Inès before my call at 3.",
+        answer: "Inès Moreau, sales lead at Kettle. She accepted your LinkedIn invitation on Monday, booked this call on Tuesday, and wrote by email yesterday: \"Can we keep it to the pilot scope?\" Nothing signed yet.",
+      },
+    },
+    {
+      id: "kinds",
+      h: "Two kinds of",
+      accent: "MCP CRM",
+      p: [
+        "The first kind is a classic CRM with an MCP server added on. Your assistant can now read the contacts, companies and deals your team keeps, and update them. It is as good as the typing behind it: if the last note on a client is from March, the assistant briefs you from March.",
+        "The second kind is built for the assistant from the start. Nobody types into it. Your mail, chats, calls, bookings, forms and payments write to it as they happen, each line on the right person, and the assistant reads the result. It knows what happened yesterday because yesterday wrote itself down.",
+        "Neither is better for everyone. A sales team that runs forecasts, deal stages and territories on its CRM wants the first kind. A founder, a recruiter or a small team that lives in its inbox and never kept a CRM current wants the second.",
+      ],
+    },
+    {
+      id: "check",
+      h: "Six things to check",
+      accent: "before you connect one",
+      p: ["Any MCP CRM answers the demo question well. These are the questions that separate them a month later."],
+      list: {
+        kind: "checks",
+        items: [
+          { h: "Who writes the rows", p: "Your team by hand, or your channels by themselves. An assistant reading an empty CRM answers \"I don't know\" politely." },
+          { h: "How it tells two people apart", p: "Two Mayas in one company is normal. Matching on an exact email, number or profile link is safe; matching on a name merges strangers." },
+          { h: "What it may write", p: "Can the assistant delete, send messages, change deal amounts? The narrower the write tools, the less a wrong guess costs." },
+          { h: "Where the full messages stay", p: "Some CRMs copy every email in full. Others keep who, when and the first words, and leave the text where it was." },
+          { h: "How you sign in", p: "OAuth opens a sign-in page and can be revoked. A pasted API key gives every chat full access until you rotate it." },
+          { h: "Which assistants it works in", p: "A remote MCP server over HTTP works in every assistant that takes one. A local-only server works on one machine." },
+        ],
+      },
+    },
+    {
+      id: "day",
+      h: "What you ask it",
+      accent: "on a normal day",
+      p: [
+        "The questions are the ones you used to answer by searching your inbox, your WhatsApp and your calendar in turn. Each one is a single sentence in the chat you already have open.",
+      ],
+      list: {
+        kind: "checks",
+        items: [
+          { p: "\"Who is @harbor.studio?\": the person behind a handle, with every address and profile of theirs." },
+          { p: "\"What did Tomás say last?\": his newest line, on any channel, with its day." },
+          { p: "\"Who do we know at Kettle?\": the people on file at that company." },
+          { p: "\"Note that Jon never takes calls\": a line written on Jon, which every later brief carries." },
+        ],
+      },
+    },
+    {
+      id: "supacrm",
+      h: `Where ${PRODUCT_NAME}`,
+      accent: "fits",
+      p: [
+        `${PRODUCT_NAME} is the second kind: an MCP CRM your channels fill. It keeps one row per person with every email, number and profile they use, and one dated line per thing that happened, on any channel. It matches on exact things only, never on a name alone, and asks you when it is not sure.`,
+        `It never sends a message. Your full mail stays in your mailbox; ${PRODUCT_NAME} keeps who, when, on which channel, and the first words. The hosted app is free for your whole team, and the code is open source under ${LICENSE}, to run on your own Postgres.`,
+      ],
+    },
+  ],
+  faq: [
+    { q: "Is MCP only for Claude?", a: `No. The Model Context Protocol is an open standard. ${assistantList} all take a remote MCP server, and so does any client that follows the protocol.` },
+    { q: "Is an MCP server the same as an API?", a: "No. An API is written for code: endpoints and fields a developer wires up. An MCP server describes its tools in words a model reads, so the assistant can pick the right one for your question without anyone writing glue code." },
+    { q: "Does the assistant read my whole CRM?", a: "No. It calls a tool when your question needs it and reads what that call returns, usually one person's row or a short list. The rest stays in the CRM." },
+    { q: "Do I need to write code to use an MCP CRM?", a: "No. In a chat assistant you paste one address in its connectors and sign in. In a coding agent you run one command." },
+    { q: "Can an MCP CRM send emails for me?", a: `Some can, if their server offers a send tool. ${PRODUCT_NAME} does not: it remembers, and a message goes out only from your own accounts.` },
+  ],
+  who: "ines",
+  alt: "\"What is an MCP CRM?\", beside a painted portrait of Inès in a ring of channel colours.",
+  published: "2026-12-07",
+  updated: "2026-12-07",
+};
+
+const CLAUDE_CRM: Guide = {
+  slug: "claude-crm",
+  path: "/claude-crm",
+  title: "Claude CRM: three ways to use Claude as your CRM",
+  description: "Three ways to use Claude as a CRM: a file it keeps, the CRM you already have, or one your channels fill. What each is good for, where it breaks, and the setup.",
+  name: "Claude as your CRM",
+  h1: "How to use Claude as your CRM",
+  accent: "Claude",
+  pill: "Guide",
+  answer: "There are three ways to use Claude as a CRM: keep a contact file Claude reads and edits, connect the CRM you already have through its connector, or add a CRM built for Claude that fills itself from your channels. All three let you ask about a person in plain words. They differ on one question: who writes down what happened.",
+  tldr: [
+    "A file or a project in Claude holds the people you paste into it, and knows nothing that happened since you last pasted.",
+    "A classic CRM's connector lets Claude read and update records your team keeps, so its answers are as fresh as the typing.",
+    `A CRM built for Claude, like ${PRODUCT_NAME}, is written by your mail, chats, calls and bookings, and added as one connector.`,
+  ],
+  sections: [
+    {
+      id: "file",
+      h: "Way one:",
+      accent: "a file Claude keeps",
+      p: [
+        "Start a project, add a contacts file, and tell Claude to keep it: \"add Rosa Blum, met at the design fair, wants a quote in January\". Claude reads it in every chat of the project and rewrites it when you ask.",
+        "It works for a few dozen people and costs nothing. It breaks on three things. Claude only knows what you tell it, so the email Rosa sent this morning is not there. The file grows until a brief means reading all of it. And two people with one name become one, because nothing in a file says which Rosa wrote.",
+      ],
+    },
+    {
+      id: "connect",
+      h: "Way two:",
+      accent: "connect the CRM you have",
+      p: [
+        "Most classic CRMs now ship a connector for Claude. Add it, sign in, and Claude can search your contacts and deals, read their notes and update a field when you ask.",
+        "This is the right way when your team already keeps the CRM current, because Claude answers from it. When nobody logs anything, the connector gives Claude a tidy view of an old record: the brief is confident and three months late.",
+      ],
+    },
+    {
+      id: "built",
+      h: "Way three:",
+      accent: "a CRM that fills itself",
+      p: [
+        `A CRM built for Claude is written by the channels themselves. Each email, WhatsApp message, call, booking and payment lands as one dated line on the right person, matched by their exact address, number or profile. Claude reads it through the same kind of connector, so the brief before your 3pm includes the message from 2:40.`,
+        `${PRODUCT_NAME} is this kind. You set it up from Claude itself in four steps.`,
+      ],
+      list: {
+        kind: "steps",
+        items: [
+          { h: "Open Claude's connectors", p: "In Claude, open Settings, then Connectors, then Add custom connector." },
+          { h: "Paste the address", p: `Paste ${MCP_URL}, click Connect, and sign in with Google or an email link. Your workspace is made on the way.` },
+          { h: "Connect a first channel", p: "Ask Claude to connect your mail, your calendar or any tool with a webhook. It walks you through the one or two clicks only you can make." },
+          { h: "Ask about a person", p: "\"Who is Dayo Mensah?\" Claude answers from his row: every address of his, and everything that happened, newest first." },
+        ],
+      },
+    },
+    {
+      id: "ask",
+      h: "What to ask Claude",
+      accent: "once it knows your people",
+      p: ["The questions you would ask a colleague who read all your mail. Claude picks the CRM by itself when the question is about a person."],
+      chat: {
+        ask: "What did Lena say last, and when?",
+        answer: "Thursday, by email: \"Renewal is fine if SSO ships before March.\" Before that, a 9-minute call on Monday about the same question.",
+      },
+      list: {
+        kind: "checks",
+        items: [
+          { p: "\"Brief me on Aiko before my 3pm.\"" },
+          { p: "\"Who is +44 7700 900123?\"" },
+          { p: "\"Note that Piet prefers WhatsApp to email.\"" },
+          { p: "\"What did we agree with Norte Labs, and who said it?\"" },
+        ],
+      },
+    },
+    {
+      id: "code",
+      h: "In Claude Code",
+      accent: "too",
+      p: [
+        `The same CRM works in Claude Code, for anyone who lives in a terminal: run ${claudeCode.line}, then type /mcp and pick Authenticate. The people are the same in both, because the row lives in the CRM, not in the chat.`,
+      ],
+    },
+  ],
+  faq: [
+    { q: "Can Claude's own memory replace a CRM?", a: "Not for people you work with. Claude's memory and projects keep what you told Claude. A CRM keeps what happened, including the emails and calls Claude never saw." },
+    { q: "Can Claude update the CRM, not just read it?", a: `Yes, when the connector offers a write tool. With ${PRODUCT_NAME}, saying "note that Jon never takes calls" writes one line on Jon that every later brief carries.` },
+    { q: "Does Claude see my full emails?", a: `Not through ${PRODUCT_NAME}. It keeps who wrote, when, on which channel and the first words. The full mail stays in your mailbox.` },
+    { q: "Can my team share one Claude CRM?", a: `Yes. Invite teammates to the workspace and each of them adds the connector in their own Claude. Everyone reads and writes the same people.` },
+    { q: "Does it work in Claude on the phone?", a: "A connector you add to your Claude account is part of the account, so the chats you open on another device can use it too." },
+  ],
+  howTo: {
+    name: `Add ${PRODUCT_NAME} to Claude as your CRM`,
+    steps: [
+      { name: "Open Claude's connectors", text: "In Claude, open Settings, then Connectors, then Add custom connector." },
+      { name: "Paste the address and sign in", text: `Paste ${MCP_URL}, click Connect, and sign in.` },
+      { name: "Connect a first channel", text: "Ask Claude to connect your mail, your calendar or a tool with a webhook." },
+      { name: "Ask about a person", text: "Ask Claude who someone is, or what they said last." },
+    ],
+  },
+  who: "tomas",
+  alt: "\"How to use Claude as your CRM\", beside a painted portrait of Tomás in a ring of channel colours.",
+  published: "2026-12-07",
+  updated: "2026-12-07",
+};
+
+const CHATGPT_MEMORY: Guide = {
+  slug: "chatgpt-contacts-memory",
+  path: "/chatgpt-contacts-memory",
+  title: "How to make ChatGPT remember your contacts",
+  description: "ChatGPT's memory keeps what it learns about you, not a record of everyone you deal with. How to give it a memory for people it reads before answering.",
+  name: "ChatGPT memory for contacts",
+  h1: "How to make ChatGPT remember the people you work with",
+  accent: "remember the people",
+  pill: "Guide",
+  answer: "ChatGPT's memory is built to remember you: your preferences, your work, details you shared in past chats. It is not built to hold a record of four hundred people with their addresses and their last message. To give ChatGPT a memory for people, connect a CRM to it as an app: ChatGPT then looks a person up when you ask about them, and answers from what really happened.",
+  tldr: [
+    "ChatGPT's memory and chat history make answers fit you; they never see the emails, calls and bookings you had outside ChatGPT.",
+    "Pasting a contact list into a project works until the list is a week old, because nothing updates it.",
+    `Connecting ${PRODUCT_NAME} as an app gives ChatGPT a record your channels keep current, one row per person, read on demand.`,
+  ],
+  sections: [
+    {
+      id: "memory",
+      h: "What ChatGPT's memory",
+      accent: "keeps, and what it can't",
+      p: [
+        "ChatGPT remembers in two ways: memories it saves when you tell it something worth keeping, and what it picks up from your past chats. Both serve one purpose, making answers fit you. You can review them in the settings and delete any of them.",
+        "That is the wrong shape for people. ChatGPT only learns about Maya if you talk about Maya. It never sees the email she sent at 8:41, the call you had on Tuesday or the meeting she booked for Friday. And a saved memory has no way to say which Maya: the client, or the one from your old job.",
+      ],
+    },
+    {
+      id: "options",
+      h: "Three ways people try,",
+      accent: "and where each stops",
+      p: ["Each of these is worth knowing, because the first two cost nothing and suit a short list."],
+      list: {
+        kind: "checks",
+        items: [
+          { h: "Tell it, and let memory keep it", p: "Fine for the five people you mention every week. It stops at what you said, and you cannot see the whole list in one place." },
+          { h: "Upload a contact list to a project", p: "ChatGPT reads the file in that project's chats. It stops the day after the export: nothing new reaches the file unless you upload it again." },
+          { h: "Connect a CRM as an app", p: "ChatGPT calls the CRM when a question is about a person and reads that person's row. It stays current when the CRM fills itself." },
+        ],
+      },
+    },
+    {
+      id: "connect",
+      h: "Connect a memory for people",
+      accent: "in four steps",
+      p: [`${PRODUCT_NAME} connects to ChatGPT as a custom app through MCP. You do it once on chatgpt.com, and it signs in with OAuth: no key to paste.`],
+      list: {
+        kind: "steps",
+        items: [
+          { h: "Turn on developer mode", p: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode." },
+          { h: "Create the app", p: `Create a connector with the address ${MCP_URL} and OAuth as the sign-in.` },
+          { h: "Sign in", p: "Sign in with Google or an email link. Your workspace is made on the way." },
+          { h: "Feed it", p: "Ask ChatGPT to connect your mail, your calendar or any tool with a webhook, or import your contacts from a CSV." },
+        ],
+      },
+    },
+    {
+      id: "ask",
+      h: "Then just",
+      accent: "ask about someone",
+      p: ["Start a chat with the app on, and ask the way you would ask a colleague. ChatGPT reads the row and quotes what is there, with the day it happened."],
+      chat: {
+        ask: "Who is Nilo, and what did we agree?",
+        answer: "Nilo Farah, head of sales at Quay. On a 24-minute call on Tuesday he asked for a pilot for two teams, budget signed in March. He has not written since.",
+      },
+    },
+    {
+      id: "keeps",
+      h: "What it keeps",
+      accent: "about each person",
+      p: [
+        "One row per person, with every email address, phone number and profile they use, so a WhatsApp from their number and an email from their work address land in the same place. Under it, one dated line per thing that happened: a message, a call, a booking, a payment, a note you asked ChatGPT to write.",
+        "Not the full text. Your mail stays in your mailbox and your chats on your phone; the row keeps who, when, on which channel and the first words. Someone new waits for your yes before they are added, so a newsletter never becomes a contact.",
+      ],
+    },
+  ],
+  faq: [
+    { q: "Does ChatGPT forget the people when I start a new chat?", a: "No. The people live in the CRM, not in the chat. Any new chat with the app on reads the same rows." },
+    { q: "Can I use it in ChatGPT and Claude at once?", a: `Yes. Add the same address in both. ${PRODUCT_NAME} is one record of your people, and every assistant you connect reads and writes the same rows.` },
+    { q: "Can ChatGPT add notes on a person?", a: "Yes. Say \"note that Sam is on leave until the 15th\" and one line is written on Sam, dated, for every later chat." },
+    { q: "Does it send messages from ChatGPT?", a: `No. ${PRODUCT_NAME} remembers; it does not write to anyone. A message goes out only from your own accounts, after your yes.` },
+    { q: "What does it cost?", a: "Nothing. The hosted app is free for you and your whole team, and the code is open source if you prefer to run it yourself." },
+  ],
+  howTo: {
+    name: `Give ChatGPT a memory for people with ${PRODUCT_NAME}`,
+    steps: [
+      { name: "Turn on developer mode", text: "On chatgpt.com, open Settings, then Apps & Connectors, and turn on Developer mode." },
+      { name: "Create the app", text: `Create a connector with the address ${MCP_URL} and OAuth.` },
+      { name: "Sign in", text: "Sign in with Google or an email link." },
+      { name: "Feed it", text: "Connect your mail, your calendar or a webhook, or import a CSV." },
+    ],
+  },
+  who: "nilo",
+  alt: "\"How to make ChatGPT remember the people you work with\", beside a painted portrait of Nilo in a ring of channel colours.",
+  published: "2026-12-07",
+  updated: "2026-12-07",
+};
+
+export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY];
+
+/** A guide as a site page: its metadata, share card, breadcrumb name and sitemap entry. */
+export const guideSitePage = (g: Guide): SitePage => ({
+  path: g.path,
+  title: g.title,
+  description: g.description,
+  name: g.name,
+  published: g.published,
+  updated: g.updated,
+  card: { pill: g.pill, lines: [/[.?]$/.test(g.h1) ? g.h1 : `${g.h1}.`], accent: "Just ask your AI.", alt: g.alt, who: g.who },
+  changeFrequency: "monthly",
+  priority: 0.7,
+});
+
+export const guideOf = (slug: string) => GUIDES.find((g) => g.slug === slug)!;
+
+/** A guide as plain text, for llms-full.txt. */
+export function guideText(g: Guide, site: string): string {
+  return [
+    `## ${g.h1} (${site}${g.path})`,
+    "",
+    g.answer,
+    "",
+    "In short:",
+    ...g.tldr.map((x) => `- ${x}`),
+    ...g.sections.flatMap((s) => [
+      "",
+      `### ${s.h} ${s.accent ?? ""}`.trimEnd(),
+      "",
+      ...s.p.flatMap((x) => [x, ""]).slice(0, -1),
+      ...(s.chat ? ["", `> You: ${s.chat.ask}`, `> Assistant: ${s.chat.answer}`] : []),
+      ...(s.list ? ["", ...s.list.items.map((x, i) => `${s.list!.kind === "steps" ? `${i + 1}.` : "-"} ${x.h ? `${x.h}: ` : ""}${x.p}`)] : []),
+    ]),
+    "",
+    "### Questions",
+    "",
+    ...g.faq.flatMap((f) => [`- ${f.q} ${f.a}`]),
+  ].join("\n");
+}

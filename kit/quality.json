@@ -1,0 +1,65 @@
+{
+ "skill": "gtmsync-daily (kit/)",
+ "reviewed": "2026-12-04",
+ "review_by": "2027-03-02",
+ "needs": [
+  "mcp: the book (ask, log) over HTTP with the founder's own token",
+  "mcp:gmail = kit/mcp/gmail.cjs with kit/mcp/book.cjs; mcp:calcom and the call tool (callTool in the local file) optional",
+  "an instance file (kit/instance.md + instance.json, or KIT_INSTANCE)",
+  "web search and page read (research before a brief)",
+  "the unattended run: omp headless through kit/run.sh (doctor, review.cjs, guard.ts)"
+ ],
+ "layers": {
+  "principle": 1,
+  "method": 4,
+  "fact": 3,
+  "field": 7,
+  "owner": 6
+ },
+ "sources": "unchanged by the move: every source, its tier and the conflicts are in the first instance's private notes; the evidence files are references/",
+ "proof": {
+  "status": "not re-benched since the move into the kit (2026-12-03): the text was edited (router SKILL.md, record.md split out, tool names, refusal codes, instance file), so skill-quality's rule applies: re-run with vs without before trusting it",
+  "last_proof": "the first instance's private notes (the skill as benched on the first instance)",
+  "checks_run": [
+   "node --test kit/guard.test.ts kit/mcp/gmail.test.cjs",
+   "kit/doctor.cjs and kit/review.cjs against a local book filled by the import: same 7 findings as the old review on the same window",
+   "2026-12-04: the book's test above; brief.md and followup.md with `register` and `read` not yet read blind by a fresh writer"
+  ]
+ },
+ "weak_claims": [
+  {
+   "quote": "A reply to a cold email gets its brief the same hour (cold.md)",
+   "why": "where the campaign tool's key cannot read reply texts the brief is written without the person's words (first instance: the key lacks emails:read; the first instance's private notes)"
+  },
+  {
+   "quote": "playbook.md, generic wording ('the first setup step', 'real use')",
+   "why": "rewritten from one company's plays; no second customer has read it"
+  },
+  {
+   "quote": "brief.md field names (outreachResults, whoAnsweredThem, refusedAtPaywall)",
+   "why": "they are the first product's feed fields; the book's answer for one person does not serve them yet (docs/architecture.md, Known gaps)"
+  },
+  {
+   "quote": "`register` decides how `opener` and `message` are written, before the voice file does",
+   "why": "new on 2026-12-04 from one case; the book checks that the lines exist and that every channel is named, not that the message really matches (that is followup.md's register check, done by the writer)"
+  }
+ ],
+ "cases": [
+  {
+   "id": "register-vous-for-tu",
+   "seen": "2026-12-04",
+   "what": "a win-back planned by mail in 'vous' ('Bonjour <first name>, ... votre clé') for somebody the founder had 210 WhatsApp messages with, all in 'tu', the last two weeks before; he was also a partner, which the brief's `who` did not know",
+   "cause": "the brief's rung 1 read the book's answer only; the mailbox was read for one thread, WhatsApp, the product's chat and the campaign tool not at all; the brief held no line on how the person is written to; the voice file's rule for mail said 'vous to a customer he never spoke to'",
+   "expected": "`read` names every channel of `channels` with its day; `register` says `address: tu, first name (whatsapp <day>)`; `opener` and `message` are in tu with the greeting he uses with this person; a brief without them is refused by the book (`no_register`, `channel_missing`)",
+   "check": "packages/core/test/book.test.ts: 'a brief says how the person is written to and names every channel, or is refused'"
+  },
+  {
+   "id": "skills-disagree-with-kit",
+   "seen": "2026-12-04",
+   "what": "six writing and outreach skills and the voice file gave 16 other answers than the kit on six rules (tu or vous, who approves, follow-up days with six answers, the daily cap, asking for a call, where state lives); the last file read won, and a mail left in 'vous' to somebody written to in 'tu'",
+   "cause": "each skill carried its own copy of rules the kit owns; a copy of the product's catalogue in the product's feed overrode the instance's rulebook with an older follow-up cadence",
+   "expected": "SKILL.md, The rules this kit owns, names the one place of each rule; a skill keeps its craft and points there; the rulebook in force is the instance's, nothing a feed sends replaces it",
+   "check": "no runner: read by hand on 2026-12-04 (rg over the eight skills for a tu/vous default, a go, a day count, a daily number, a call rule, a store)"
+  }
+ ]
+}

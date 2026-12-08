@@ -1,0 +1,457 @@
+/**
+ * THE PRODUCT OVER HTTP, as one function from a Request to a Response (the Next app's one route calls it; the tests
+ * call it directly).
+ *
+ *   POST /mcp                       the two tools (Streamable HTTP, stateless): a member's personal key or an OAuth token
+ *   /.well-known/oauth-*, /oauth/*  how an assistant signs a member in by itself (`oauth.ts`)
+ *   GET /view/board, /view/support, /view/person, /view/last-touches     the view models: a member, or a workspace's read key
+ *   GET /, /open                    to the board (`/pipeline`, a Next page that draws `screen`); `/open?token=` makes a key the session first
+ *   /login, /login/*, POST /sign-out   a browser's session: Continue with Google, or a key typed once (`login.ts`)
+ *   GET /health                     up or down (503): the database, its schema against this code, Redis, the mail's settings (`watch.ts`); with a key, the workspace's whole health document
+ *   GET /static/<workspace>/<path>  a workspace's own small images (the members' photos; a person's, under a name nobody can guess), public
+ *   GET /jobs/sync                  the clock (Vercel Cron): one message a workspace on the queue
+ *   POST /jobs/sync/<workspace>     one workspace's pass: every source, then its team's channel
+ *   GET /jobs/watch, /jobs/digest   the operator's clocks (`watch.ts`): what this app watches from outside, and yesterday's errors in one letter
+ *   POST /in/<workspace>/any/<channel>   any tool pushes any JSON, proved by the door's key and read with the door's mapping (`book/any.ts`)
+ *   POST /in/<workspace>/<source>   a source pushes (a source with `webhook: true`): a recorder its calls (`calls`; its secret as the bearer), a LinkedIn account its events (`linkedin`, signed with its secret), cal.com its bookings (`calcom`, signed), Instantly its replies (`instantly`; its secret as the bearer)
+ *
+ * WHO CALLS (`callerOf`): `Authorization: Bearer` with a personal key (`bk_`), a read key (`br_`) or an OAuth access
+ * token (`ba_`); a browser has its session cookie, for reading only (a cookie never reaches the tools). A read key
+ * and a browser signed in with one read the views and the board, never the tools. Whoever calls, the `Store` is made
+ * for their workspace and nothing else is reachable from it.
+ */
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { asset, db, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
+import type { Caller, Db, Workspace } from "@gtmsync/db";
+import { pushedCall, upmeetCall } from "../connectors/calls.ts";
+import { calcomPush, calSigned } from "../connectors/calcom.ts";
+import { readDetail } from "../connectors/feed.ts";
+import { filterOf, instantlyPush, ownerOfMailbox } from "../connectors/instantly.ts";
+import { linkedinPush } from "../connectors/linkedin.ts";
+import { signedBy } from "../connectors/signed.ts";
+import type { PushedCall } from "../connectors/calls.ts";
+import { PRODUCT } from "@gtmsync/rules/product";
+import { takePush } from "../book/push.ts";
+import { doorKey, doorsSecret, settleStrangers, takeAny, vendorSecretName } from "../book/any.ts";
+import { accountFeedOf } from "../book/detail.ts";
+import { DOOR_NAME } from "../connectors/any.ts";
+import { presetOf } from "../connectors/presets.ts";
+import { takeCalls } from "../book/calls.ts";
+import { sync } from "../book/sync.ts";
+import { configOf, notifyOn } from "../config.ts";
+import type { Config } from "../config.ts";
+import { buildServer } from "../mcp/server.ts";
+import { alert, alertStale, health } from "../notify/health.ts";
+import { notify, webhookPost } from "../notify/notify.ts";
+import { failed } from "./errors.ts";
+import { digest, up, watch } from "./watch.ts";
+import { boardQuery, boardView, lastTouches } from "../view/board.ts";
+import { bookView } from "../view/book.ts";
+import { activityQuery, activityView } from "../view/activity.ts";
+import type { ActivityQuery, ActivityView } from "../view/activity.ts";
+import type { BookRow, BookView } from "../view/book.ts";
+import type { BoardView } from "../view/board.ts";
+import { personView } from "../view/person.ts";
+import type { FeedDetail, PersonView, ProductLines } from "../view/person.ts";
+import { supportView } from "../view/support.ts";
+import type { SupportView } from "../view/support.ts";
+import type { PageQuery } from "../web/page.ts";
+import { challenge, CORS, json, oauth, originOf, resourceOf } from "./oauth.ts";
+import { allowed, lastGood, redis, touched } from "./redis.ts";
+import { DOOR_CALLS, ipOf, loginAt, login, localPath } from "./login.ts";
+import { BLIND, shell } from "./pages.ts";
+import { embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
+import { approve } from "./approve.ts";
+import { measure, mcpClientOf } from "./measure.ts";
+
+/** How long a panel waits for the product's own lines before it is drawn without them. */
+const DETAIL_MS = 1200;
+/** How long the last good detail of an account is kept, to stand in when its feed is late. */
+const DETAIL_KEPT_S = 7 * 86_400;
+/** How long a board computed for one revision of the book is served as is (its "late" and "due today" move with the clock). */
+const BOARD_FRESH_S = 120;
+/** Calls a minute one caller may make on the tools. */
+const TOOL_CALLS = 120;
+/** Calls a minute a whole workspace may make on the tools, whoever its members are. */
+const WORKSPACE_CALLS = 600;
+
+export type Ctx = { d: Db; store: Store; cfg: Config; who: Caller; slug: string; w: Workspace; env: () => Promise<Record<string, string>> };
+
+const bearerOf = (req: Request) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
+/** Whether two secrets are the same, compared in constant time whatever their lengths. */
+const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+
+async function callerOf(d: Db, req: Request): Promise<Caller | null> {
+  const token = bearerOf(req);
+  if (!token) return null;
+  if (!token.startsWith("ba_")) return verifyKey(d, token);
+  const t = await verifyAccessToken(d, token);
+  // A token is for this server's /mcp only (RFC 8707).
+  return t?.resource === resourceOf(originOf(req)) ? t : null;
+}
+
+/** Who a caller is in their workspace, or null when the workspace or the member is gone. The one door to a book. */
+export async function ctxOf(d: Db, who: Caller): Promise<Ctx | null> {
+  const w = await workspace(d, who.workspace);
+  if (!w || (who.member && !w.members.some((m) => m.key === who.member))) return null;
+  let env: Promise<Record<string, string>> | undefined;
+  return { d, who, w, slug: w.slug, store: new Store(d, w.id), cfg: configOf(w), env: () => (env ??= secrets(d, w.id)) };
+}
+
+/**
+ * The product's own lines about one person (docs/architecture.md, "The feed"), within `ms`. A feed that is late or fails never
+ * holds the book's own answer: the last good detail stands in (`kept`), else the lines are said missing (`unread`).
+ */
+export async function productLines(key: string, read: () => Promise<FeedDetail | null>, ms = DETAIL_MS): Promise<ProductLines> {
+  const late = Symbol("late");
+  const got = await Promise.race([read().catch(() => late), sleep(ms, late, { ref: false })]);
+  if (got !== late) {
+    const detail = got as FeedDetail | null;
+    if (detail) void redis("SET", key, JSON.stringify(detail), "EX", DETAIL_KEPT_S);
+    return { detail, state: detail ? "read" : "none" };
+  }
+  const kept = await redis<string>("GET", key);
+  return kept ? { detail: JSON.parse(kept) as FeedDetail, state: "kept" } : { detail: null, state: "unread" };
+}
+
+async function detailOf(c: Ctx, ref: string): Promise<ProductLines> {
+  const key = await c.store.findPerson(ref);
+  const held = key ? await accountFeedOf(c.store, c.cfg, key) : null;
+  if (!held) return { detail: null, state: "none" };
+  const env = await c.env();
+  return productLines(`detail:${c.store.workspace}:${held.account.source}:${held.account.source_id}`, () => readDetail(held.location, held.tokenEnv ? (env[held.tokenEnv] ?? null) : null, held.account.source_id));
+}
+
+// The feed is asked while the book is read, not before it: the panel costs the slower of the two, never their sum.
+const readPerson = (c: Ctx, ref: string, now: Date): Promise<PersonView | null> => personView(c.store, c.cfg, ref, now, detailOf(c, ref));
+const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
+  const q = boardQuery(params);
+  return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
+};
+const readBookList = (c: Ctx, q: string, now: Date) => lastGood(c.store.workspace, `book:1:${q}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
+const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:3", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
+const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:1:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
+
+/**
+ * What a tab of the product's own shows (the Next pages `/pipeline`, `/people` and `/support` draw it), for the browser whose
+ * cookie this is: the board, the list of everyone or the support list, the open person (`?p=`), and the member looking. A visitor without
+ * a session is sent to sign in; a key in the address (`?token=`) goes through `/open`, which makes it the session.
+ */
+type Screen =
+  | { redirect: string }
+  | { tab: "pipeline"; board: BoardView; /** What the list knows of each person on the board, by key: a card's ring, logos and last line. */ rows: Record<string, BookRow>; person: PersonView | null; q: PageQuery; me: string | null }
+  | { tab: "people"; book: BookView; person: PersonView | null; q: PageQuery }
+  | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null }
+  | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null };
+export async function screen(tab: "pipeline" | "people" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
+  const rest = new URLSearchParams(params);
+  const token = rest.get("token");
+  rest.delete("token");
+  const here = `/${tab}${rest.size ? `?${rest}` : ""}`;
+  if (token) return { redirect: `/open?${new URLSearchParams({ token, next: here })}` };
+  const who = sessionOfCookie(cookie);
+  const c = who ? await ctxOf(d, who) : null;
+  if (!c) return { redirect: loginAt(here) };
+  const p = params.get("p") || null;
+  const person = p ? readPerson(c, p, now) : null;
+  if (tab === "activity") {
+    const [activity, open] = await Promise.all([readActivity(c, activityQuery(params), now), person]);
+    return { tab, activity, person: open, p };
+  }
+  if (tab === "support") {
+    const [support, open] = await Promise.all([readSupport(c, now), person]);
+    return { tab, support, person: open, p };
+  }
+  const q = { ...boardQuery(params), p };
+  if (tab === "people") {
+    const [book, open] = await Promise.all([readBookList(c, q.q, now), person]);
+    return { tab, book, person: open, q };
+  }
+  // The board by stage, and beside each card what the list knows of that person (their ways, their last line).
+  const [board, book, open] = await Promise.all([readBoard(c, params, now), readBookList(c, "", now), person]);
+  return { tab, board, rows: Object.fromEntries(book.rows.map((r) => [r.key, r])), person: open, q, me: c.who.member };
+}
+
+async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
+  const path = url.pathname;
+  if (path === "/view/board") return json(await readBoard(c, url.searchParams, now));
+  if (path === "/view/support") return json(await readSupport(c, now));
+  if (path === "/view/people") return json(await readBookList(c, (url.searchParams.get("q") ?? "").trim().slice(0, 100), now));
+  if (path === "/view/activity") return json(await readActivity(c, activityQuery(url.searchParams), now));
+  if (path === "/view/person" || path.startsWith("/view/person/")) {
+    const ref = url.searchParams.get("p") ?? decodeURIComponent(path.slice("/view/person/".length));
+    const view = ref ? await readPerson(c, ref, now) : null;
+    return view ? json(view) : json({ error: "nobody", message: "Nobody in the book has this key." }, 404);
+  }
+  if (path === "/view/last-touches") return json({ at: now.toISOString(), accounts: await lastTouches(c.store, now) });
+  return null;
+}
+
+async function mcp(c: Ctx, req: Request): Promise<Response> {
+  const [mine, ours] = await Promise.all([allowed("mcp", `${c.who.workspace}:${c.who.member}`, TOOL_CALLS), allowed("mcp", c.who.workspace, WORKSPACE_CALLS)]);
+  if (!mine || !ours) return json({ jsonrpc: "2.0", error: { code: -32029, message: `more than ${mine ? `${WORKSPACE_CALLS} calls a minute for the workspace` : `${TOOL_CALLS} calls a minute`}: wait a minute` }, id: null }, 429, { ...CORS, "retry-after": String(61 - new Date().getSeconds()) });
+  // Stateless: a server and a transport per request, the answer as JSON, no session and no stream.
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  // A write changes the book: what Redis kept of it is stale from now. A read costs one counter more; simpler than asking each tool.
+  // Settings says when each member's assistant last called (at most one write a minute).
+  const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), await c.env()).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
+  const sent = await req.clone().text();
+  if (first) measure("first_mcp_call", { client: mcpClientOf(sent) });
+  const res = await transport.handleRequest(req);
+  if (sent.includes(`"${PRODUCT.tool.log}"`)) await touched(c.store.workspace);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+}
+
+/** One workspace's pass: every source, then the team's channel. */
+export async function pass(d: Db, id: string, now = new Date()) {
+  const c = await ctxOf(d, { workspace: id, member: null });
+  if (!c) return { error: "no such workspace" };
+  const env = await c.env();
+  const report = await sync(c.store, c.cfg, now, env);
+  // Somebody the pass let in may be who a door's stranger was.
+  await settleStrangers(c.store, c.cfg, now).catch((err) => failed("strangers not settled", err));
+  await touched(id);
+  const post = webhookPost(c.cfg, env);
+  const told = notifyOn(c.cfg) ? await notify(c.store, c.cfg, now, post).then(async (n) => ({ ...n, alerts: await alertStale(c.store, c.cfg, now, post) })).catch((err) => ({ error: String(err) })) : null;
+  return { workspace: c.slug, ...report, ...(told ? { told } : {}) };
+}
+
+async function jobs(d: Db, req: Request, url: URL): Promise<Response> {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || bearerOf(req) !== secret) return new Response(null, { status: 401 });
+  if (url.pathname === "/jobs/watch") return json(await watch());
+  if (url.pathname === "/jobs/digest") return json(await digest());
+  const one = /^\/jobs\/sync\/([^/]+)$/.exec(url.pathname)?.[1];
+  if (one) return json(await pass(d, decodeURIComponent(one)));
+  if (url.pathname !== "/jobs/sync") return json({ error: "not_found" }, 404);
+  // The clock: one message a workspace on the queue (QStash calls each back, retries it alone, and a slow
+  // workspace holds nobody up). Without a queue (a laptop), each in turn, here.
+  const ids = await workspaceIds(d);
+  const queue = process.env.QSTASH_TOKEN;
+  if (!queue) {
+    const out = [];
+    for (const id of ids) out.push(await pass(d, id).catch((err) => ({ workspace: id, error: String(err) })));
+    return json({ ran: out });
+  }
+  const origin = originOf(req);
+  const sent = await Promise.all(
+    ids.map(async (id) => {
+      const res = await fetch(`${process.env.QSTASH_URL ?? "https://qstash.upstash.io"}/v2/publish/${origin}/jobs/sync/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${queue}`, "upstash-forward-authorization": `Bearer ${secret}`, "upstash-retries": "2", "upstash-timeout": "300s" },
+      });
+      return { workspace: id, queued: res.ok };
+    }),
+  );
+  return json({ queued: sent });
+}
+
+/** A request's body may be this big at a generic door, in bytes, and nested this deep: no tool's event comes near either. */
+const ANY_BODY_MAX = 512_000;
+const ANY_BODY_DEPTH = 64;
+
+/** Whether a parsed body nests past `max` levels, walked without recursion (found live, 7 Dec: 20,000 levels were a 500 when kept). */
+function nestsPast(body: unknown, max: number): boolean {
+  const stack: [unknown, number][] = [[body, 1]];
+  while (stack.length) {
+    const [v, depth] = stack.pop()!;
+    if (v === null || typeof v !== "object") continue;
+    if (depth > max) return true;
+    for (const child of Object.values(v)) stack.push([child, depth + 1]);
+  }
+  return false;
+}
+
+/**
+ * ANY TOOL'S PUSH (`POST /in/<workspace>/any/<channel>`): any JSON (or a form), proved by the door's key, which a tool
+ * gives the way it can: in the address (`?key=`), as the bearer, as a basic password, in `X-Channel-Key` or Telegram's
+ * `X-Telegram-Bot-Api-Secret-Token`, or by signing the body with it (`X-Signature-256`, the hex HMAC-SHA256). Two
+ * tools ask to be answered before they send anything: Slack's `url_verification` gets its `challenge` back, Zoom's
+ * `endpoint.url_validation` its token signed with the secret Zoom gave (kept by the workspace for that door). A tool
+ * whose preset signs the Standard Webhooks way (BeReach) is proved by its own secret once the workspace saved it for
+ * that door: from then on an unsigned or stale call is refused, whatever key it carries. What each event became is
+ * the answer (`book/any.ts`).
+ */
+async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: string): Promise<Response> {
+  const denied = new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+  const secret = DOOR_NAME.test(channel) ? await doorsSecret(d, w.id, false) : null;
+  if (!secret) return denied;
+  const raw = await req.text();
+  if (Buffer.byteLength(raw) > ANY_BODY_MAX) return json({ error: "too_large" }, 413);
+  const key = doorKey(secret, channel);
+  const basic = /^Basic\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
+  const given = url.searchParams.get("key") ?? bearerOf(req) ?? (basic ? Buffer.from(basic, "base64").toString().split(":").slice(1).join(":") : null) ?? req.headers.get("x-channel-key") ?? req.headers.get("x-telegram-bot-api-secret-token");
+  const signature = (req.headers.get("x-signature-256") ?? req.headers.get("x-hub-signature-256"))?.replace(/^sha256=/, "");
+  const store = new Store(d, w.id);
+  const theirs = presetOf((await store.door(channel))?.preset ?? channel)?.signature === "standard-webhooks" ? (await secrets(d, w.id))[vendorSecretName(channel)] : undefined;
+  if (theirs) {
+    if (!signedBy(theirs, { id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") }, raw, new Date())) return denied;
+    if (given && !same(given, key)) return denied;
+  } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return denied;
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    if (!(req.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) return json({ error: "invalid_body", message: "Send JSON." }, 400);
+    // A form: its fields as an object; a field that holds JSON (`payload`) is read as such.
+    body = Object.fromEntries([...new URLSearchParams(raw)].map(([k, v]) => { try { return [k, /^[[{]/.test(v) ? JSON.parse(v) : v]; } catch { return [k, v]; } }));
+  }
+  if (nestsPast(body, ANY_BODY_DEPTH)) return json({ error: "invalid_body", message: `Nested deeper than ${ANY_BODY_DEPTH} levels.` }, 400);
+  const b = (body ?? {}) as { type?: unknown; challenge?: unknown; event?: unknown; payload?: { plainToken?: unknown } };
+  if (b.type === "url_verification" && typeof b.challenge === "string") return json({ challenge: b.challenge });
+  if (b.event === "endpoint.url_validation" && typeof b.payload?.plainToken === "string") {
+    const theirs = (await secrets(d, w.id))[vendorSecretName(channel)];
+    if (!theirs) return json({ error: "no_vendor_secret", message: "Save this tool's own secret token for the channel on the Channels page first." }, 400);
+    return json({ plainToken: b.payload.plainToken, encryptedToken: createHmac("sha256", theirs).update(b.payload.plainToken).digest("hex") });
+  }
+  const first = !(await store.inboxEver());
+  const taken = await takeAny(store, configOf(w), channel, body, raw, new Date());
+  // A ready mapping's name, never a door the workspace named itself.
+  if (first) measure("first_webhook_event", { channel: presetOf(channel) ? channel : "custom" });
+  if (taken.some((t) => t.status === "landed")) await touched(w.id);
+  return json({ ok: true, events: taken });
+}
+
+/** The source types that push. */
+const PUSHED: Record<string, true> = { calls: true, linkedin: true, calcom: true, instantly: true };
+
+/**
+ * A source's push: the workspace by its slug, the source by its name (a source of a `PUSHED` type with
+ * `webhook: true`), proved by its secret (the workspace's secret named by the source's `tokenEnv`). A recorder sends
+ * it as the bearer, with `{ calls: [...] }` in the book's own shape or, for `provider: "upmeet"`, one meeting read back
+ * (`upmeetCall`); Instantly sends it as the bearer too, one event a request (`instantlyPush`). A LinkedIn account's
+ * tool signs each event with it (Standard Webhooks, `linkedinPush`), cal.com each booking (`calcomPush`). Answers
+ * what became of each.
+ */
+async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
+  // A tool that checks an address before saving it (a HEAD, a GET) is told the door is there; nothing is read.
+  if ((req.method === "HEAD" || req.method === "GET") && /^\/in\/[^/]+\/any\/[^/]+$/.test(url.pathname)) return json({ ok: true, send: "POST" });
+  if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+  if (!(await allowed("in", ipOf(req), DOOR_CALLS * 3))) return json({ error: "slow_down" }, 429);
+  const [slug, name, channel] = url.pathname.slice("/in/".length).split("/").map(decodeURIComponent);
+  const w = slug ? await workspace(d, slug) : null;
+  if (w && name === "any" && channel !== undefined) return anyInbound(d, req, url, w, channel);
+  const cfg = w ? configOf(w) : null;
+  const source = cfg?.sources.find((s) => PUSHED[s.type] && s.webhook === true && (s.name ?? s.type) === name);
+  const secret = w && source?.tokenEnv ? (await secrets(d, w.id))[source.tokenEnv] : undefined;
+  const denied = new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+  if (!w || !cfg || !source || !secret) return denied;
+  const owner = typeof source.owner === "string" ? source.owner : undefined;
+  const store = new Store(d, w.id);
+  const raw = await req.text();
+  const given = bearerOf(req);
+  const signed =
+    source.type === "linkedin" ? signedBy(secret, { id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") }, raw, new Date())
+    : source.type === "calcom" ? calSigned(secret, req.headers.get("x-cal-signature-256"), raw)
+    : given !== null && same(given, secret);
+  if (!signed) return denied;
+  let body: unknown = null;
+  try { body = JSON.parse(raw); } catch { return json({ error: "invalid_body" }, 400); }
+  if (source.type === "calls") {
+    const b = (body ?? {}) as { calls?: unknown[] };
+    const calls: PushedCall[] = source.provider === "upmeet" ? [upmeetCall(b)].filter((c) => c !== null) : (b.calls ?? []).map(pushedCall).filter((c) => c !== null);
+    const taken = await takeCalls(store, cfg, source.name ?? source.type, calls, new Date(), owner);
+    await touched(w.id);
+    return json({ ok: true, calls: taken, kept: taken.filter((t) => t.kept).length, dropped: taken.filter((t) => !t.kept).length });
+  }
+  const push =
+    source.type === "linkedin" ? linkedinPush(body)
+    : source.type === "calcom" ? calcomPush(body, { timezone: cfg.timezone, exclude: Array.isArray(source.exclude) ? source.exclude.filter((w): w is string => typeof w === "string") : [] })
+    : instantlyPush(body, filterOf(source));
+  // An event the book keeps nothing of (a test, a ping, another campaign's) is answered all the same: the address works.
+  if (!push) return json({ ok: true, kept: false });
+  const taken = await takePush(store, cfg, source.name ?? source.type, push, new Date(), owner ?? (source.type === "instantly" ? ownerOfMailbox(source, push.mailbox) : undefined));
+  if (taken.person) await touched(w.id);
+  return json({ ok: true, kept: taken.person !== null, ...taken });
+}
+
+/** A person at a browser asked for a page (not a script, not an assistant): the answer is a page too. */
+const wantsPage = (req: Request) => (req.headers.get("accept") ?? "").includes("text/html");
+const lost = () => shell("Nobody lives here", `${BLIND}<h1>Nobody lives <em>at this address.</em></h1><p>The page moved, or the link has a typo. Everyone you talk to is still in your book, safe.</p><p><a class="go" href="/pipeline">See everyone</a></p>`, 404);
+
+export async function handle(req: Request, d: Db = db()): Promise<Response> {
+  try {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const get = req.method === "GET" || req.method === "HEAD";
+    const now = new Date();
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+    if (get && path.startsWith("/static/")) {
+      const [slug, ...rest] = path.slice("/static/".length).split("/").map(decodeURIComponent);
+      const found = slug && rest.length ? await asset(d, slug, rest.join("/")) : null;
+      return found ? new Response(new Uint8Array(found.bytes), { headers: { "content-type": found.type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+    }
+    if (path.startsWith("/jobs/")) return await jobs(d, req, url);
+    if (path.startsWith("/in/")) return await inbound(d, req, url);
+    if (get && path === "/") return new Response(null, { status: 303, headers: { location: "/pipeline" } });
+    if (path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth-")) {
+      if (req.method === "POST" && !(await allowed("oauth", ipOf(req), DOOR_CALLS * 3))) return json({ error: "slow_down" }, 429, CORS);
+      return (await oauth(d, req, url)) ?? json({ error: "not_found" }, 404);
+    }
+    const signIn = await login(d, req, url);
+    if (signIn) return signIn;
+    const approved = await approve(d, req, url, now);
+    if (approved) return approved;
+
+    const byHeader = await callerOf(d, req);
+    // A browser has no header: its session cookie, for reading only. A key in the address (`?token=`, a link an
+    // admin gives its team) becomes the session and leaves the address.
+    const inAddress = get && !byHeader ? url.searchParams.get("token") : null;
+    if (inAddress) {
+      const who = await verifyKey(d, inAddress);
+      if (!who) return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+      url.searchParams.delete("token");
+      const to = path === "/open" ? localPath(url.searchParams.get("next")) : `${url.pathname}${url.search}`;
+      return new Response(null, { status: 303, headers: { location: to, "set-cookie": sessionCookie(who) } });
+    }
+    // A SERVER THAT HOLDS A KEY SENDS A BROWSER HERE WITHOUT THE KEY: it asks for a ticket (one minute, one use) and
+    // sends the browser to `/open?ticket=…&next=…`. The session it opens only reads, whatever key asked; with
+    // `embed=1` it lives in the framing site's own partition (a page of another site showing the app).
+    if (path === "/open/ticket" && req.method === "POST") {
+      if (!byHeader) return new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+      return json({ ticket: await issueOpenTicket(d, byHeader.workspace, now.getTime()), expiresIn: 60 }, 200, { "cache-control": "no-store" });
+    }
+    const ticket = req.method === "GET" && path === "/open" ? url.searchParams.get("ticket") : null;
+    if (ticket) {
+      const workspace = await redeemOpenTicket(d, ticket, now.getTime());
+      if (!workspace) return new Response("This link has expired: open it again from where you came.", { status: 410, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      const cookie = url.searchParams.get("embed") === "1" ? embedCookie(workspace, now.getTime()) : sessionCookie({ workspace, member: null }, now.getTime());
+      return new Response(null, { status: 303, headers: { location: localPath(url.searchParams.get("next")), "set-cookie": cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    }
+    const who = byHeader ?? (get ? sessionOf(req) : null);
+    const browser = get && !byHeader && wantsPage(req);
+
+    if (path === "/mcp") {
+      if (req.method !== "POST") return json({ jsonrpc: "2.0", error: { code: -32000, message: "method not allowed: send JSON-RPC with POST" }, id: null }, 405, { allow: "POST", ...CORS });
+      if (!byHeader) return json({ jsonrpc: "2.0", error: { code: -32001, message: `sign in to ${PRODUCT.title} (OAuth), or send a personal key: Authorization: Bearer <key>` }, id: null }, 401, { "www-authenticate": challenge(originOf(req)), "access-control-expose-headers": "www-authenticate", ...CORS });
+      if (!byHeader.member) return json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
+    }
+    if (get && path === "/health" && !who) {
+      const said = await up(d, now);
+      return json(said, said.status === "up" ? 200 : 503);
+    }
+    // A session names a member who may have left since: nobody (ctxOf).
+    const c = who ? await ctxOf(d, who) : null;
+    if (!c) return browser && !path.startsWith("/view/") ? lost() : new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+
+    if (path === "/mcp") return await mcp(c, req);
+    if (get && path === "/health") return json(await health(c.store, c.cfg, now, await c.env()));
+    if (get) return (await views(c, url, now)) ?? (browser ? lost() : json({ error: "not_found" }, 404));
+    if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
+    if (!c.who.member) return json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
+    if (path === "/health") {
+      // One line for the incidents' channel, from a doctor script: `{"text": "…"}`.
+      const said = await alert(c.store, c.cfg, ((await req.json().catch(() => ({}))) as { text?: unknown }).text, now, webhookPost(c.cfg, await c.env()));
+      return json(said, "posted" in said ? 200 : 400);
+    }
+    return json({ error: "not_found" }, 404);
+  } catch (err) {
+    // The path alone: an address may carry a key.
+    await failed(`${req.method} ${new URL(req.url).pathname}`, err);
+    return wantsPage(req) && req.method === "GET" ? shell("Something broke", `<h1>Something broke <em>on our side.</em></h1><p>Your people are safe. Reload the page; if it happens again, tell us and we fix it.</p><p><a class="go" href="">Reload</a></p>`, 500) : json({ error: "failed" }, 500);
+  }
+}

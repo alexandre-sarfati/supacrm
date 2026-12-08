@@ -1,0 +1,696 @@
+import { createHash, randomBytes } from "node:crypto";
+import pg from "pg";
+import type { PoolClient } from "pg";
+import { fence } from "@gtmsync/rules/fence";
+import type { Feed, FeedPerson } from "@gtmsync/rules/feed";
+import { reader } from "./pool.ts";
+import type { Db } from "./pool.ts";
+import { BOOK_TABLES } from "./schema.ts";
+
+// THE BOOK OF ONE WORKSPACE, and the ONE place SQL is written for it (`schema.ts` holds the tables). A `Store` is
+// made for a workspace and every statement below names it: nothing outside this file reads or writes a book table, so
+// a row of another workspace is out of reach by construction. The assistant's own SELECT goes through another door
+// (`query`), where the database itself hides the other workspaces.
+//   record            what a source says of somebody today (a product account, a lead of a campaign): replaced at each read
+//   person, alias     one row a human; several records are one person when they share an email or a LinkedIn address
+//   signal, touch, brief, fact   THE LEDGER: what was seen and done. Append-only: a correction is a new row that
+//                     supersedes the old one, nothing is updated or deleted. Every row is signed (`actor`) and idempotent (`key`).
+// One `Store` serves one request, one call after the other: inside `tx` its statements share a connection.
+const UNTRUSTED = ["record.data", "signal.detail", "touch.note", "brief.blocks", "fact.value", "contact.detail", "call.title", "call.summary", "call.transcript", "call.participants"];
+
+/**
+ * What the assistant's own SELECT may not name. The database is the wall (the reader's role and row-level security,
+ * `schema.ts`); this keeps a statement off what that role still shares with every workspace: the server's own
+ * catalogue functions and views (`pg_stat_activity` shows the SELECT another workspace is running, `pg_advisory_lock`
+ * holds a lock for the session, `pg_sleep`), the settings, and the functions that run SQL given as text, by which any
+ * of these could be named without being written. `U&` escapes write a name without its letters.
+ */
+const OFF_THE_BOOK = /pg_|set_config|current_setting|_to_xml|ts_stat|ts_rewrite|dblink|U&\s*["']/i;
+
+export type RecordRow = { source: string; source_id: string; person: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; account_ref: string | null; data: string; first_seen_at: string; updated_at: string; read_at: string };
+type SignalRow = { seq: number; person: string; kind: string; source: string; at: string; count: number | null; detail: string | null; external_id: string; amount: string | null; currency: string | null };
+export type TouchRow = { seq: number; key: string; person: string; play: string; channel: string; outcome: string; note: string | null; owner: string; actor: string; by: string; at: string; written_at: string | null; external_id: string | null; supersedes: number | null; removed: number; logged_at: string };
+type BriefRow = { seq: number; person: string; blocks: string; actor: string; by: string; model: string | null; at: string };
+export type FactRow = { seq: number; person: string; field: string; value: string | null; source: string | null; actor: string; by: string; at: string };
+export type ContactRow = { seq: number; person: string; kind: string; value: string; source: string; external_id: string; confidence: string; detail: string | null; seen_at: string; actor: string; by: string };
+export type HistoryRow = { seq: number; person: string; channel: string; account: string; checkpoint: string; through: string; since: string | null; messages: number; logged_at: string };
+export type HistoryInput = Omit<HistoryRow, "seq" | "logged_at"> & { actor: string; by: string };
+/** A contact point as a source gives it (`core/book/contacts.ts` checks and normalizes it first). */
+export type ContactInput = { person: string; kind: string; value: string; source: string; externalId: string; confidence: string; detail?: string | null; seenAt: string };
+/** Who took part in a recorded call, as its recorder named them. */
+type CallParticipant = { name?: string | null; email?: string | null; phone?: string | null };
+/** A recorded call as its recorder gave it (`core/book/calls.ts`): the evidence behind the `call` line of the same `externalId`. */
+type CallInput = { source: string; externalId: string; at: string; durationS: number | null; answered: boolean; title: string | null; summary: string | null; transcript: string | null; recording: string | null; participants: CallParticipant[] };
+export type CallRow = { seq: number; source: string; external_id: string; at: string; duration_s: number | null; answered: number; title: string | null; summary: string | null; transcript: string | null; recording: string | null; participants: CallParticipant[]; logged_at: string };
+
+/** A generic door of the workspace (`core/book/any.ts`): its mapping as saved, null while none is. */
+export type ChannelRow = { name: string; preset: string | null; mapping: string | null; created_by: string; created_at: string; updated_at: string };
+/** What arrived at a door and what became of it. */
+export type InboxStatus = "landed" | "stranger" | "unmapped" | "skipped";
+export type InboxRow = { seq: number; channel: string; external_id: string; received_at: string; status: InboxStatus; person: string | null; mapped: string | null; payload: string | null };
+
+/** A lead as a source gives it: who they are in that source, and anything else it said. */
+export type LeadInput = { source: string; sourceId: string; email?: string | null; linkedinUrl?: string | null; facts?: unknown; accountRef?: string | null; firstSeenAt?: string; updatedAt?: string; [field: string]: unknown };
+
+const lower = (s: string | null | undefined) => s?.trim().toLowerCase() || null;
+/** The `/in/<slug>` of a LinkedIn profile address, lower case; null for anything else. */
+/** Countries whose national numbers start with a trunk 0 that E.164 drops: "06 12 34 56 78" in France is +33 6 12 34 56 78. */
+const TRUNK_ZERO: Record<string, string> = { FR: "33", BE: "32", CH: "41", GB: "44", DE: "49", NL: "31", AT: "43" };
+
+/**
+ * A phone number as the book keeps it (E.164: `+` and 8 to 15 digits), from an international one (`+`, `00`) or, with
+ * the person's `country`, a national one; null for anything else.
+ */
+export function phoneOf(ref: unknown, country?: string | null): string | null {
+  if (typeof ref !== "string" || /[a-z@]/i.test(ref)) return null;
+  const s = ref.trim();
+  let digits = s.replace(/\D/g, "");
+  if (!s.startsWith("+")) {
+    const cc = country ? TRUNK_ZERO[country.toUpperCase()] : undefined;
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    else if (cc && /^0\d{8,10}$/.test(digits)) digits = cc + digits.slice(1);
+    else return null;
+  }
+  return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+}
+
+export function linkedinSlug(ref: string | null | undefined): string | null {
+  const m = /linkedin\.com\/in\/([^/?#\s]+)/i.exec(ref ?? "");
+  return m ? decodeURIComponent(m[1]!).toLowerCase() : null;
+}
+
+/** The play of the line a merge by hand leaves on the person who stays (`Store.merge`): a line of the ledger no rule reads. */
+export const MERGE_PLAY = "merge";
+
+type Raw = { raw: string };
+const raw = (text: string): Raw => ({ raw: text });
+const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && "raw" in v;
+const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at, read_at");
+const BRIEF = raw("seq, person, blocks::text AS blocks, actor, by, model, at");
+const TOUCH = raw("seq, key, person, play, channel, outcome, note, owner, actor, by, at, written_at, external_id, supersedes, removed, logged_at");
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+/** `json` and `jsonb` cells of the assistant's SELECT come as the text the source wrote, to be fenced whole. */
+const AS_TEXT = { getTypeParser: (oid: number, format?: string) => (oid === 114 || oid === 3802 ? (v: string) => v : pg.types.getTypeParser(oid, format as "text")) } as pg.CustomTypesConfig;
+
+export class Store {
+  private client: PoolClient | undefined;
+  readonly db: Db;
+  readonly workspace: string;
+
+  constructor(db: Db, workspace: string) {
+    this.db = db;
+    this.workspace = workspace;
+  }
+
+  /** One statement, its values bound in order. Every caller is in this file and names `this.workspace`. */
+  private async q<T = Record<string, unknown>>(parts: TemplateStringsArray, ...values: unknown[]): Promise<T[]> {
+    let text = "";
+    const params: unknown[] = [];
+    parts.forEach((part, i) => {
+      text += part;
+      if (i >= values.length) return;
+      const v = values[i];
+      if (isRaw(v)) text += v.raw;
+      else text += `$${params.push(v)}`;
+    });
+    return (await (this.client ?? this.db.pool).query(text, params)).rows as T[];
+  }
+
+  async meta(key: string): Promise<string | null> {
+    return (await this.q<{ value: string }>`SELECT value FROM meta WHERE workspace_id=${this.workspace} AND key=${key}`)[0]?.value ?? null;
+  }
+
+  async setMeta(key: string, value: string) {
+    await this.q`INSERT INTO meta(workspace_id,key,value) VALUES(${this.workspace},${key},${value}) ON CONFLICT(workspace_id,key) DO UPDATE SET value=excluded.value`;
+  }
+
+  /** Written when nothing was held under this key: true when this call wrote it. */
+  async claimMeta(key: string, value: string): Promise<boolean> {
+    return (await this.q`INSERT INTO meta(workspace_id,key,value) VALUES(${this.workspace},${key},${value}) ON CONFLICT DO NOTHING RETURNING key`).length === 1;
+  }
+
+  async dropMeta(key: string) {
+    await this.q`DELETE FROM meta WHERE workspace_id=${this.workspace} AND key=${key}`;
+  }
+
+  /** Every key that starts with `prefix` and holds a value below `before`. */
+  async dropMetaBefore(prefix: string, before: string) {
+    await this.q`DELETE FROM meta WHERE workspace_id=${this.workspace} AND starts_with(key, ${prefix}) AND value COLLATE "C" < ${before}`;
+  }
+
+  /**
+   * One transaction; a write made inside another joins it. The workspace's writers come one after the other (a lock
+   * held to the end of the transaction): two passes of one book never decide who somebody is at the same moment.
+   */
+  async tx<T>(run: () => Promise<T>): Promise<T> {
+    if (this.client) return run();
+    const c = (this.client = await this.db.pool.connect());
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`book:${this.workspace}`]);
+      const out = await run();
+      await c.query("COMMIT");
+      return out;
+    } catch (err) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      this.client = undefined;
+      c.release();
+    }
+  }
+
+  // ---- people
+
+  /** The person behind a key, an old key, an email, a LinkedIn address or a phone number; null when the book holds nobody. An account's record wins over a lead's; a record's point said not theirs (`wrong`) finds nobody. */
+  async findPerson(ref: string): Promise<string | null> {
+    const r = ref.trim();
+    const w = this.workspace;
+    const known = await this.q<{ person: string }>`SELECT person FROM (SELECT id AS person, 0 AS o FROM person WHERE workspace_id=${w} AND id=${r} UNION ALL SELECT person, 1 FROM alias WHERE workspace_id=${w} AND alias=${r}) x ORDER BY o LIMIT 1`;
+    if (known[0]) return known[0].person;
+    const slug = linkedinSlug(r);
+    const phone = !slug && !r.includes("@") && /^[+\d][\d .()-]{7,}$/.test(r) ? phoneOf(r.startsWith("+") || r.startsWith("00") ? r : `+${r}`) : null;
+    const hit = slug
+      ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND linkedin=${slug} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='linkedin' AND x.value=r.linkedin AND x.confidence='wrong') ORDER BY kind='account' DESC LIMIT 1`
+      : r.includes("@")
+        ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND email=${r.toLowerCase()} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='email' AND x.value=r.email AND x.confidence='wrong') ORDER BY kind='account' DESC LIMIT 1`
+        : phone
+          ? await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND phone=${phone} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='phone' AND x.value=r.phone AND x.confidence='wrong') ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`
+          : [];
+    if (hit[0]) return hit[0].person;
+    // Else a point a source saw on one person only (`contact`, sure or likely, not refused by a founder).
+    const [kind, value] = slug ? ["linkedin", slug] : r.includes("@") ? ["email", r.toLowerCase()] : phone ? ["phone", phone] : [null, null];
+    if (!kind) return null;
+    const seen = await this.q<{ person: string }>`SELECT DISTINCT person FROM contact c WHERE workspace_id=${w} AND kind=${kind} AND value=${value} AND confidence IN ('sure','likely')
+      AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong') LIMIT 2`;
+    return seen.length === 1 ? seen[0]!.person : null;
+  }
+
+  /** Every key and old key the book answers to → the person. */
+  async keys(): Promise<Map<string, string>> {
+    const rows = await this.q<{ k: string; person: string }>`SELECT alias AS k, person FROM alias WHERE workspace_id=${this.workspace} UNION ALL SELECT id, id FROM person WHERE workspace_id=${this.workspace}`;
+    return new Map(rows.map((r) => [r.k, r.person]));
+  }
+
+  /**
+   * A phone number learnt by hand about somebody. Whoever else holds it is the same person and the two become one
+   * (an account's person stays); two accounts stay two people, as with an email. Returns the person's key after it.
+   */
+  async setPhone(person: string, ref: string): Promise<string | null> {
+    const phone = phoneOf(ref);
+    if (!phone) return null;
+    return this.tx(async () => {
+      const w = this.workspace;
+      const account = async (p: string) => (await this.q`SELECT 1 FROM record WHERE workspace_id=${w} AND person=${p} AND kind='account' LIMIT 1`).length > 0;
+      const other = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND phone=${phone} AND person<>${person} ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`)[0]?.person;
+      let keep = person;
+      if (other && !((await account(person)) && (await account(other)))) {
+        keep = (await account(other)) ? other : person;
+        await this.mergePeople(keep === person ? other : person, keep);
+      }
+      await this.q`UPDATE record SET phone=${phone} WHERE workspace_id=${w} AND person=${keep} AND phone IS NULL`;
+      return keep;
+    });
+  }
+
+  private async addAlias(alias: string, person: string) {
+    await this.q`INSERT INTO alias(workspace_id,alias,person) VALUES(${this.workspace},${alias},${person}) ON CONFLICT DO NOTHING`;
+  }
+
+  private async newPerson(id: string | undefined, nowIso: string): Promise<string> {
+    const taken = id ? (await this.q`SELECT 1 FROM person WHERE workspace_id=${this.workspace} AND id=${id}`).length > 0 : true;
+    const key = id && !taken ? id : `p_${randomBytes(6).toString("hex")}`;
+    await this.q`INSERT INTO person(workspace_id,id,created_at) VALUES(${this.workspace},${key},${nowIso})`;
+    return key;
+  }
+
+  /**
+   * Everything of `from` becomes `into`'s: two records turned out to be one human. The old key stays an alias, and so
+   * does every key that answered to it. A checkpoint both hold is one row.
+   */
+  private async mergePeople(from: string, into: string) {
+    if (from === into) return;
+    const w = this.workspace;
+    await this.q`DELETE FROM history h WHERE workspace_id=${w} AND person=${from} AND EXISTS (SELECT 1 FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=${into} AND x.account=h.account AND x.checkpoint=h.checkpoint)`;
+    for (const table of ["record", "signal", "touch", "brief", "fact", "alias", "contact", "history"]) await this.q`UPDATE ${raw(table)} SET person=${into} WHERE workspace_id=${w} AND person=${from}`;
+    await this.q`INSERT INTO alias(workspace_id,alias,person) VALUES(${w},${from},${into}) ON CONFLICT(workspace_id,alias) DO UPDATE SET person=excluded.person`;
+    await this.q`DELETE FROM person WHERE workspace_id=${w} AND id=${from}`;
+  }
+
+  /**
+   * A MERGE BY HAND: `from` and `into` are one human, on a person's word (`core/book/log.ts`). Unlike the merges the
+   * sources make, it holds for two accounts of one product too: both accounts stay, on one person, and each account's
+   * record keeps its person at the next read of the feed (`saveFeed`, `upsertRecord`: the person a record already was).
+   */
+  async merge(from: string, into: string) {
+    await this.tx(() => this.mergePeople(from, into));
+  }
+
+  private async upsertRecord(r: { source: string; sourceId: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; phone: string | null; accountRef: string | null; data: unknown; hash?: string; key?: string; firstSeenAt?: string; updatedAt?: string }, nowIso: string): Promise<string> {
+    const w = this.workspace;
+    const held = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND source=${r.source} AND source_id=${r.sourceId}`)[0];
+    // Who this is: the person the record already was, else whoever holds its email, LinkedIn address or phone number, else somebody new.
+    const same = async (column: "email" | "linkedin" | "phone", value: string | null) =>
+      value ? (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND ${raw(column)}=${value} AND NOT (source=${r.source} AND source_id=${r.sourceId}) ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`)[0]?.person : undefined;
+    const linked = r.accountRef ? await this.findPerson(r.accountRef) : null;
+    let known = linked ?? (await same("email", r.email)) ?? (await same("linkedin", r.linkedin)) ?? (await same("phone", r.phone));
+    // Two accounts of one product stay two people, whatever they share: each has its own money and its own use.
+    if (known && r.kind === "account" && (await this.q`SELECT 1 FROM record WHERE workspace_id=${w} AND person=${known} AND kind='account' AND source=${r.source} AND source_id<>${r.sourceId} LIMIT 1`).length) known = undefined;
+    let person = held?.person ?? known ?? (await this.newPerson(r.key, nowIso));
+    // An account's person is the one that stays: a lead who signs up becomes that account's person.
+    if (held && known && known !== held.person) {
+      const keep = r.kind === "account" ? held.person : known;
+      await this.mergePeople(keep === known ? held.person : known, keep);
+      person = keep;
+    }
+    await this.q`INSERT INTO record(workspace_id,source,source_id,person,kind,email,linkedin,phone,account_ref,data,hash,first_seen_at,updated_at,read_at)
+      VALUES(${w},${r.source},${r.sourceId},${person},${r.kind},${r.email},${r.linkedin},${r.phone},${r.accountRef},${JSON.stringify(r.data)},${r.hash ?? null},${r.firstSeenAt ?? nowIso},${r.updatedAt ?? nowIso},${nowIso})
+      ON CONFLICT(workspace_id,source,source_id) DO UPDATE SET person=excluded.person, email=excluded.email, linkedin=excluded.linkedin, phone=coalesce(excluded.phone, record.phone), account_ref=excluded.account_ref, data=excluded.data, hash=excluded.hash, updated_at=excluded.updated_at, read_at=excluded.read_at`;
+    if (r.key && r.key !== person) await this.addAlias(r.key, person);
+    return person;
+  }
+
+  /**
+   * One read of a product's feed: every account it lists. An account the feed
+   * gives exactly as the book holds it is not written again: a pass over a base that did not move is one read.
+   * Who each account is, is decided here in memory by the rule `upsertRecord` applies one row at a time (the same
+   * person as before, else whoever holds its email or LinkedIn address, else somebody new; two accounts of one
+   * product stay two people), over an index of the workspace's records read once; the rows are then written a few
+   * hundred a statement. Two people who turn out to be one (rare) go through `upsertRecord` itself.
+   */
+  async saveFeed(feed: Feed, nowIso: string): Promise<{ people: number; changed: number }> {
+    return this.tx(async () => {
+      const w = this.workspace;
+      type Row = { source: string; source_id: string; person: string; kind: string; email: string | null; linkedin: string | null; phone: string | null; hash: string | null; first_seen_at: string; seq: number };
+      let rows: Row[] = [];
+      let people = new Set<string>();
+      const at = new Map<string, Row>();
+      const by = { email: new Map<string, Row[]>(), linkedin: new Map<string, Row[]>(), phone: new Map<string, Row[]>() };
+      const KEYS = ["email", "linkedin", "phone"] as const;
+      const index = (r: Row) => {
+        at.set(`${r.source}\n${r.source_id}`, r);
+        for (const column of KEYS) if (r[column]) by[column].get(r[column])?.push(r) ?? by[column].set(r[column], [r]);
+      };
+      const load = async () => {
+        rows = await this.q<Row>`SELECT source, source_id, person, kind, email, linkedin, phone, hash, first_seen_at, seq FROM record WHERE workspace_id=${w}`;
+        people = new Set((await this.q<{ id: string }>`SELECT id FROM person WHERE workspace_id=${w}`).map((r) => r.id));
+        at.clear(), by.email.clear(), by.linkedin.clear(), by.phone.clear();
+        rows.forEach(index);
+      };
+      await load();
+      const same = (column: (typeof KEYS)[number], value: string | null, me: Row | undefined) =>
+        value ? [...(by[column].get(value) ?? [])].filter((r) => r !== me).sort((a, b) => Number(b.kind === "account") - Number(a.kind === "account") || (a.first_seen_at < b.first_seen_at ? -1 : a.first_seen_at > b.first_seen_at ? 1 : a.seq - b.seq))[0]?.person : undefined;
+
+      const pending = { people: [] as string[], records: [] as unknown[][], aliases: [] as [string, string][] };
+      const flush = async () => {
+        if (pending.people.length) await this.q`INSERT INTO person(workspace_id,id,created_at) SELECT ${w}, id, ${nowIso} FROM unnest(${pending.people}::text[]) AS id`;
+        if (pending.records.length) {
+          const col = (i: number) => pending.records.map((r) => r[i]);
+          await this.q`INSERT INTO record(workspace_id,source,source_id,person,kind,email,linkedin,phone,account_ref,data,hash,first_seen_at,updated_at,read_at)
+            SELECT ${w}, ${feed.source}, t.id, t.person, 'account', t.email, t.linkedin, t.phone, NULL, t.data::json, t.hash, ${nowIso}, ${nowIso}, ${nowIso}
+            FROM unnest(${col(0)}::text[], ${col(1)}::text[], ${col(2)}::text[], ${col(3)}::text[], ${col(4)}::text[], ${col(5)}::text[], ${col(6)}::text[]) WITH ORDINALITY AS t(id, person, email, linkedin, data, hash, phone, n) ORDER BY t.n
+            ON CONFLICT(workspace_id,source,source_id) DO UPDATE SET person=excluded.person, email=excluded.email, linkedin=excluded.linkedin, phone=coalesce(excluded.phone, record.phone), account_ref=excluded.account_ref, data=excluded.data, hash=excluded.hash, updated_at=excluded.updated_at, read_at=excluded.read_at`;
+        }
+        if (pending.aliases.length) await this.q`INSERT INTO alias(workspace_id,alias,person) SELECT ${w}, a, p FROM unnest(${pending.aliases.map((x) => x[0])}::text[], ${pending.aliases.map((x) => x[1])}::text[]) AS t(a, p) ON CONFLICT DO NOTHING`;
+        pending.people = [], pending.records = [], pending.aliases = [];
+      };
+
+      let changed = 0;
+      let seq = rows.reduce((max, r) => Math.max(max, r.seq), 0);
+      const seen = new Set<string>();
+      for (const p of feed.people) {
+        const hash = sha(JSON.stringify(p));
+        const held = at.get(`${feed.source}\n${p.id}`);
+        if (held?.kind === "account" && held.hash === hash) continue;
+        changed++;
+        const [email, linkedin, phone] = [lower(p.identity.email), linkedinSlug(p.identity.linkedinUrl), phoneOf(p.extra?.phone, p.identity.country)];
+        let known = same("email", email, held) ?? same("linkedin", linkedin, held) ?? same("phone", phone, held);
+        if (known && rows.some((r) => r.person === known && r.kind === "account" && r.source === feed.source && r.source_id !== p.id)) known = undefined;
+        // Two people become one, or an id the feed gives twice: the one-row door, then the index read again.
+        if ((held && known && known !== held.person) || seen.has(p.id)) {
+          await flush();
+          await this.saveAccount(feed.source, p, nowIso, hash);
+          await load();
+          seq = rows.reduce((max, r) => Math.max(max, r.seq), 0);
+          continue;
+        }
+        seen.add(p.id);
+        const { key, ...data } = p;
+        let person = held?.person ?? known;
+        if (!person) {
+          person = key && !people.has(key) ? key : `p_${randomBytes(6).toString("hex")}`;
+          people.add(person);
+          pending.people.push(person);
+        }
+        pending.records.push([p.id, person, email, linkedin, JSON.stringify(data), hash, phone]);
+        if (key && key !== person) pending.aliases.push([key, person]);
+        pending.aliases.push([`${feed.source}:${p.id}`, person]);
+        // The index as the next account must see it.
+        if (held) {
+          for (const column of KEYS) if (held[column]) by[column].set(held[column], by[column].get(held[column])!.filter((r) => r !== held));
+          Object.assign(held, { person, kind: "account", email, linkedin, phone: phone ?? held.phone, hash });
+          index(held);
+        } else {
+          const row: Row = { source: feed.source, source_id: p.id, person, kind: "account", email, linkedin, phone, hash, first_seen_at: nowIso, seq: ++seq };
+          rows.push(row);
+          index(row);
+        }
+        if (pending.records.length >= 500) await flush();
+      }
+      await flush();
+      await this.setMeta(`read:${feed.source}`, nowIso);
+      return { people: feed.people.length, changed };
+    });
+  }
+
+  async saveAccount(source: string, p: FeedPerson, nowIso: string, hash?: string): Promise<string> {
+    const { key, ...data } = p;
+    const person = await this.upsertRecord({ source, sourceId: p.id, kind: "account", email: lower(p.identity.email), linkedin: linkedinSlug(p.identity.linkedinUrl), phone: phoneOf(p.extra?.phone, p.identity.country), accountRef: null, data, hash, key }, nowIso);
+    await this.addAlias(`${source}:${p.id}`, person);
+    return person;
+  }
+
+  /** Somebody a source saw outside the product. One record per source and source id: a field the source no longer gives keeps its value. */
+  async saveLead(l: LeadInput, nowIso: string, key?: string): Promise<string> {
+    const { source, sourceId, accountRef, firstSeenAt, updatedAt, ...given } = l;
+    const held = (await this.q<{ data: string }>`SELECT data::text AS data FROM record WHERE workspace_id=${this.workspace} AND source=${source} AND source_id=${sourceId}`)[0];
+    const data = { ...(held ? (JSON.parse(held.data) as Record<string, unknown>) : {}), ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) } as Record<string, unknown>;
+    return this.upsertRecord({ source, sourceId, kind: "lead", email: lower(data.email as string | null), linkedin: linkedinSlug(data.linkedinUrl as string | null), phone: phoneOf(data.phone, data.country as string | null), accountRef: accountRef ?? null, data, key, firstSeenAt, updatedAt }, nowIso);
+  }
+
+  /** The person each of a product's accounts is, by the account's id in that product. */
+  async accountPeople(source: string, ids: string[]): Promise<Map<string, string>> {
+    const rows = await this.q<{ source_id: string; person: string }>`SELECT source_id, person FROM record WHERE workspace_id=${this.workspace} AND source=${source} AND kind='account' AND source_id = ANY(${ids}::text[])`;
+    return new Map(rows.map((r) => [r.source_id, r.person]));
+  }
+
+  /** In the order they were first written. */
+  async records(person?: string): Promise<RecordRow[]> {
+    return person
+      ? this.q<RecordRow>`SELECT ${RECORD} FROM record WHERE workspace_id=${this.workspace} AND person=${person} ORDER BY seq`
+      : this.q<RecordRow>`SELECT ${RECORD} FROM record WHERE workspace_id=${this.workspace} ORDER BY seq`;
+  }
+
+  // ---- the ledger
+
+  /** One signal per source and external id: seen again, it changes nothing. True when it was new. */
+  async saveSignal(s: { person: string; kind: string; source: string; at: string; count?: number | null; detail?: string | null; externalId: string; amount?: number | null; currency?: string | null }, actor: string, nowIso: string): Promise<boolean> {
+    const rows = await this.q`INSERT INTO signal(workspace_id,person,kind,source,at,count,detail,external_id,actor,logged_at,amount,currency)
+      VALUES(${this.workspace},${s.person},${s.kind},${s.source},${s.at},${s.count ?? null},${s.detail ?? null},${s.externalId},${actor},${nowIso},${s.amount ?? null},${s.currency ?? null}) ON CONFLICT DO NOTHING RETURNING seq`;
+    return rows.length === 1;
+  }
+
+  async signals(sinceIso: string, person?: string): Promise<SignalRow[]> {
+    return this.q<SignalRow>`SELECT seq, person, kind, source, at, count, detail, external_id, amount, currency FROM signal WHERE workspace_id=${this.workspace} AND at>=${sinceIso}
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      ORDER BY at DESC, seq DESC`;
+  }
+
+  /** One line of the ledger. The same key twice is one line: null when it was already held. */
+  async appendTouch(t: Omit<TouchRow, "seq" | "logged_at" | "removed" | "supersedes"> & { supersedes?: number | null; removed?: boolean }, nowIso: string): Promise<number | null> {
+    const rows = await this.q<{ seq: number }>`INSERT INTO touch(workspace_id,key,person,play,channel,outcome,note,owner,actor,by,at,written_at,external_id,supersedes,removed,logged_at)
+      VALUES(${this.workspace},${t.key},${t.person},${t.play},${t.channel},${t.outcome},${t.note},${t.owner},${t.actor},${t.by},${t.at},${t.written_at},${t.external_id},${t.supersedes ?? null},${t.removed ? 1 : 0},${nowIso})
+      ON CONFLICT DO NOTHING RETURNING seq`;
+    return rows[0]?.seq ?? null;
+  }
+
+  async peopleCount(): Promise<number> {
+    return (await this.q<{ n: number }>`SELECT count(*) AS n FROM person WHERE workspace_id=${this.workspace}`)[0]!.n;
+  }
+
+  /**
+   * The lines that stand: not superseded by a correction, not removed. Every line ever written stays in `touch`.
+   * Newest first; two lines of the same instant in the order they were written (`seq`), the later one first: every
+   * list built from these with a stable sort keeps it, so oldest-first lists read them as they were logged.
+   */
+  async touches(person?: string): Promise<TouchRow[]> {
+    return this.q<TouchRow>`SELECT ${TOUCH} FROM touch t WHERE workspace_id=${this.workspace} AND removed=0 AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes=t.seq)
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      ORDER BY at DESC, seq DESC`;
+  }
+
+  async appendBrief(b: Omit<BriefRow, "seq">): Promise<number> {
+    return (await this.q<{ seq: number }>`INSERT INTO brief(workspace_id,person,blocks,actor,by,model,at) VALUES(${this.workspace},${b.person},${b.blocks},${b.actor},${b.by},${b.model},${b.at}) RETURNING seq`)[0]!.seq;
+  }
+
+  /** Each person's newest brief. */
+  async briefs(person?: string): Promise<BriefRow[]> {
+    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief b WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM brief x WHERE x.workspace_id=b.workspace_id AND x.person=b.person)
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      ORDER BY seq`;
+  }
+
+  /** Every brief ever written for one person, the newest first. */
+  async briefHistory(person: string): Promise<BriefRow[]> {
+    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief WHERE workspace_id=${this.workspace} AND person=${person} ORDER BY at DESC, seq DESC`;
+  }
+
+  /**
+   * A person's photo among the workspace's small files (`asset`, served at `/static/<slug>/…` to anybody who has the
+   * address): kept under a name nobody can guess or list, and the photo it replaces is deleted. Answers its address;
+   * with no photo, only deletes the one held.
+   */
+  async savePhoto(person: string, photo: { type: string; bytes: Buffer } | null): Promise<string | null> {
+    const w = this.workspace;
+    await this.q`DELETE FROM asset a USING workspace s WHERE a.workspace_id=${w} AND s.id=${w} AND starts_with(a.path, 'people/')
+      AND '/static/' || s.slug || '/' || a.path IN (SELECT value FROM fact WHERE workspace_id=${w} AND person=${person} AND field='avatar')`;
+    if (!photo) return null;
+    const path = `people/${randomBytes(16).toString("hex")}.${photo.type.slice("image/".length)}`;
+    const [row] = await this.q<{ slug: string }>`INSERT INTO asset(workspace_id,path,type,bytes) VALUES(${w},${path},${photo.type},${photo.bytes}) RETURNING (SELECT slug FROM workspace WHERE id=${w}) AS slug`;
+    return `/static/${row!.slug}/${path}`;
+  }
+
+  async appendFact(f: Omit<FactRow, "seq">) {
+    await this.q`INSERT INTO fact(workspace_id,person,field,value,source,actor,by,at) VALUES(${this.workspace},${f.person},${f.field},${f.value},${f.source},${f.actor},${f.by},${f.at})`;
+  }
+
+  /** The newest value written for each field of each person. */
+  async facts(person?: string): Promise<FactRow[]> {
+    return this.q<FactRow>`SELECT seq, person, field, value, source, actor, by, at FROM fact f WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM fact x WHERE x.workspace_id=f.workspace_id AND x.person=f.person AND x.field=f.field)
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      ORDER BY seq`;
+  }
+
+  /**
+   * Contact points as sources saw them. The same person, point, source and event twice is one row; a row is never
+   * changed (a founder's verdict is a row of its own). Returns how many were new.
+   */
+  async saveContacts(points: ContactInput[], actor: string, by: string, nowIso: string): Promise<number> {
+    if (!points.length) return 0;
+    const col = <K extends keyof ContactInput>(k: K) => points.map((p) => p[k] ?? null);
+    const keys = points.map((p) => [p.person, p.kind, p.value, p.source, p.externalId, p.confidence].join("\n"));
+    const rows = await this.q`INSERT INTO contact(workspace_id,key,person,kind,value,source,external_id,confidence,detail,seen_at,actor,by,logged_at)
+      SELECT ${this.workspace}, t.key, t.person, t.kind, t.value, t.source, t.ext, t.confidence, t.detail, t.seen, ${actor}, ${by}, ${nowIso}
+      FROM unnest(${keys}::text[], ${col("person")}::text[], ${col("kind")}::text[], ${col("value")}::text[], ${col("source")}::text[], ${col("externalId")}::text[], ${col("confidence")}::text[], ${col("detail")}::text[], ${col("seenAt")}::text[])
+        AS t(key, person, kind, value, source, ext, confidence, detail, seen)
+      ON CONFLICT DO NOTHING RETURNING seq`;
+    return rows.length;
+  }
+
+  /** One person's contact points, or everybody's, oldest first. */
+  async contacts(person?: string): Promise<ContactRow[]> {
+    return this.q<ContactRow>`SELECT seq, person, kind, value, source, external_id, confidence, detail, seen_at, actor, by FROM contact WHERE workspace_id=${this.workspace}
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ORDER BY seq`;
+  }
+
+  // ---- how far a channel was read
+
+  /** One person's checkpoint on one account of a channel, once per checkpoint: true when it was new. */
+  async saveHistory(h: HistoryInput, nowIso: string): Promise<boolean> {
+    return (await this.q`INSERT INTO history(workspace_id,person,channel,account,checkpoint,through,since,messages,actor,by,logged_at)
+      VALUES(${this.workspace},${h.person},${h.channel},${h.account},${h.checkpoint},${h.through},${h.since},${h.messages},${h.actor},${h.by},${nowIso})
+      ON CONFLICT DO NOTHING RETURNING seq`).length === 1;
+  }
+
+  /** One person's newest checkpoint on each account. */
+  async histories(person: string): Promise<HistoryRow[]> {
+    return this.q<HistoryRow>`SELECT seq, person, channel, account, checkpoint, through, since, messages, logged_at FROM history h WHERE workspace_id=${this.workspace} AND person=${person}
+      AND seq=(SELECT max(seq) FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=h.person AND x.account=h.account) ORDER BY channel, account`;
+  }
+
+  // ---- recorded calls
+
+  /** A call as its recorder gave it, once per `externalId`: true when it was new. */
+  async saveCall(c: CallInput, nowIso: string): Promise<boolean> {
+    return (await this.q`INSERT INTO call(workspace_id,source,external_id,at,duration_s,answered,title,summary,transcript,recording,participants,logged_at)
+      VALUES(${this.workspace},${c.source},${c.externalId},${c.at},${c.durationS},${c.answered ? 1 : 0},${c.title},${c.summary},${c.transcript},${c.recording},${JSON.stringify(c.participants)},${nowIso})
+      ON CONFLICT DO NOTHING RETURNING seq`).length === 1;
+  }
+
+  /** The calls behind these external ids (`call:<id>`), transcript included. */
+  async calls(externalIds: string[]): Promise<CallRow[]> {
+    if (!externalIds.length) return [];
+    return this.q<CallRow>`SELECT * FROM call WHERE workspace_id=${this.workspace} AND external_id = ANY(${externalIds}::text[]) ORDER BY at`;
+  }
+
+  /** Who else holds these phones, emails or LinkedIn profiles, in a record or as a sure or likely point, unless said not theirs (`wrong`): `kind\nvalue` → people. */
+  async holders(points: { kind: string; value: string }[], except: string): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (!points.length) return out;
+    const keys = points.map((p) => `${p.kind}\n${p.value}`);
+    const rows = await this.q<{ k: string; person: string }>`SELECT DISTINCT k, person FROM (
+        SELECT 'phone' || chr(10) || phone AS k, person FROM record WHERE workspace_id=${this.workspace} AND phone IS NOT NULL
+        UNION ALL SELECT 'email' || chr(10) || email, person FROM record WHERE workspace_id=${this.workspace} AND email IS NOT NULL
+        UNION ALL SELECT 'linkedin' || chr(10) || linkedin, person FROM record WHERE workspace_id=${this.workspace} AND linkedin IS NOT NULL
+        UNION ALL SELECT kind || chr(10) || value, person FROM contact WHERE workspace_id=${this.workspace} AND confidence IN ('sure','likely')
+      ) x WHERE k = ANY(${keys}::text[]) AND person<>${except}
+      AND NOT EXISTS (SELECT 1 FROM contact w WHERE w.workspace_id=${this.workspace} AND w.person=x.person AND w.kind || chr(10) || w.value = x.k AND w.confidence='wrong')`;
+    for (const r of rows) out.get(r.k)?.push(r.person) ?? out.set(r.k, [r.person]);
+    return out;
+  }
+
+  // ---- passes and visits
+
+  async recordSync(source: string, at: string, people: number, ms: number, error: string | null) {
+    await this.q`INSERT INTO sync(workspace_id,source,at,people,ms,error) VALUES(${this.workspace},${source},${at},${people},${ms},${error})`;
+  }
+
+  /** Each source's last pass, its last pass without an error, and its last error. */
+  async passes(): Promise<{ source: string; lastAt: string | null; lastSuccessAt: string | null; lastError: string | null }[]> {
+    return this.q`SELECT source, max(at) AS "lastAt", max(CASE WHEN error IS NULL THEN at END) AS "lastSuccessAt",
+      (SELECT error FROM sync x WHERE x.workspace_id=s.workspace_id AND x.source=s.source ORDER BY seq DESC LIMIT 1) AS "lastError"
+      FROM sync s WHERE workspace_id=${this.workspace} GROUP BY workspace_id, source`;
+  }
+
+  /** What was logged, by channel: lines and the newest written; where a source no pass reads shows (mailboxes, WhatsApp, calls). */
+  async channels(): Promise<{ channel: string; lines: number; lastAt: string }[]> {
+    return this.q`SELECT channel, count(*)::int AS lines, max(logged_at) AS "lastAt" FROM touch WHERE workspace_id=${this.workspace} AND removed=0 AND play<>${MERGE_PLAY} GROUP BY channel ORDER BY 3 DESC`;
+  }
+
+  // ---- any channel (`core/book/any.ts`)
+
+  async doors(): Promise<ChannelRow[]> {
+    return this.q<ChannelRow>`SELECT name, preset, mapping::text AS mapping, created_by, created_at, updated_at FROM channel WHERE workspace_id=${this.workspace} ORDER BY created_at, name`;
+  }
+
+  async door(name: string): Promise<ChannelRow | null> {
+    return (await this.q<ChannelRow>`SELECT name, preset, mapping::text AS mapping, created_by, created_at, updated_at FROM channel WHERE workspace_id=${this.workspace} AND name=${name}`)[0] ?? null;
+  }
+
+  /** A door made, or its mapping replaced (`mapping` null: none yet, what arrives waits). */
+  async saveDoor(c: { name: string; preset: string | null; mapping: unknown | null }, actor: string, nowIso: string) {
+    const mapping = c.mapping === null ? null : JSON.stringify(c.mapping);
+    await this.q`INSERT INTO channel(workspace_id,name,preset,mapping,created_by,created_at,updated_at) VALUES(${this.workspace},${c.name},${c.preset},${mapping},${actor},${nowIso},${nowIso})
+      ON CONFLICT(workspace_id,name) DO UPDATE SET preset=excluded.preset, mapping=excluded.mapping, updated_at=excluded.updated_at`;
+  }
+
+  /** One event that arrived: its row's seq, or null when the door already took this `externalId`. */
+  async takeIn(r: { channel: string; externalId: string; status: InboxStatus; person: string | null; mapped: unknown | null; payload: string | null }, nowIso: string): Promise<number | null> {
+    const rows = await this.q<{ seq: number }>`INSERT INTO inbox(workspace_id,channel,external_id,received_at,status,person,mapped,payload)
+      VALUES(${this.workspace},${r.channel},${r.externalId},${nowIso},${r.status},${r.person},${r.mapped === null ? null : JSON.stringify(r.mapped)},${r.payload}) ON CONFLICT DO NOTHING RETURNING seq`;
+    return rows[0]?.seq ?? null;
+  }
+
+  /** What became of an event that waited (a stranger since found). */
+  async settleIn(seq: number, r: { status: InboxStatus; person: string | null; mapped: unknown | null }) {
+    await this.q`UPDATE inbox SET status=${r.status}, person=${r.person}, mapped=${r.mapped === null ? null : JSON.stringify(r.mapped)} WHERE workspace_id=${this.workspace} AND seq=${seq}`;
+  }
+
+  /** A payload that waited for a mapping and was read again as its events: the waiting row goes. */
+  async dropIn(seq: number) {
+    await this.q`DELETE FROM inbox WHERE workspace_id=${this.workspace} AND seq=${seq}`;
+  }
+
+  /** A door's newest events, the newest first. */
+  async inbox(channel: string, limit: number): Promise<InboxRow[]> {
+    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, mapped::text AS mapped, payload FROM inbox WHERE workspace_id=${this.workspace} AND channel=${channel} ORDER BY seq DESC LIMIT ${limit}`;
+  }
+
+  /** The events that wait, the oldest first: strangers (nobody holds their keys) or payloads no mapping read yet. */
+  async waitingIn(status: "stranger" | "unmapped", channel?: string, limit = 200): Promise<InboxRow[]> {
+    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, mapped::text AS mapped, payload FROM inbox WHERE workspace_id=${this.workspace} AND status=${status}
+      AND (${channel ?? null}::text IS NULL OR channel=${channel ?? null}) ORDER BY seq LIMIT ${limit}`;
+  }
+
+  /** Per door: how many events by what became of them, and the newest. */
+  async inboxCounts(): Promise<{ channel: string; status: InboxStatus; n: number; lastAt: string }[]> {
+    return this.q`SELECT channel, status, count(*)::int AS n, max(received_at) AS "lastAt" FROM inbox WHERE workspace_id=${this.workspace} GROUP BY channel, status`;
+  }
+
+  /** Whether any door of the workspace has received an event yet. */
+  async inboxEver(): Promise<boolean> {
+    return (await this.q<{ one: number }>`SELECT 1 AS one FROM inbox WHERE workspace_id=${this.workspace} LIMIT 1`).length > 0;
+  }
+
+  /** A door keeps the body of its newest `bodies` events (and of what still waits for a mapping, among its newest `rows`), and `rows` events in all; a stranger stays until settled. */
+  async pruneIn(channel: string, bodies: number, rows: number) {
+    const w = this.workspace;
+    await this.q`UPDATE inbox SET payload=NULL WHERE workspace_id=${w} AND channel=${channel} AND payload IS NOT NULL
+      AND seq NOT IN (SELECT seq FROM inbox WHERE workspace_id=${w} AND channel=${channel} ORDER BY seq DESC LIMIT ${bodies})
+      AND (status<>'unmapped' OR seq NOT IN (SELECT seq FROM inbox WHERE workspace_id=${w} AND channel=${channel} ORDER BY seq DESC LIMIT ${rows}))`;
+    await this.q`DELETE FROM inbox WHERE workspace_id=${w} AND channel=${channel} AND status<>'stranger' AND seq NOT IN (SELECT seq FROM inbox WHERE workspace_id=${w} AND channel=${channel} ORDER BY seq DESC LIMIT ${rows})`;
+  }
+
+  /** A handle of a channel (`slack:U123`) is this person's from now on: an exact key like any other (`findPerson`). Held by somebody else, it stays theirs: false. */
+  async linkHandle(handle: string, person: string): Promise<boolean> {
+    await this.addAlias(handle, person);
+    return (await this.findPerson(handle)) === person;
+  }
+
+  async visit(actor: string, at: string) {
+    await this.q`INSERT INTO visit(workspace_id,actor,at) VALUES(${this.workspace},${actor},${at}) ON CONFLICT(workspace_id,actor) DO UPDATE SET at=excluded.at`;
+  }
+
+  // ---- the assistant's own SELECT
+
+  /**
+   * One SELECT of the assistant's, as the role that only reads, on its own connection: the database shows it the
+   * book tables and, of them, this workspace's rows alone (`schema.ts`, "The SQL door"). It runs as a cursor, so
+   * it is one SELECT or nothing, and only `limit` rows are ever read. A cell read from outside text (or computed, so
+   * its origin is unknown) comes back fenced.
+   */
+  async query(sql: string, limit: number): Promise<{ columns: string[]; rows: Record<string, unknown>[]; truncated: boolean }> {
+    if (OFF_THE_BOOK.test(sql)) throw new Error("this SELECT names something outside the book (a `pg_` name, a setting, a function that runs SQL from text, a `U&` escape)");
+    const door = await reader(this.db);
+    const origin = await this.origins();
+    const c = await door.pool.connect();
+    try {
+      await c.query("BEGIN READ ONLY");
+      await c.query("SELECT set_config('book.scope', $1, true)", [door.sign(this.workspace)]);
+      await c.query("SAVEPOINT asked");
+      // The extended protocol takes one statement: a second one after a `;` is refused by the server.
+      await c.query({ text: `DECLARE book_q NO SCROLL CURSOR FOR ${sql}`, queryMode: "extended" } as pg.QueryConfig);
+      const res = await c.query({ text: `FETCH ${limit + 1} FROM book_q`, rowMode: "array", types: AS_TEXT });
+      const columns = res.fields.map((f) => f.name);
+      const fenced = res.fields.map((f) => UNTRUSTED.includes(origin.get(`${f.tableID}.${f.columnID}`) ?? "?"));
+      const untabled = res.fields.map((f) => !origin.has(`${f.tableID}.${f.columnID}`));
+      const rows = (res.rows as unknown[][]).slice(0, limit).map((row) => Object.fromEntries(row.map((v, i) => [columns[i]!, typeof v === "string" && (fenced[i] || untabled[i]) ? fence(v) : v])));
+      return { columns, rows, truncated: res.rows.length > limit };
+    } finally {
+      // The reader's connections are shared by every workspace: nothing a statement took for the session (an advisory
+      // lock outlives a rollback) is left on one. Released in the same transaction, so on the same server connection
+      // behind a pooler; a connection that cannot answer is closed, which releases them too.
+      const clean = await c.query("ROLLBACK TO SAVEPOINT asked; SELECT pg_advisory_unlock_all(); ROLLBACK").then(() => true, () => false);
+      c.release(clean ? undefined : true);
+    }
+  }
+
+  /** A line's id as an assistant reads it: this workspace's own, saying nothing of how many lines every book holds. */
+  lineOf(seq: string | number): string {
+    return `l${createHash("sha256").update(`${this.workspace}:${seq}`).digest("hex").slice(0, 10)}`;
+  }
+
+  /** The book's tables and their columns, in order: what an assistant's SELECT may name, told when one names something else. */
+  async bookColumns(): Promise<Record<string, string[]>> {
+    const held = this.db as Db & { bookColumns?: Record<string, string[]> };
+    if (held.bookColumns) return held.bookColumns;
+    const rows = (await this.db.pool.query<{ relname: string; attname: string }>(
+      "SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relname = ANY($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'workspace_id' ORDER BY c.relname, a.attnum",
+      [[...BOOK_TABLES]],
+    )).rows;
+    const out: Record<string, string[]> = {};
+    for (const r of rows) (out[r.relname] ??= []).push(r.attname);
+    return (held.bookColumns = out);
+  }
+
+  /** `<table oid>.<column number>` → `table.column`, for the book's tables. */
+  private async origins(): Promise<Map<string, string>> {
+    const held = this.db as Db & { origins?: Map<string, string> };
+    if (held.origins) return held.origins;
+    const rows = (await this.db.pool.query<{ t: number; n: number; relname: string; attname: string }>(
+      "SELECT c.oid::int AS t, a.attnum::int AS n, c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.relname = ANY($1) AND c.relnamespace = current_schema()::regnamespace AND a.attnum > 0",
+      [[...BOOK_TABLES]],
+    )).rows;
+    return (held.origins = new Map(rows.map((r) => [`${r.t}.${r.n}`, `${r.relname}.${r.attname}`])));
+  }
+}

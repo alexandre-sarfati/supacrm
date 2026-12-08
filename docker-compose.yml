@@ -1,0 +1,14 @@
+# A local Postgres for the quick start: `docker compose up -d` makes `book` (the app) and `book_test` (the tests) on
+# localhost:5432. Any Postgres 15+ does instead (`pnpm db:local` makes the two databases on one you already run).
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: book
+    ports: ["5432:5432"]
+    volumes:
+      - book:/var/lib/postgresql/data
+      - ./scripts/pg-init.sql:/docker-entrypoint-initdb.d/pg-init.sql:ro
+volumes:
+  book:

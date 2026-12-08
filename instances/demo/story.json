@@ -1,0 +1,1333 @@
+{
+ "about": "The demo workspace's book: invented people and what was said with them, each line [days ago, hour, channel, outcome, tool, note, owner, proposal]. `pnpm demo` writes it into the workspace `demo` with the dates counted back from today.",
+ "people": [
+  {
+   "name": "Maya Okafor",
+   "email": "maya@harborgoods.example",
+   "role": "Founder",
+   "company": "Harbor Goods",
+   "country": "gb",
+   "phone": "+447700900112",
+   "lines": [
+    [
+     0,
+     9,
+     "whatsapp",
+     "replied",
+     "whatsapp",
+     "Can you hold 40 more mugs for the March drop?"
+    ],
+    [
+     1,
+     16,
+     "whatsapp",
+     "sent",
+     "whatsapp",
+     "Yes, the kiln is free from the 10th. I'll send a price tonight."
+    ],
+    [
+     3,
+     11,
+     "event",
+     "replied",
+     "shopify",
+     "Placed a wholesale order: 120 mugs, the sand glaze."
+    ],
+    [
+     3,
+     11,
+     "event",
+     "replied",
+     "stripe",
+     "Paid the first invoice: £1,840."
+    ],
+    [
+     9,
+     14,
+     "meeting",
+     "talked",
+     "zoom",
+     "She wants her logo pressed into the base, not printed."
+    ],
+    [
+     12,
+     10,
+     "event",
+     "replied",
+     "google-forms",
+     "Filled your Google Form: a wholesale account for two shops in Bristol."
+    ],
+    [
+     6,
+     10,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 1840,
+      "currency": "GBP",
+      "per": "once",
+      "scope": "120 mugs in the sand glaze, logo pressed into the base."
+     }
+    ],
+    [
+     4,
+     9,
+     "email",
+     "accepted",
+     "gmail",
+     "Yes to the quote, the deposit goes out today."
+    ]
+   ]
+  },
+  {
+   "name": "Daniel Reyes",
+   "email": "daniel.reyes@tallyhire.example",
+   "role": "Senior tech recruiter",
+   "company": "Tally Hire",
+   "country": "us",
+   "linkedin": "https://www.linkedin.com/in/daniel-reyes-tallyhire",
+   "lines": [
+    [
+     0,
+     8,
+     "linkedin",
+     "replied",
+     "linkedin",
+     "Two of my candidates want to see the product before Thursday."
+    ],
+    [
+     2,
+     15,
+     "event",
+     "replied",
+     "calendly",
+     "Booked a 30-minute demo for his hiring managers."
+    ],
+    [
+     4,
+     10,
+     "linkedin",
+     "sent",
+     "linkedin",
+     "Happy to walk your team through it, any slot on Calendly works."
+    ]
+   ],
+   "next": [
+    0,
+    "linkedin",
+    "Answer Daniel with two demo slots before Thursday"
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Sofia Lindqvist",
+   "email": "sofia@northpay.example",
+   "role": "Head of Support",
+   "company": "Northpay",
+   "country": "se",
+   "lines": [
+    [
+     0,
+     13,
+     "chat",
+     "replied",
+     "intercom",
+     "Our agents still see the old seat count after the upgrade."
+    ],
+    [
+     0,
+     14,
+     "chat",
+     "sent",
+     "slack",
+     "Found it, the cache held the old plan. Fixed for all 14 seats.",
+     "ben"
+    ],
+    [
+     5,
+     9,
+     "chat",
+     "replied",
+     "zendesk",
+     "Can we route French tickets to Camille automatically?"
+    ],
+    [
+     6,
+     11,
+     "email",
+     "sent",
+     "gmail",
+     "Here is the routing rule, it takes two minutes to switch on."
+    ],
+    [
+     9,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 520,
+      "currency": "EUR",
+      "per": "month",
+      "scope": "26 support seats, month to month."
+     }
+    ],
+    [
+     4,
+     16,
+     "email",
+     "accepted",
+     "gmail",
+     "Approved by our head of finance this morning."
+    ]
+   ]
+  },
+  {
+   "name": "Arjun Mehta",
+   "email": "arjun@kestrel.vc.example",
+   "role": "Partner",
+   "company": "Kestrel Ventures",
+   "country": "in",
+   "linkedin": "https://www.linkedin.com/in/arjun-mehta-kestrel",
+   "lines": [
+    [
+     1,
+     18,
+     "email",
+     "replied",
+     "gmail",
+     "Loved the numbers. Send me the cohort sheet and I'll bring it to Monday's partner meeting."
+    ],
+    [
+     2,
+     10,
+     "meeting",
+     "talked",
+     "meet",
+     "He asked how many teams kept using it after the first month."
+    ],
+    [
+     6,
+     9,
+     "event",
+     "replied",
+     "calcom",
+     "Booked a first meeting, 45 minutes."
+    ],
+    [
+     8,
+     17,
+     "linkedin",
+     "sent",
+     "linkedin",
+     "Saw your post on vertical CRMs, we are building one for AI assistants."
+    ],
+    [
+     0,
+     8,
+     "meeting",
+     "booked",
+     "calcom",
+     "Booked Thursday 15:00 with his two partners."
+    ]
+   ],
+   "next": [
+    3,
+    "meeting",
+    "Prepare the retention numbers for Arjun and his partners"
+   ]
+  },
+  {
+   "name": "Chloé Martin",
+   "email": "chloe@atelier-onze.example",
+   "role": "Agency director",
+   "company": "Atelier Onze",
+   "country": "fr",
+   "phone": "+33199001142",
+   "lines": [
+    [
+     1,
+     11,
+     "chat",
+     "replied",
+     "slack",
+     "The client loved the Loom, can we start the rollout on Monday?"
+    ],
+    [
+     2,
+     16,
+     "chat",
+     "sent",
+     "loom",
+     "Recorded the four-minute walkthrough for her client."
+    ],
+    [
+     5,
+     10,
+     "call",
+     "talked",
+     "aircall",
+     "Three clients, around 25 seats each, billed through her agency."
+    ],
+    [
+     7,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 1440,
+      "currency": "EUR",
+      "per": "month",
+      "scope": "75 seats across three client teams, billed through the agency, 20% off each seat."
+     }
+    ]
+   ],
+   "next": [
+    0,
+    "call",
+    "Call Chloé about the Monday rollout"
+   ]
+  },
+  {
+   "name": "Kenji Watanabe",
+   "email": "kenji@tilefield.example",
+   "role": "CTO",
+   "company": "Tilefield",
+   "country": "jp",
+   "lines": [
+    [
+     1,
+     7,
+     "chat",
+     "replied",
+     "discord",
+     "The webhook fires twice when a deal moves. Is that on purpose?"
+    ],
+    [
+     1,
+     9,
+     "chat",
+     "sent",
+     "discord",
+     "No, a retry bug on our side. Shipped the fix this morning."
+    ],
+    [
+     10,
+     12,
+     "event",
+     "replied",
+     "stripe",
+     "Started the team plan: 8 seats."
+    ],
+    [
+     5,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 290,
+      "currency": "USD",
+      "per": "month",
+      "scope": "The team plan, 10 seats."
+     }
+    ],
+    [
+     2,
+     17,
+     "email",
+     "accepted",
+     "gmail",
+     "Yes, go ahead. Send the invoice to finance."
+    ]
+   ]
+  },
+  {
+   "name": "Leila Haddad",
+   "email": "leila@saffron-studio.example",
+   "role": "Founder",
+   "company": "Saffron Studio",
+   "country": "ae",
+   "phone": "+15555550143",
+   "lines": [
+    [
+     2,
+     20,
+     "whatsapp",
+     "replied",
+     "whatsapp",
+     "Sent you the voice note, it's the Dubai launch on the 18th."
+    ],
+    [
+     3,
+     10,
+     "call",
+     "no_answer",
+     "aircall",
+     ""
+    ],
+    [
+     4,
+     13,
+     "event",
+     "replied",
+     "typeform",
+     "Answered your Typeform: 6 people, mostly on WhatsApp and Instagram."
+    ]
+   ],
+   "next": [
+    -1,
+    "call",
+    "Call Leila back about the Dubai launch"
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Tom Becker",
+   "email": "tom@kessel.example",
+   "role": "Founder",
+   "company": "Kessel Works",
+   "country": "de",
+   "lines": [
+    [
+     2,
+     9,
+     "email",
+     "replied",
+     "outlook",
+     "We are not ready this quarter. Write to me again in February."
+    ],
+    [
+     9,
+     15,
+     "email",
+     "sent",
+     "outlook",
+     "Here is how two machine shops in Stuttgart use it for their dealers."
+    ],
+    [
+     1,
+     9,
+     "email",
+     "declined",
+     "outlook",
+     "We will pass for now, the budget went to hiring."
+    ]
+   ]
+  },
+  {
+   "name": "Grace Mwangi",
+   "email": "grace@lumafarm.example",
+   "role": "COO",
+   "company": "Luma Farm",
+   "country": "ke",
+   "phone": "+15555550188",
+   "lines": [
+    [
+     2,
+     12,
+     "meeting",
+     "talked",
+     "zoom",
+     "She runs 40 farm agents on WhatsApp and wants one place for them."
+    ],
+    [
+     3,
+     8,
+     "whatsapp",
+     "replied",
+     "whatsapp",
+     "Can it read voice notes in Swahili?"
+    ],
+    [
+     3,
+     9,
+     "whatsapp",
+     "sent",
+     "whatsapp",
+     "It can, the transcript lands on each farmer's page."
+    ],
+    [
+     1,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 4800,
+      "currency": "EUR",
+      "per": "once",
+      "scope": "40 farm agents for a year, set up on WhatsApp with her."
+     }
+    ]
+   ],
+   "next": [
+    2,
+    "whatsapp",
+    "Ask Grace on WhatsApp if the proposal fits her budget"
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Lucas Ferreira",
+   "email": "lucas@pampa-coffee.example",
+   "role": "Head of growth",
+   "company": "Pampa Coffee",
+   "country": "br",
+   "lines": [
+    [
+     3,
+     14,
+     "event",
+     "replied",
+     "shopify",
+     "Signed up from the Shopify app store."
+    ],
+    [
+     3,
+     15,
+     "email",
+     "sent",
+     "gmail",
+     "Welcome, the setup takes two minutes in Claude."
+    ],
+    [
+     4,
+     10,
+     "chat",
+     "replied",
+     "crisp",
+     "Does it pull our wholesale buyers from Shopify too?"
+    ],
+    [
+     8,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 2400,
+      "currency": "EUR",
+      "per": "once",
+      "scope": "A year for the growth team, 8 seats."
+     }
+    ],
+    [
+     2,
+     12,
+     "email",
+     "accepted",
+     "gmail",
+     "Signed. We start on the 1st."
+    ]
+   ]
+  },
+  {
+   "name": "Hannah Cohen",
+   "email": "hannah@brightline.health.example",
+   "role": "VP Operations",
+   "company": "Brightline Health",
+   "country": "us",
+   "linkedin": "https://www.linkedin.com/in/hannah-cohen-brightline",
+   "lines": [
+    [
+     3,
+     17,
+     "email",
+     "replied",
+     "gmail",
+     "Legal needs the data processing agreement before we sign."
+    ],
+    [
+     4,
+     11,
+     "meeting",
+     "talked",
+     "teams",
+     "Security review with her IT lead, 40 minutes."
+    ],
+    [
+     11,
+     9,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 38400,
+      "currency": "USD",
+      "per": "once",
+      "scope": "120 seats for a year, with a data processing agreement."
+     }
+    ],
+    [
+     14,
+     16,
+     "linkedin",
+     "replied",
+     "linkedin",
+     "Yes, let's talk after our board meeting."
+    ]
+   ],
+   "next": [
+    0,
+    "email",
+    "Email Hannah the data processing agreement"
+   ]
+  },
+  {
+   "name": "Ivan Petrov",
+   "email": "ivan@orbitlabs.example",
+   "role": "Founder",
+   "company": "Orbit Labs",
+   "country": "rs",
+   "lines": [
+    [
+     4,
+     22,
+     "chat",
+     "replied",
+     "telegram",
+     "Our community lives on Telegram, 9,000 members. Can it keep up?"
+    ],
+    [
+     5,
+     10,
+     "chat",
+     "sent",
+     "telegram",
+     "Yes, each member who writes to you gets a page."
+    ],
+    [
+     2,
+     9,
+     "chat",
+     "declined",
+     "telegram",
+     "Not for us, we stay on our own bot."
+    ]
+   ]
+  },
+  {
+   "name": "Amara Diallo",
+   "email": "amara@kora-events.example",
+   "role": "Events lead",
+   "company": "Kora Events",
+   "country": "sn",
+   "phone": "+33199001187",
+   "lines": [
+    [
+     4,
+     10,
+     "event",
+     "replied",
+     "tally",
+     "Registered for your webinar on AI follow-ups."
+    ],
+    [
+     5,
+     18,
+     "call",
+     "talked",
+     "ringover",
+     "She meets 300 sponsors a year and forgets who said what."
+    ],
+    [
+     6,
+     11,
+     "email",
+     "sent",
+     "gmail",
+     "The recording, and how to bring your sponsor list in."
+    ],
+    [
+     1,
+     15,
+     "meeting",
+     "booked",
+     "calendly",
+     "Booked a call for Friday morning, before her event."
+    ]
+   ]
+  },
+  {
+   "name": "Oliver Grant",
+   "email": "oliver@fernhill.example",
+   "role": "Managing partner",
+   "company": "Fernhill Advisory",
+   "country": "gb",
+   "phone": "+447700900456",
+   "lines": [
+    [
+     5,
+     9,
+     "call",
+     "replied",
+     "aircall",
+     "We need two more seats before the renewal."
+    ],
+    [
+     5,
+     10,
+     "event",
+     "replied",
+     "stripe",
+     "Added 2 seats: now 7."
+    ],
+    [
+     20,
+     15,
+     "meeting",
+     "talked",
+     "zoom",
+     "First-year review, the partners use it every morning."
+    ],
+    [
+     2,
+     10,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 650,
+      "currency": "GBP",
+      "per": "month",
+      "scope": "12 seats for the advisory team, month to month."
+     }
+    ]
+   ],
+   "next": [
+    4,
+    "email",
+    "Follow up with Oliver on the 12 seats"
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Mei Lin",
+   "email": "mei@quillbook.example",
+   "role": "Co-founder",
+   "company": "Quillbook",
+   "country": "sg",
+   "lines": [
+    [
+     5,
+     3,
+     "chat",
+     "replied",
+     "slack",
+     "Shared channel is live, my sales team is in."
+    ],
+    [
+     6,
+     2,
+     "meeting",
+     "talked",
+     "meet",
+     "Onboarding for her five sellers in Singapore."
+    ],
+    [
+     7,
+     4,
+     "event",
+     "replied",
+     "calcom",
+     "Booked the onboarding for Tuesday."
+    ],
+    [
+     1,
+     10,
+     "meeting",
+     "booked",
+     "calcom",
+     "Booked a 30-minute walkthrough for her sales team on Tuesday."
+    ]
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Rafael Ortiz",
+   "email": "rafael@cerro.example",
+   "role": "Head of partnerships",
+   "company": "Cerro Payments",
+   "country": "mx",
+   "lines": [
+    [
+     6,
+     16,
+     "email",
+     "replied",
+     "gmail",
+     "Our partners team uses HubSpot. Can both live side by side?"
+    ],
+    [
+     6,
+     17,
+     "email",
+     "sent",
+     "gmail",
+     "Yes, HubSpot stays your record and your assistant reads both."
+    ],
+    [
+     8,
+     12,
+     "linkedin",
+     "sent",
+     "linkedin",
+     "Congrats on the Series A, we help partner teams keep track."
+    ]
+   ],
+   "next": [
+    1,
+    "email",
+    "Send Rafael the partner terms"
+   ]
+  },
+  {
+   "name": "Nadia Rahman",
+   "email": "nadia@loopline.example",
+   "role": "Customer success lead",
+   "company": "Loopline",
+   "country": "ca",
+   "lines": [
+    [
+     6,
+     13,
+     "chat",
+     "replied",
+     "intercom",
+     "Three customers asked for an export to Notion this week."
+    ],
+    [
+     7,
+     9,
+     "chat",
+     "sent",
+     "notion",
+     "Shared the template that mirrors each page in Notion."
+    ]
+   ],
+   "next": [
+    5,
+    "email",
+    "Tell Nadia when the Notion export ships"
+   ]
+  },
+  {
+   "name": "Jane Moreau",
+   "email": "jane@northwind.example",
+   "role": "Founder",
+   "company": "Northwind Studio",
+   "country": "gb",
+   "lines": [
+    [
+     7,
+     11,
+     "email",
+     "sent",
+     "gmail",
+     "You opened the checkout twice, any question on the plan?"
+    ],
+    [
+     7,
+     17,
+     "email",
+     "replied",
+     "gmail",
+     "Waiting for my co-founder to say yes, back on Friday."
+    ]
+   ],
+   "next": [
+    1,
+    "email",
+    "Send Jane the two case studies she asked for"
+   ]
+  },
+  {
+   "name": "Omar Haddad",
+   "email": "omar@quayside.example",
+   "role": "Managing partner",
+   "company": "Quayside Consulting",
+   "country": "fr",
+   "lines": [
+    [
+     8,
+     10,
+     "call",
+     "talked",
+     "ringover",
+     "His trial ends Sunday, he wants the team plan for four."
+    ],
+    [
+     9,
+     9,
+     "email",
+     "replied",
+     "gmail",
+     "We hit the limit on day three, can you lift it?"
+    ],
+    [
+     2,
+     11,
+     "meeting",
+     "booked",
+     "calendly",
+     "Booked a second call with his operations lead."
+    ]
+   ]
+  },
+  {
+   "name": "Lena Berg",
+   "email": "lena@fjordlabs.example",
+   "role": "CEO",
+   "company": "Fjord Labs",
+   "country": "se",
+   "lines": [
+    [
+     9,
+     14,
+     "meeting",
+     "talked",
+     "meet",
+     "Quarterly check-in, she wants Slack summaries every Friday.",
+     "ben"
+    ],
+    [
+     16,
+     10,
+     "event",
+     "replied",
+     "stripe",
+     "Renewed yearly: 12 seats."
+    ],
+    [
+     3,
+     14,
+     "email",
+     "proposed",
+     "gmail",
+     "",
+     null,
+     {
+      "amount": 9000,
+      "currency": "EUR",
+      "per": "once",
+      "scope": "The whole lab for a year, with the import of their old sheet."
+     }
+    ]
+   ]
+  },
+  {
+   "name": "Diego Ramos",
+   "email": "diego@altamar.example",
+   "role": "Head of sales",
+   "company": "Altamar Growth",
+   "country": "es",
+   "phone": "+15555550121",
+   "lines": [
+    [
+     10,
+     12,
+     "whatsapp",
+     "replied",
+     "whatsapp",
+     "Connected Claude, it already knew my top ten accounts."
+    ],
+    [
+     11,
+     18,
+     "whatsapp",
+     "sent",
+     "whatsapp",
+     "Here is the line to paste, it takes a minute."
+    ]
+   ]
+  },
+  {
+   "name": "Priya Nair",
+   "email": "priya@lumen.example",
+   "role": "Co-founder",
+   "company": "Lumen Analytics",
+   "country": "gb",
+   "lines": [
+    [
+     11,
+     10,
+     "chat",
+     "replied",
+     "slack",
+     "Can my analysts see the book without editing it?"
+    ],
+    [
+     11,
+     12,
+     "chat",
+     "sent",
+     "slack",
+     "Yes, a read key per analyst, set in Settings.",
+     "ben"
+    ]
+   ]
+  },
+  {
+   "name": "Ahmed Yilmaz",
+   "email": "ahmed@koprubasi.example",
+   "role": "Export manager",
+   "company": "Köprübaşı Textiles",
+   "country": "tr",
+   "phone": "+15555550164",
+   "lines": [
+    [
+     12,
+     9,
+     "whatsapp",
+     "replied",
+     "whatsapp",
+     "The buyers from Lyon want samples before the fair."
+    ],
+    [
+     13,
+     15,
+     "call",
+     "talked",
+     "aircall",
+     "Fourteen buyers in France, all on WhatsApp."
+    ]
+   ]
+  },
+  {
+   "name": "Elena Rossi",
+   "email": "elena@verdemare.example",
+   "role": "Sales director",
+   "company": "Verdemare Wines",
+   "country": "it",
+   "lines": [
+    [
+     13,
+     11,
+     "email",
+     "replied",
+     "outlook",
+     "Our importers in Germany reply by email, the restaurants by WhatsApp."
+    ],
+    [
+     15,
+     16,
+     "meeting",
+     "talked",
+     "zoom",
+     "Showed how one restaurant's page holds both."
+    ],
+    [
+     18,
+     9,
+     "linkedin",
+     "replied",
+     "linkedin",
+     "Yes, Thursday works."
+    ]
+   ],
+   "next": [
+    0,
+    "whatsapp",
+    "Send Elena the importer list on WhatsApp"
+   ]
+  },
+  {
+   "name": "Ben Carter",
+   "email": "ben.carter@ridgeline.example",
+   "role": "Recruiting lead",
+   "company": "Ridgeline Talent",
+   "country": "au",
+   "lines": [
+    [
+     14,
+     23,
+     "linkedin",
+     "replied",
+     "linkedin",
+     "I place 30 engineers a quarter, the candidates are scattered everywhere."
+    ],
+    [
+     15,
+     1,
+     "event",
+     "replied",
+     "calendly",
+     "Booked a call at 9am Sydney time."
+    ]
+   ]
+  },
+  {
+   "name": "Yasmin Tahir",
+   "email": "yasmin@inkwell-pr.example",
+   "role": "PR founder",
+   "company": "Inkwell PR",
+   "country": "gb",
+   "phone": "+447700900781",
+   "lines": [
+    [
+     16,
+     13,
+     "event",
+     "replied",
+     "instagram",
+     "Replied to your story about launch day."
+    ],
+    [
+     17,
+     10,
+     "call",
+     "talked",
+     "call",
+     "Her journalists live in her phone, she wants them in one book."
+    ]
+   ]
+  },
+  {
+   "name": "Pieter de Vries",
+   "email": "pieter@dijkwerk.example",
+   "role": "Ops lead",
+   "company": "Dijkwerk",
+   "country": "nl",
+   "phone": "+15555550199",
+   "lines": [
+    [
+     18,
+     10,
+     "call",
+     "no_answer",
+     "ringover",
+     ""
+    ],
+    [
+     19,
+     9,
+     "whatsapp",
+     "sent",
+     "whatsapp",
+     "Sent the quote for the six depots again."
+    ]
+   ],
+   "next": [
+    -2,
+    "call",
+    "Try Pieter once more by phone"
+   ]
+  },
+  {
+   "name": "Camila Souza",
+   "email": "camila@vela-fitness.example",
+   "role": "Founder",
+   "company": "Vela Fitness",
+   "country": "br",
+   "lines": [
+    [
+     21,
+     15,
+     "event",
+     "replied",
+     "paypal",
+     "Paid for the starter plan with PayPal."
+    ],
+    [
+     22,
+     10,
+     "email",
+     "replied",
+     "gmail",
+     "Our members book on Calendly, will it see them?"
+    ]
+   ]
+  },
+  {
+   "name": "Marcus Webb",
+   "email": "marcus@halfmoon.example",
+   "role": "Angel investor",
+   "company": "Halfmoon Capital",
+   "country": "us",
+   "linkedin": "https://www.linkedin.com/in/marcus-webb-halfmoon",
+   "lines": [
+    [
+     25,
+     18,
+     "email",
+     "declined",
+     "gmail",
+     "Not for me this round, but keep me in your updates."
+    ],
+    [
+     30,
+     11,
+     "meeting",
+     "talked",
+     "zoom",
+     "Twenty minutes on the market size."
+    ]
+   ]
+  },
+  {
+   "name": "Ines Duarte",
+   "email": "ines@ondalisboa.example",
+   "role": "Community manager",
+   "company": "Onda Lisboa",
+   "country": "pt",
+   "lines": [
+    [
+     28,
+     20,
+     "chat",
+     "replied",
+     "discord",
+     "Our Discord has 2,000 founders. Could we test it with the mentors?"
+    ],
+    [
+     29,
+     10,
+     "chat",
+     "sent",
+     "discord",
+     "Sure, here is a workspace for your twelve mentors."
+    ]
+   ]
+  },
+  {
+   "name": "Noor Aziz",
+   "email": "noor@palmgrove.example",
+   "role": "Head of sales",
+   "company": "Palmgrove Travel",
+   "country": "ae",
+   "lines": [],
+   "next": [
+    0,
+    "email",
+    "Write to Noor: Arjun introduced her"
+   ]
+  },
+  {
+   "name": "Jonas Weber",
+   "email": "jonas@zweigwerk.example",
+   "role": "Founder",
+   "company": "Zweigwerk",
+   "country": "de",
+   "lines": [],
+   "next": [
+    0,
+    "linkedin",
+    "Send Jonas a note, he asked Mei about us"
+   ]
+  },
+  {
+   "name": "Aisha Bello",
+   "email": "aisha@lagoonlabs.example",
+   "role": "COO",
+   "company": "Lagoon Labs",
+   "country": "ng",
+   "lines": [],
+   "next": [
+    1,
+    "call",
+    "Call Aisha, met at the Lisbon meetup"
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Tariq Hussain",
+   "email": "tariq@millbrook.example",
+   "role": "Sales director",
+   "company": "Millbrook Supply",
+   "country": "gb",
+   "lines": [],
+   "next": [
+    2,
+    "email",
+    "Email Tariq the one-page overview"
+   ]
+  },
+  {
+   "name": "Sara Lindholm",
+   "email": "sara@brisk.example",
+   "role": "Head of partnerships",
+   "company": "Brisk Freight",
+   "country": "se",
+   "lines": [
+    [
+     2,
+     10,
+     "email",
+     "sent",
+     "gmail",
+     "Sent Sara the partner one-pager."
+    ],
+    [
+     5,
+     11,
+     "linkedin",
+     "sent",
+     "linkedin",
+     "Hello Sara, Rafael said you run partnerships at Brisk."
+    ]
+   ],
+   "owner": "ben"
+  },
+  {
+   "name": "Mateo Vargas",
+   "email": "mateo@solcafe.example",
+   "role": "Owner",
+   "company": "Sol Café Group",
+   "country": "mx",
+   "lines": [
+    [
+     1,
+     16,
+     "whatsapp",
+     "sent",
+     "whatsapp",
+     "Hola Mateo, here is the price list you asked Lucas about."
+    ]
+   ]
+  },
+  {
+   "name": "Hye-jin Park",
+   "email": "hyejin@hanriver.example",
+   "role": "Growth lead",
+   "company": "Han River Games",
+   "country": "kr",
+   "lines": [
+    [
+     3,
+     9,
+     "email",
+     "sent",
+     "gmail",
+     "Sent the short deck after the webinar."
+    ],
+    [
+     3,
+     15,
+     "call",
+     "no_answer",
+     "aircall",
+     ""
+    ]
+   ]
+  }
+ ]
+}

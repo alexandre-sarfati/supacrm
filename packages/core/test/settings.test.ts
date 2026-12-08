@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { describe, it } from "node:test";
+import { createKey, createWorkspace, membersOfEmail, verifyKey, workspace } from "@gtmsync/db";
+import { testDb } from "@gtmsync/db/testing";
+import type { Caller, Db } from "@gtmsync/db";
+import { handle } from "../src/http/app.ts";
+import { sessionCookie } from "../src/http/session.ts";
+import { readOnlySession, settingsAct, settingsScreen } from "../src/http/settings.ts";
+
+// The Settings page's server side: who may change what (the owner runs the team and the workspace, a member their own
+// keys, a read key nothing), and a key made there opens the tools until it is revoked there.
+process.env.SECRETS_KEY = "test";
+
+async function team() {
+  const d = await testDb();
+  const slug = `t-${randomBytes(6).toString("hex")}`;
+  const id = await createWorkspace(d, {
+    slug,
+    name: slug,
+    config: { actor: "alex", timezone: "Europe/Paris", dailyCap: { ben: 3 } },
+    members: [
+      { key: "ben", name: "Ben", emails: [`ben-${slug}@acme.example`], avatar: null },
+      { key: "alex", name: "Alex", emails: [`alex-${slug}@acme.example`], avatar: null },
+    ],
+  });
+  const jar = (who: Caller) => sessionCookie(who).split(";")[0]!;
+  return { d, id, slug, owner: jar({ workspace: id, member: "alex" }), member: jar({ workspace: id, member: "ben" }), reader: jar({ workspace: id, member: null }) };
+}
+
+const mcpCall = (key: string, d: Db) =>
+  handle(new Request("https://book.example.com/mcp", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }), d);
+
+describe("Settings", () => {
+  it("makes the workspace's actor its owner, and says who looks", async () => {
+    const t = await team();
+    assert.deepEqual((await workspace(t.d, t.id))!.members.map((m) => [m.key, m.role]), [["ben", "member"], ["alex", "owner"]]);
+    const s = await settingsScreen(t.member, t.d);
+    assert.ok("settings" in s);
+    assert.deepEqual(s.settings.me, { key: "ben", name: "Ben", owner: false });
+    assert.equal(s.settings.members.find((m) => m.key === "ben")!.cap, 3);
+    assert.deepEqual(await settingsScreen(null, t.d), { redirect: "/login?next=%2Fsettings" });
+    assert.deepEqual([readOnlySession(t.reader), readOnlySession(t.member), readOnlySession(null)], [true, false, false]);
+  });
+
+  it("lets only the owner change the team and the workspace", async () => {
+    const t = await team();
+    const refused = { ok: false, message: "Only the owner can change this." };
+    assert.deepEqual(await settingsAct(t.member, { do: "setCap", member: "ben", cap: 9 }, t.d), refused);
+    assert.deepEqual(await settingsAct(t.member, { do: "invite", name: "Eve", email: "eve@acme.example" }, t.d), refused);
+    assert.deepEqual(await settingsAct(t.member, { do: "workspace", name: "Mine", timezone: "UTC" }, t.d), refused);
+    assert.equal((await settingsAct(t.reader, { do: "setCap", member: "ben", cap: 9 }, t.d)).ok, false);
+    assert.equal((await settingsAct(null, { do: "setCap", member: "ben", cap: 9 }, t.d)).ok, false);
+    assert.deepEqual((await workspace(t.d, t.id))!.config.dailyCap, { ben: 3 });
+
+    assert.deepEqual(await settingsAct(t.owner, { do: "setCap", member: "alex", cap: 5 }, t.d), { ok: true });
+    assert.deepEqual(await settingsAct(t.owner, { do: "setCap", member: "ben", cap: null }, t.d), { ok: true });
+    assert.equal((await settingsAct(t.owner, { do: "setCap", member: "ben", cap: 0 }, t.d)).ok, false);
+    assert.equal((await settingsAct(t.owner, { do: "setCap", member: "nobody", cap: 2 }, t.d)).ok, false);
+    assert.equal((await settingsAct(t.owner, { do: "workspace", name: "Acme", timezone: "Mars/Olympus" }, t.d)).ok, false);
+    assert.deepEqual(await settingsAct(t.owner, { do: "workspace", name: "Acme", timezone: "America/New_York" }, t.d), { ok: true });
+    const w = (await workspace(t.d, t.id))!;
+    assert.equal(w.name, "Acme");
+    assert.deepEqual(w.config, { actor: "alex", timezone: "America/New_York", dailyCap: { alex: 5 } });
+  });
+
+  it("invites by email: the address signs in as a new member, and nothing is sent", async () => {
+    const t = await team();
+    const email = `eve-${t.slug}@acme.example`;
+    assert.deepEqual(await settingsAct(t.owner, { do: "invite", name: "Eve", email: email.toUpperCase() }, t.d), { ok: true });
+    assert.equal((await settingsAct(t.owner, { do: "invite", name: "Eve again", email }, t.d)).ok, false);
+    assert.deepEqual(await membersOfEmail(t.d, email), [{ workspace: t.id, member: `eve-${t.slug}` }]);
+    const eve = (await workspace(t.d, t.id))!.members.at(-1)!;
+    assert.equal(eve.role, "member");
+
+    assert.deepEqual(await settingsAct(t.owner, { do: "addEmail", member: eve.key, email: `eve2-${t.slug}@acme.example` }, t.d), { ok: true });
+    assert.deepEqual(await settingsAct(t.owner, { do: "removeEmail", member: eve.key, email }, t.d), { ok: true });
+    assert.deepEqual(await membersOfEmail(t.d, email), []);
+    assert.equal((await settingsAct(t.owner, { do: "removeEmail", member: eve.key, email: `eve2-${t.slug}@acme.example` }, t.d)).ok, false, "the last email stays");
+  });
+
+  it("creates a key shown once that opens the tools, lists it, and revokes it", async () => {
+    const t = await team();
+    const made = await settingsAct(t.member, { do: "createKey", label: "Claude Code" }, t.d);
+    assert.ok(made.ok && made.key?.startsWith("bk_"));
+    assert.deepEqual(await verifyKey(t.d, made.key!), { workspace: t.id, member: "ben" });
+    assert.equal((await mcpCall(made.key!, t.d)).status, 200);
+
+    const s = await settingsScreen(t.member, t.d);
+    assert.ok("settings" in s);
+    const [row] = s.settings.keys;
+    assert.equal(s.settings.keys.length, 1);
+    assert.equal(row!.label, "Claude Code");
+    assert.equal(row!.hint, made.key!.slice(-4));
+    assert.ok(row!.usedAt, "its use is dated");
+    assert.ok(!JSON.stringify(s).includes(made.key!), "the key itself is never shown again");
+    assert.ok(s.settings.members.find((m) => m.key === "ben")!.mcpAt, "the member's assistant was seen on /mcp");
+
+    // Another member's key is not one of yours, even for the owner.
+    const owners = await settingsScreen(t.owner, t.d);
+    assert.ok("settings" in owners && owners.settings.keys.length === 0);
+    assert.equal((await settingsAct(t.owner, { do: "revokeKey", id: row!.id }, t.d)).ok, false);
+    assert.ok(await verifyKey(t.d, made.key!));
+
+    assert.deepEqual(await settingsAct(t.member, { do: "revokeKey", id: row!.id }, t.d), { ok: true });
+    assert.equal(await verifyKey(t.d, made.key!), null);
+    assert.equal((await mcpCall(made.key!, t.d)).status, 401);
+    const after = await settingsScreen(t.member, t.d);
+    assert.ok("settings" in after && after.settings.keys.length === 0);
+    assert.equal((await settingsAct(t.member, { do: "createKey", label: "x" }, t.d)).ok, false);
+  });
+
+  it("refuses keys to a read key's session and to a member who left", async () => {
+    const t = await team();
+    assert.equal((await settingsAct(t.reader, { do: "createKey", label: "Mine" }, t.d)).ok, false);
+    const read = await createKey(t.d, t.id, null, "read");
+    assert.equal((await verifyKey(t.d, read))!.member, null);
+    const gone = sessionCookie({ workspace: t.id, member: "ghost" }).split(";")[0]!;
+    assert.deepEqual(await settingsAct(gone, { do: "createKey", label: "Mine" }, t.d), { ok: false, message: "Your session ended. Sign in again." });
+  });
+});

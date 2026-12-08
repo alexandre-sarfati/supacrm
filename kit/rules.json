@@ -1,0 +1,43 @@
+{
+ "about": "The rule table of the next action (next.cjs): a second opinion computed in code beside the agent's decision, never the decider. The first rule whose `when` holds gives the table's answer. Where the agent and the table differ, the owner is asked one question (questions.json). Only the owner changes this file; a change ships when `node kit/replay.cjs` does not get worse.",
+ "numbers": {
+  "quietDaysBeforeCharge": { "value": 5, "date": "2026-12-03", "source": "owner 13:54, on a trial user: \"don't send a recap... not two days before the payment date\"; instance file, The quiet before a first charge" },
+  "quietPayerDays": { "value": 14, "date": "2026-12-03", "source": "owner 20:34, on a quiet paying customer: \"we prefer to do nothing... leave the past more than 2 weeks old\"" },
+  "unansweredBeforeCall": { "value": 1, "date": "2026-12-03", "source": "owner 21:52, on a proposal left unanswered: \"il devrait y avoir une relance téléphonique de prévue\"" },
+  "callAfterWorkingDays": { "value": 2, "date": "2026-12-03", "source": "followup.md, When a person needs a human voice" },
+  "answerWaitWorkingDays": { "value": 4, "date": "2026-12-03", "source": "the owner's rule of 2026-12-03: \"unanswered for 4 working days or more\"; until then a message of ours is waiting for its answer, not unanswered" },
+  "maxMinutes": { "value": 10, "date": "2026-12-07", "source": "run.sh calls next.cjs after its session, outside --max-time: a hung call would hold the run's lock for 45 minutes" },
+  "unansweredCountedDays": { "value": 30, "date": "2026-12-04", "source": "trial of 4 Dec (flow 3): our messages older than this no longer count as a touch left unanswered" },
+  "conversationChannelDays": { "value": 60, "date": "2026-12-04", "source": "trial of 4 Dec (flow 3): the channel they last answered on is used while that answer is this recent, then the play's" },
+  "stop": {
+   "value": 1,
+   "byPlay": { "Win-back": 2 },
+   "twoWhenPlayStopSays": "Two messages|One reminder",
+   "date": "2026-12-03",
+   "source": "playbook.md, each play's Stop; Win-back is 2 since the owner 22:36, on a lost customer: \"on change d'approche pour tenter de récupérer le client... surtout de la win\""
+  },
+  "capADay": { "value": 5, "date": "2026-12-03", "source": "for an owner with no cap of his own: the book's `overCapacity.caps` when it answers one (it wins), else the instance file's `caps`; record.md, A day holds what its owner can do" },
+  "holdoutShare": { "value": 0.2, "date": "2026-12-07", "source": "owner 7 Dec, road step 4: 1 in 5 of the people due get no prepared card, drawn by person and month, so next.cjs --results counts what a card adds (the draws kept in arms.json on his Mac); never a paying customer, open support, a meeting booked, a reply owed or a deal with an amount" },
+  "goMaxAgeHours": { "value": 48, "date": "2026-12-04", "source": "flow 3, one go covers one text" }
+ },
+ "rules": [
+  { "id": "R1f", "name": "owned by a followed member: his side is followed, nothing is prepared, asked or sent", "when": ["followed"], "decision": "WAIT", "due": "followDay", "date": "2026-12-07", "source": "owner 7 Dec: \"we just follow <member>'s work via our Gmail CC emails, that's it\"; the instance file, `members.<member>.follow`" },
+  { "id": "R2", "name": "a claim a person decides (money they ask back, legal, a partnership offered)", "when": ["moneyClaim|partner"], "decision": "OWNER", "date": "2026-12-03", "source": "human-decisions.md; owner 20:57, on a customer who asked to cancel: no refund unless he asks" },
+  { "id": "R3", "name": "they said stop: a close, with their sentence quoted", "when": ["stop"], "decision": "CLOSE", "needsQuote": true, "date": "2026-12-03", "source": "owner 16:53, on a finished case: \"when a case is done, move to done/lost... don't show it\"" },
+  { "id": "R3b", "name": "a meeting is booked for today or later: hold it, nothing is sent before it", "when": ["meetingBooked"], "decision": "CALL", "angle": "MEETING", "due": "meetingDay", "date": "2026-12-07", "source": "owner 7 Dec, on a lead with a meeting booked: the table answered the play's message while his meeting was booked for the same day" },
+  { "id": "R4", "name": "quiet before a first charge", "when": ["chargeSoon"], "decision": "WAIT", "due": "dayAfterCharge", "date": "2026-12-03", "source": "owner 13:54, on a trial user" },
+  { "id": "R5", "name": "they asked to cancel: the cancel and one confirmation, nothing else", "when": ["cancelRequest"], "decision": "MESSAGE", "angle": "CANCEL_CONFIRM", "due": "nextWorkingDay", "date": "2026-12-03", "source": "owner 20:00 and 20:57, on a customer who asked to cancel: \"faut cancel... pas lui proposer un refund\"" },
+  { "id": "R6", "name": "quiet payer, an old request: let be", "when": ["openRequest", "paying", "quietPayer"], "decision": "LET_BE", "date": "2026-12-03", "source": "owner 20:34, on a quiet paying customer: \"don't remind him that he pays; we prefer to do nothing\"" },
+  { "id": "R7", "name": "their open request waits on us: answer it", "when": ["openRequest"], "decision": "MESSAGE", "angle": "ANSWER_REQUEST", "due": "today", "channel": "request", "date": "2026-12-03", "source": "owner 20:36, on a pay-as-you-go customer's open question: answer it" },
+  { "id": "R8", "name": "quiet payer: let be", "when": ["paying", "quietPayer"], "decision": "LET_BE", "date": "2026-12-03", "source": "owner 18:48 and 20:37, on an affiliate: \"pq call sur ce compte?\", \"pas à nous de relancer pour donner de l'argent\"; 20:36, on a yearly payer: \"we are not hurry to respond\"" },
+  { "id": "R9", "name": "a decision or money is open and one written touch stayed unanswered: a founder calls", "when": ["proposalOut", "unansweredBeforeCall"], "decision": "CALL", "angle": "CALL_DECISION", "due": "callDay", "date": "2026-12-03", "source": "owner 21:52, on a proposal left unanswered" },
+  { "id": "R10", "name": "left for the price: the open question, pay as you go, half price three months", "when": ["priceReason"], "decision": "MESSAGE", "angle": "PRICE", "due": "nextWorkingDay", "date": "2026-12-03", "source": "owner 19:19, on two trial users closed for price: \"you close them for price instead of...\" offering pay as you go and a discount on the first 3 months" },
+  { "id": "R11", "name": "they invited a call", "when": ["callInvite"], "decision": "CALL", "angle": "CALL_INVITED", "due": "nextWorkingDay", "date": "2026-12-03", "source": "record.md, channel; owner 21:18, on a lead who invited a call" },
+  { "id": "R11b", "name": "our last message still waits for its answer", "when": ["answerPending"], "decision": "WAIT", "due": "answerDay", "date": "2026-12-07", "source": "numbers.answerWaitWorkingDays; 7 Dec: two mails of 4 Dec were asked about as stops three days later" },
+  { "id": "R12c", "name": "a cold lead with a hot market-map signal (their post on our subject, or the keyword asked under an offer on our subject, 14 days at most): write now, the play's message", "when": ["coldLead", "hotMapSignal"], "decision": "MESSAGE", "angle": "PLAY", "due": "nextWorkingDay", "date": "2026-12-07", "source": "cold.md, Worth logging 3 (a weak signal ranks for 14 days); owner 7 Dec: the market map feeds the CRM" },
+  { "id": "R12", "name": "last-message stop: the play's count of unanswered messages is reached", "when": ["stopReached"], "decision": "CLOSE", "needsQuote": true, "date": "2026-12-03", "source": "playbook.md, Stop; owner 22:36, on a lost customer: a silence closes nobody without a word to him" },
+  { "id": "R13", "name": "the play's own message", "when": [], "decision": "MESSAGE", "angle": "PLAY", "due": "beforeDeadline", "date": "2026-12-03", "source": "playbook.md and the person's `play`; owner 4 Dec 09:38: two mails sent on his go" },
+  { "id": "R14", "name": "the cap per founder: a day holds the first people of the due list, the rest wait in order", "when": ["list"], "decision": "WAIT", "date": "2026-12-03", "source": "numbers.capADay" }
+ ],
+ "needsQuote": "A CLOSE stands only with the person's own sentence, found word for word in their lines. Without it the table answers OWNER. A LET_BE shows their last message's line and day."
+}

@@ -1,0 +1,97 @@
+{
+ "title": "Acme sales",
+ "product": "Acme",
+ "sells": "an invoicing tool for small agencies",
+ "buyerTest": "they run an agency of 2 to 30 people, in the UK or Ireland",
+ "book": "https://book.acme.example",
+ "timezone": "Europe/London",
+ "blocked": [],
+ "inside_domains": [
+  "acme.example"
+ ],
+ "caps": {
+  "ada": 5
+ },
+ "members": {
+  "ada": {
+   "founder": "Ada Founder",
+   "mailbox": "ada@acme.example",
+   "signatures": {
+    "product": {
+     "when": "to a customer of the product (trial, billing, support)",
+     "text": "Ada Founder\nFounder, acme.example",
+     "html": "<div>Ada Founder</div><div>Founder, <a href=\"https://acme.example\">acme.example</a></div>",
+     "seen": "Founder,\\s+acme\\.example"
+    }
+   }
+  }
+ },
+ "cards": [
+  {
+   "id": "agency_owner",
+   "offer": "tool",
+   "name": "Owner of a small agency",
+   "label": "Owner of an agency of 2 to 30 who sends the invoices himself. Test: owner title, agency site.",
+   "stance": "decides",
+   "objections": [
+    {
+     "id": "price",
+     "heard": {
+      "fr": "C'est trop cher",
+      "en": "It's too expensive"
+     },
+     "acknowledge": {
+      "fr": "Je comprends.",
+      "en": "I understand."
+     },
+     "question": {
+      "fr": "Trop cher par rapport à quoi ?",
+      "en": "Too expensive compared with what?"
+     },
+     "proofKinds": [
+      "price_benchmark"
+     ],
+     "smallerStepKind": "approved_offer"
+    },
+    {
+     "id": "timing",
+     "heard": {
+      "fr": "Pas maintenant",
+      "en": "Not now"
+     },
+     "acknowledge": {
+      "fr": "D'accord.",
+      "en": "Fine."
+     },
+     "question": {
+      "fr": "Qu'est-ce qui doit se passer avant ?",
+      "en": "What has to happen first?"
+     },
+     "proofKinds": [
+      "scope"
+     ],
+     "smallerStepKind": "date"
+    },
+    {
+     "id": "in_house",
+     "heard": {
+      "fr": "On a déjà un outil",
+      "en": "We already have a tool"
+     },
+     "acknowledge": {
+      "fr": "Tant mieux.",
+      "en": "Good."
+     },
+     "question": {
+      "fr": "Qu'est-ce qu'il vous fait gagner aujourd'hui ?",
+      "en": "What does it save you today?"
+     },
+     "proofKinds": [
+      "case"
+     ],
+     "smallerStepKind": "owner_callback"
+    }
+   ]
+  }
+ ]
+}

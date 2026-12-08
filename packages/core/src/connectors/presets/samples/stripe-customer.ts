@@ -1,0 +1,45 @@
+/** Stripe, `customer.created`. Shape from https://docs.stripe.com/api/events/object (Event) and https://docs.stripe.com/api/customers/object (Customer); the person is invented. */
+export const source = "https://docs.stripe.com/api/events/object";
+export const sample = {
+  id: "evt_1Example0001",
+  object: "event",
+  api_version: "2019-02-19",
+  created: 1796638500,
+  data: {
+    object: {
+      id: "cus_Example0001",
+      object: "customer",
+      address: null,
+      balance: 0,
+      created: 1796638500,
+      currency: null,
+      default_source: null,
+      delinquent: false,
+      description: "Northwind Labs",
+      email: "maya.okafor@northwind-labs.example",
+      invoice_prefix: "EXAMPLE1",
+      invoice_settings: {
+        custom_fields: null,
+        default_payment_method: null,
+        footer: null,
+        rendering_options: null,
+      },
+      livemode: false,
+      metadata: {},
+      name: "Maya Okafor",
+      next_invoice_sequence: 1,
+      phone: "+14155550134",
+      preferred_locales: [],
+      shipping: null,
+      tax_exempt: "none",
+      test_clock: null,
+    },
+  },
+  livemode: false,
+  pending_webhooks: 1,
+  request: {
+    id: "req_Example0001",
+    idempotency_key: null,
+  },
+  type: "customer.created",
+};

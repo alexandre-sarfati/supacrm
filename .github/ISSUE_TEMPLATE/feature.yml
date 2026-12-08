@@ -1,0 +1,15 @@
+name: Idea
+description: A channel to plug in, an ask your assistant cannot answer yet, anything else.
+labels: [idea]
+body:
+  - type: textarea
+    id: ask
+    attributes:
+      label: What you would ask your assistant
+      description: The question or the event, and what the answer should be.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters to you

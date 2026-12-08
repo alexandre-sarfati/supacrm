@@ -1,0 +1,155 @@
+/**
+ * SETTINGS, for the browser whose session this is (the Next page `/settings` draws `settingsScreen`; its server
+ * actions call `settingsAct`). Through the same door as every other request (`ctxOf`): a session names a member of a
+ * workspace, and that member is read again on each call. A member manages their own keys; the owner (`member.role`)
+ * runs the team (members, their Google emails, the daily caps) and the workspace (name, time zone). Nothing here
+ * sends anything: the owner invites by a link they pass on themselves (`/join/…`, seven days, one in force), or adds
+ * somebody's Google email; either way the teammate signs in with Google.
+ */
+import { addMember, connectedClients, createKey, db, mcpSeen, memberKeys, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
+import type { Db, KeyRow, Role } from "@gtmsync/db";
+import { sourceStates } from "../notify/health.ts";
+import { notifyOn } from "../config.ts";
+import { ctxOf } from "./app.ts";
+import type { Ctx } from "./app.ts";
+import { loginAt, MAX_MEMBERS, memberKey, newInvite, validZone } from "./login.ts";
+import type { Invite } from "./login.ts";
+import { touched } from "./redis.ts";
+import { sessionOfCookie } from "./session.ts";
+
+type SettingsView = {
+  at: string;
+  /** The member looking (null: a browser signed in with the workspace's read key) and whether they own the workspace. */
+  me: { key: string | null; name: string | null; owner: boolean };
+  workspace: { name: string; slug: string; timezone: string };
+  members: { key: string; name: string; emails: string[]; avatar: string | null; role: Role; cap: number | null; mcpAt: string | null }[];
+  /** The looking member's own keys and the assistants they connected by OAuth. */
+  keys: KeyRow[];
+  assistants: { name: string; lastAt: string }[];
+  /** What a pass reads (the product's feed, campaigns…): when each was last read well, and its last error. */
+  sources: { name: string; type: string; location: string | null; lastAt: string | null; lastSuccessAt: string | null; lastError: string | null; stale: boolean }[];
+  /** What the assistants log by themselves (mailboxes, WhatsApp, calls…): lines by channel and the newest. */
+  channels: { channel: string; lines: number; lastAt: string }[];
+  notify: { on: boolean; webhook: string | null; webhookSet: boolean };
+  /** Until when the invitation link in force opens (the link itself is shown once, when made); null: none. */
+  inviteUntil: string | null;
+};
+
+/** A browser signed in with the workspace's read key (`/open?token=`): it reads, it changes nothing; the rail says so. */
+/** The page is drawn inside another site's page: that site has its own name on top. */
+export const embeddedSession = (cookie: string | null) => sessionOfCookie(cookie)?.embed === true;
+export const readOnlySession = (cookie: string | null) => sessionOfCookie(cookie)?.member === null;
+const isOwner = (c: Ctx) => Boolean(c.who.member && c.w.members.some((m) => m.key === c.who.member && m.role === "owner"));
+
+export async function settingsScreen(cookie: string | null, d: Db = db(), now = new Date()): Promise<{ redirect: string } | { settings: SettingsView }> {
+  const who = sessionOfCookie(cookie);
+  const c = who ? await ctxOf(d, who) : null;
+  if (!c) return { redirect: loginAt("/settings") };
+  const member = c.who.member;
+  const caps = (c.w.config.dailyCap ?? {}) as Record<string, number>;
+  const [seen, keys, assistants, states, channels, env] = await Promise.all([
+    mcpSeen(d, c.w.id),
+    member ? memberKeys(d, c.w.id, member) : [],
+    member ? connectedClients(d, c.w.id, member) : [],
+    sourceStates(c.store, c.cfg, now),
+    c.store.channels(),
+    c.env(),
+  ]);
+  const me = c.w.members.find((m) => m.key === member);
+  return {
+    settings: {
+      at: now.toISOString(),
+      me: { key: member, name: me?.name ?? null, owner: isOwner(c) },
+      workspace: { name: c.w.name, slug: c.w.slug, timezone: c.cfg.timezone },
+      members: c.w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: c.cfg.owners.find((o) => o.key === m.key)?.avatar ?? null, role: m.role ?? "member", cap: caps[m.key] ?? null, mcpAt: seen[m.key] ?? null })),
+      keys,
+      assistants,
+      sources: states.map((s) => {
+        const conf = c.cfg.sources.find((x) => (x.name ?? x.type) === s.name);
+        // A feed's address is shown (the product's facts); another source's location may be a file path or carry options.
+        return { ...s, type: conf?.type ?? s.name, location: conf?.type === "feed" && conf.location?.startsWith("https://") ? conf.location : null };
+      }),
+      channels,
+      notify: { on: notifyOn(c.cfg), webhook: c.cfg.notify?.webhookEnv ?? null, webhookSet: Boolean(c.cfg.notify?.webhookEnv && env[c.cfg.notify.webhookEnv]) },
+      inviteUntil: ((until) => (until && until > now.toISOString() ? until : null))((c.w.config.invite as Invite | undefined)?.until),
+    },
+  };
+}
+
+export type SettingsAction =
+  | { do: "createKey"; label: string }
+  | { do: "revokeKey"; id: string }
+  | { do: "setCap"; member: string; cap: number | null }
+  | { do: "addEmail"; member: string; email: string }
+  | { do: "removeEmail"; member: string; email: string }
+  | { do: "invite"; name: string; email: string }
+  | { do: "inviteLink" }
+  | { do: "endInvite" }
+  | { do: "workspace"; name: string; timezone: string };
+export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string } | { ok: false; message: string };
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_CAP = 100;
+const no = (message: string): SettingsResult => ({ ok: false, message });
+
+/** One change from the Settings page, by the browser whose session this is. Owner-only changes are refused to others here. */
+export async function settingsAct(cookie: string | null, a: SettingsAction, d: Db = db()): Promise<SettingsResult> {
+  const who = sessionOfCookie(cookie);
+  const c = who ? await ctxOf(d, who) : null;
+  if (!c) return no("Your session ended. Sign in again.");
+  const me = c.who.member;
+  if (!me) return no("You\u2019re on a read key. Sign in as yourself to change settings.");
+  const ws = c.w.id;
+
+  if (a.do === "createKey") {
+    const label = a.label.trim();
+    if (label.length < 2 || label.length > 60) return no("Name the key in 2 to 60 characters.");
+    return { ok: true, key: await createKey(d, ws, me, label) };
+  }
+  if (a.do === "revokeKey") return (await revokeMemberKey(d, ws, me, a.id)) ? { ok: true } : no("That key isn\u2019t yours, or it is already revoked.");
+
+  if (!isOwner(c)) return no("Only the owner can change this.");
+  const member = "member" in a ? c.w.members.find((m) => m.key === a.member) : undefined;
+  if ("member" in a && !member) return no("That teammate isn\u2019t in this workspace any more.");
+  const taken = (email: string) => c.w.members.some((m) => m.emails.includes(email));
+
+  if (a.do === "setCap") {
+    if (a.cap !== null && (!Number.isInteger(a.cap) || a.cap < 1 || a.cap > MAX_CAP)) return no(`A daily cap is a whole number from 1 to ${MAX_CAP}, or empty for none.`);
+    const caps = { ...((c.w.config.dailyCap ?? {}) as Record<string, number>) };
+    if (a.cap === null) delete caps[a.member];
+    else caps[a.member] = a.cap;
+    await updateWorkspace(d, ws, { config: { dailyCap: caps } });
+  } else if (a.do === "addEmail") {
+    const email = a.email.trim().toLowerCase();
+    if (!EMAIL.test(email)) return no("That doesn\u2019t look like an email address.");
+    if (taken(email)) return no("Someone in this workspace already signs in with that email.");
+    await setMemberEmails(d, ws, member!.key, [...member!.emails, email]);
+  } else if (a.do === "removeEmail") {
+    const left = member!.emails.filter((e) => e !== a.email);
+    if (left.length === member!.emails.length) return no("This member has no such email.");
+    if (!left.length) return no("A member keeps at least one email to sign in with.");
+    await setMemberEmails(d, ws, member!.key, left);
+  } else if (a.do === "invite") {
+    const email = a.email.trim().toLowerCase();
+    const name = a.name.trim();
+    if (!EMAIL.test(email)) return no("That doesn\u2019t look like an email address.");
+    if (!name || name.length > 80) return no("Who is it? Add their name.");
+    if (taken(email)) return no("Someone in this workspace already signs in with that email.");
+    if (c.w.members.length >= MAX_MEMBERS) return no(`A workspace holds ${MAX_MEMBERS} members.`);
+    await addMember(d, ws, { key: memberKey(email, c.w.members.map((m) => m.key)), name, emails: [email] });
+  } else if (a.do === "inviteLink") {
+    return { ok: true, link: await newInvite(d, c.w, me) };
+  } else if (a.do === "endInvite") {
+    await updateWorkspace(d, ws, { config: { invite: undefined } });
+    return { ok: true };
+  } else if (a.do === "workspace") {
+    const name = a.name.trim();
+    const timezone = a.timezone.trim();
+    if (!name || name.length > 80) return no("Name the workspace in 1 to 80 characters.");
+    if (!validZone(timezone)) return no("That isn\u2019t a time zone. Try one like Europe/Paris.");
+    await updateWorkspace(d, ws, { name, ...(timezone !== c.cfg.timezone ? { config: { timezone } } : {}) });
+  }
+  // The board kept for this revision of the book is stale: caps, members and the time zone change what it shows.
+  await touched(ws);
+  return { ok: true };
+}

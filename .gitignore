@@ -1,0 +1,12 @@
+node_modules
+.env*
+.vercel
+.next
+next-env.d.ts
+*.tsbuildinfo
+trials/live/
+proof/
+!.env.example
+test-results/
+playwright-report/
+apps/mcp/.wrangler/

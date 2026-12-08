@@ -1,0 +1,14 @@
+{ "c-1": [
+  { "id": "l-1", "campaign": "c-1", "status": 1, "email": " Ana@Studio.fr ", "first_name": "Ana", "last_name": "Roux", "company_name": "Studio", "company_domain": "studio.fr", "job_title": "Founder",
+    "email_open_count": 4, "email_click_count": 2, "email_reply_count": 1, "email_replied_step": 2, "lt_interest_status": 1,
+    "timestamp_last_click": "2026-12-01T09:00:00.000Z", "timestamp_last_reply": "2026-12-02T08:30:00.000Z", "timestamp_last_interest_change": "2026-12-02T10:00:00.000Z",
+    "status_summary": { "lastStep": { "from": "alex@acme-mail.com" } }, "payload": { "linkedIn": "https://www.linkedin.com/in/ana-roux?trk=x", "Linkedin Company Url": "https://www.linkedin.com/company/studio" } },
+  { "id": "l-2", "campaign": "c-1", "status": 1, "email": "opened@only.fr", "email_open_count": 9, "timestamp_last_open": "2026-12-02T08:00:00.000Z" },
+  { "id": "l-3", "campaign": "c-1", "status": 1, "email": "no@thanks.fr", "email_reply_count": 1, "lt_interest_status": -1, "timestamp_last_reply": "2026-12-02T08:00:00.000Z" },
+  { "id": "l-4", "campaign": "c-1", "status": -1, "email": "bounced@gone.fr", "email_reply_count": 1, "timestamp_last_reply": "2026-12-02T08:00:00.000Z" },
+  { "id": "l-5", "campaign": "c-1", "status": 1, "email": "away@office.fr", "email_reply_count": 1, "lt_interest_status": 0, "timestamp_last_reply": "2026-12-02T08:00:00.000Z" },
+  { "id": "l-6", "campaign": "c-9", "status": 1, "email": "theirs@falcon.io", "email_reply_count": 1, "timestamp_last_reply": "2026-12-02T08:00:00.000Z" },
+  { "id": "l-7", "campaign": "c-1", "status": 1, "email": "old@reply.fr", "email_reply_count": 1, "timestamp_last_reply": "2026-06-01T08:00:00.000Z" }
+], "c-2": [
+  { "id": "l-8", "campaign": "c-2", "status": 1, "email": "bob@saas.io", "first_name": "Bob", "website": "https://saas.io", "email_click_count": 3, "email_clicked_step": 1, "timestamp_last_click": "2026-12-02T11:00:00.000Z" }
+] }

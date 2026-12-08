@@ -1,0 +1,250 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { channelsScreen } from "@gtmsync/core/http/channels";
+import { IMPORT_MAX } from "@gtmsync/core/http/welcome";
+import { n } from "@gtmsync/core/view/words";
+import { PRODUCT } from "@gtmsync/rules/product";
+import { AppShell } from "@/components/shell";
+import { Tile } from "@/components/ring";
+import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
+import { CopyLine } from "@/components/settings/copy-line";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Submit } from "@/components/ui/submit";
+import { paramsOf } from "@/lib/params";
+import { connect, importFile, saveMapping, saveVendorSecret } from "./actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: `Channels · ${PRODUCT.title}` };
+
+const input = "block h-11 w-full rounded-lg border border-input bg-surface px-3 text-[14px] text-ink";
+const label = "grid min-w-0 gap-1.5 text-[13px] font-medium text-ink";
+const go = cn(buttonVariants({ size: "default" }), "rounded-full px-5");
+const small = cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full px-3.5 text-[13px]");
+const mono = "font-mono text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]";
+const REPO = "https://github.com/alexandre-sarfati/supacrm";
+
+/** What became of an event, as the page says it. */
+const STATUS: Record<string, string> = { landed: "Landed", stranger: "To confirm", unmapped: "Waits for a mapping", skipped: "Left out" };
+const EXAMPLE = `{
+  "email": "data.customer.email",
+  "name": "data.customer.first_name + data.customer.last_name",
+  "at": "created_at",
+  "kind": "type",
+  "text": "data.message",
+  "externalId": "id",
+  "lines": { "*": { "channel": "chat", "outcome": "replied", "says": "Wrote in" } }
+}`;
+
+export default async function Channels({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const s = await channelsScreen((await cookies()).toString());
+  if ("redirect" in s) redirect(s.redirect);
+  const v = s.channels;
+  const said = paramsOf(await searchParams).get("said");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
+  const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
+  const now = new Date(v.at);
+  const at = (iso: string | null) => when(iso, v.workspace.timezone, now);
+  const address = (door: string, key: string | null) => `${origin}/in/${v.workspace.slug}/any/${door}${key ? `?key=${key}` : ""}`;
+  const landed = v.doors.reduce((sum, d) => sum + (d.counts.landed ?? 0), 0);
+
+  return (
+    <AppShell tab="channels">
+      <div className="mx-auto max-w-[920px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
+        <header className="pb-[var(--s-5)]">
+          <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">Channels <span className="font-normal text-ink-3">· if it has a webhook, it plugs in</span></h1>
+          <p className="mt-1.5 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">
+            Give each tool one address. Every reply, booking and call then lands on the right person, matched on their exact email, number or profile, never on a name alone. A new face waits for your yes, and only a message&apos;s first words are kept.
+          </p>
+          <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-1">
+            {[["connected", "Connected"], ["add", "Add a channel"], ["confirm", "To confirm"], ["import", "Import a file"]].map(([id, title]) => (
+              <a key={id} href={`#${id}`} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-[14px] text-ink-2 transition-colors hover:border-ink hover:text-ink pointer-coarse:py-2.5">{title}</a>
+            ))}
+          </nav>
+          {said && <p role="status" className="mt-4 rounded-xl bg-wash px-3.5 py-2.5 text-[14px] text-ink">{said}</p>}
+        </header>
+
+        <Section
+          id="connected"
+          title="Connected"
+          about="One address per channel. Paste it in the tool's webhook settings and you are done: the tool calls it by itself."
+          state={<StatePill on={v.doors.length > 0}>{v.doors.length ? `${n(v.doors.length)} ${v.doors.length === 1 ? "channel" : "channels"} · ${n(landed)} landed` : "None yet"}</StatePill>}
+        >
+          {v.doors.length === 0 && <p className={fine}>Nothing plugged in yet. Pick a tool below: it takes one paste.</p>}
+          {v.doors.map((d) => (
+            <article key={d.name} id={d.name} aria-labelledby={`${d.name}-title`} className="scroll-mt-20 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                <h3 id={`${d.name}-title`} className="flex items-center gap-3 text-[16px] font-medium text-ink">
+                  <Tile way={d.preset ?? d.name} size={36} />
+                  {d.vendor ?? d.name}
+                  {d.vendor && d.vendor.toLowerCase() !== d.name && <span className="ml-1.5 font-normal text-ink-3">{d.name}</span>}
+                </h3>
+                <StatePill on={Boolean(d.lastAt)}>{d.lastAt ? `Last event ${at(d.lastAt)}` : d.mapping ? "Waiting for a first event" : "No mapping yet"}</StatePill>
+              </div>
+              <p className="mt-2 text-[13px] text-ink-2">
+                {(["landed", "stranger", "unmapped", "skipped"] as const).filter((k) => d.counts[k]).map((k) => `${n(d.counts[k]!)} ${STATUS[k]!.toLowerCase()}`).join(" · ") || "Nothing received yet."}
+              </p>
+
+              <div className="mt-3.5 space-y-4">
+                <Part title="Address" about={v.member ? "Treat it like a password: whoever has this address can push to this channel, and only this one." : "Sign in as yourself to see the full address."}>
+                  <CopyLine text={address(d.name, d.key)} label={`${d.name}'s address`} />
+                  {d.setup.length > 0 && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">How to point {d.vendor} at it</summary>
+                      <ol className={cn(fine, "mt-1.5 list-decimal space-y-0.5 pl-5")}>{d.setup.map((step) => <li key={step}>{step}</li>)}</ol>
+                      {d.docs && <p className={cn(fine, "mt-1.5")}><a href={`${REPO}/blob/main/docs/channels/${d.docs}.md`} target="_blank" rel="noreferrer" className="underline">The whole page for {d.vendor}</a></p>}
+                    </details>
+                  )}
+                </Part>
+
+                {(d.handshake === "zoom" || d.signature === "standard-webhooks") && v.member && (
+                  <Part title="The tool's own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
+                    <form action={saveVendorSecret} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <input type="hidden" name="name" value={d.name} />
+                      <label className={label}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : "whsec_…"} /></label>
+                      <button className={small}>Save</button>
+                    </form>
+                  </Part>
+                )}
+
+                <details open className="group rounded-xl border border-line">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-[14px] font-medium text-ink-2 hover:text-ink">What came in{v.member ? ", and the mapping" : ""}<span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span></summary>
+                  <div className="space-y-4 border-t border-line p-4">
+                <Part title={`Last ${d.last.length || ""} received`.replace("  ", " ")} about={d.last.length ? "What the mapping read in each, and what became of it." : undefined}>
+                  {d.last.length ? (
+                    <ul aria-label={`Last events of ${d.name}`} className={list}>
+                      {d.last.map((e) => (
+                        <li key={e.externalId} className="px-4 py-3">
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            <span className="min-w-0 text-[13.5px] text-ink">
+                              <span className="font-medium">{STATUS[e.status] ?? e.status}</span>
+                              {e.person && <> on <Link href={`/pipeline?p=${encodeURIComponent(e.person)}`} className="underline decoration-line underline-offset-2 hover:decoration-ink">{e.read?.name ?? e.read?.email ?? e.person}</Link></>}
+                              {!e.person && e.read && (e.read.name ?? e.read.email ?? e.read.phone ?? e.read.handle) && <span className="text-ink-2"> · {e.read.name ?? e.read.email ?? e.read.phone ?? e.read.handle}</span>}
+                            </span>
+                            <span className="text-[13px] text-ink-2">{at(e.at)}</span>
+                          </div>
+                          {e.read?.line && <p className="mt-0.5 text-[13px] text-ink-2">{e.read.line.channel} · {e.read.line.note}</p>}
+                          {e.why && <p className="mt-0.5 text-[13px] text-ink-3">{e.why}</p>}
+                          {e.read && (
+                            <p className="mt-1 text-[13px] text-ink-3">
+                              {[["email", e.read.email], ["phone", e.read.phone], ["linkedin", e.read.linkedin], ["handle", e.read.handle], ["kind", e.read.kind], ["at", e.read.at]].filter(([, val]) => val).map(([k, val]) => `${k}: ${val}`).join(" · ")}
+                            </p>
+                          )}
+                          {e.body && (
+                            <details className="mt-1.5">
+                              <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">The payload as it came</summary>
+                              <pre className={cn(mono, "mt-1.5 max-h-72 overflow-auto rounded-lg bg-wash p-3 whitespace-pre-wrap")}>{pretty(e.body)}</pre>
+                            </details>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={fine}>Nothing yet. Send a test event from the tool: it shows up here in seconds.</p>
+                  )}
+                </Part>
+
+                {v.member && (
+                  <Part title="Mapping" about={<>Where the payload says who, when and what. Don&apos;t write it by hand: once an event is in, ask your assistant to &ldquo;map the {d.name} channel&rdquo;. <a href={`${REPO}/blob/main/docs/channels/README.md#a-mapping`} target="_blank" rel="noreferrer" className="underline">How a mapping is written</a></>}>
+                    <form action={saveMapping} className="space-y-2.5">
+                      <input type="hidden" name="name" value={d.name} />
+                      <label className="block">
+                        <span className="sr-only">Mapping of {d.name}, as JSON</span>
+                        <textarea name="mapping" rows={d.mapping ? Math.min(18, JSON.stringify(d.mapping, null, 2).split("\n").length + 1) : 10} spellCheck={false} required defaultValue={d.mapping ? JSON.stringify(d.mapping, null, 2) : EXAMPLE} className="block w-full rounded-xl border border-input bg-surface px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink" />
+                      </label>
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><button className={small}>Save mapping</button>{!d.mapping && <span className="text-[13px] text-ink-3">An example: replace the paths with your payload&apos;s.</span>}</p>
+                    </form>
+                  </Part>
+                )}
+                  </div>
+                </details>
+              </div>
+            </article>
+          ))}
+        </Section>
+
+        <Section id="add" title="Add a channel" about="These tools work out of the box. Any other tool with a webhook works too: name it, send one event, and let your assistant map it.">
+          {v.member ? (
+            <>
+              <Part title="Ready-made">
+                <ul aria-label="Ready-made channels" className="grid gap-2 sm:grid-cols-2">
+                  {v.presets.map((p) => (
+                    <li key={p.slug} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-[border-color,box-shadow] hover:border-ink/25 hover:shadow-[0_10px_30px_-22px_rgb(20_19_17/50%)]">
+                      <Tile way={p.slug} size={36} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14.5px] font-medium text-ink">{p.vendor}</span>
+                        <span className="block text-[13px] leading-[18px] text-ink-2">{p.lands}</span>
+                      </span>
+                      <form action={connect} className="shrink-0">
+                        <input type="hidden" name="name" value={p.slug} />
+                        <input type="hidden" name="preset" value={p.slug} />
+                        <button className={small} aria-label={`Connect ${p.vendor}`}>Connect</button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+                {v.presets.length === 0 && <p className={fine}>You plugged in every ready-made tool.</p>}
+              </Part>
+              <Part title="Any other tool" about="Zapier, Make, n8n, your own backend, a tool with a webhook setting: anything that can POST JSON.">
+                <form action={connect} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <label className={label}>Name<input name="name" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]*" className={input} placeholder="my-backend" autoComplete="off" /></label>
+                  <Submit>Create the channel</Submit>
+                </form>
+              </Part>
+            </>
+          ) : (
+            <p className={fine}>Sign in as yourself to add a channel.</p>
+          )}
+        </Section>
+
+        <Section
+          id="confirm"
+          title="To confirm"
+          about="New faces, and an email or number two people share. Nothing is guessed, so nothing was written about them. Ask your assistant to settle each one: somebody you know, somebody new, or nobody."
+          state={<StatePill on={v.toConfirm.length === 0}>{v.toConfirm.length ? `${n(v.toConfirm.length)} waiting` : "Nobody waiting"}</StatePill>}
+        >
+          {v.toConfirm.length > 0 && (
+            <ul aria-label="People to confirm" className={list}>
+              {v.toConfirm.map((t) => (
+                <li key={`${t.channel}:${t.email ?? t.linkedin ?? t.phone ?? t.handle}`} className="px-4 py-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <span className="min-w-0 text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{t.name ?? t.email ?? t.phone ?? t.linkedin ?? t.handle}</span>
+                    <span className="text-[13px] text-ink-2">{t.channel} · {n(t.events)} {t.events === 1 ? "event" : "events"} · last {at(t.last)}</span>
+                  </div>
+                  <p className="mt-0.5 text-[13px] text-ink-2 [overflow-wrap:anywhere]">{[t.email, t.phone, t.linkedin, t.handle && `handle ${t.handle}`].filter(Boolean).join(" · ")} · {t.why}</p>
+                  {t.lastLine && <p className="mt-0.5 text-[13px] text-ink-3">{t.lastLine}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <Section id="import" title="Import a file" about="Coming from another CRM? Drop the contacts export from HubSpot, Pipedrive, Salesforce, Attio or Apollo as it comes, or any CSV. Somebody you already have stays untouched, and nobody gets a message.">
+          {v.member ? (
+            <form action={importFile} className="space-y-3">
+              <input type="file" name="file" accept=".csv,text/csv" aria-label="The file" className="block w-full text-[14px] text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-[14px] file:font-semibold file:text-ink" />
+              <label className="block">
+                <span className="sr-only">Or paste the rows</span>
+                <textarea name="csv" rows={4} className="block w-full rounded-xl border border-input bg-surface px-3 py-2.5 font-mono text-[13px] text-ink" placeholder={"name,email,company\nJane Doe,jane@example.com,Example Ltd"} />
+              </label>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><Submit>Import my list</Submit><span className="text-[13px] text-ink-3">Up to {n(IMPORT_MAX)} rows a file. A row needs an email or a LinkedIn profile.</span></p>
+            </form>
+          ) : (
+            <p className={fine}>Sign in as yourself to import.</p>
+          )}
+        </Section>
+      </div>
+    </AppShell>
+  );
+}
+
+/** A payload shown indented when it is JSON, as it came otherwise. */
+function pretty(body: string): string {
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
