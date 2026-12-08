@@ -36,7 +36,9 @@ export type PeopleAction =
   | { do: "assign"; keys: string[]; owner: string }
   | { do: "move"; keys: string[]; to: string; channel: string }
   /** One person erased for good, from their panel: the door's own `forget`, the owner's alone. */
-  | { do: "forget"; keys: string[] };
+  | { do: "forget"; keys: string[] }
+  /** Two rows with one name, settled by a member: one person (`other` joins `key`), or two for good (`apart`). */
+  | { do: "same"; key: string; other: string; apart: boolean };
 export type PeopleResult = { ok: true; said: string } | { ok: false; message: string };
 
 const people = (count: number) => (count === 1 ? "1 person" : `${count} people`);
@@ -47,6 +49,13 @@ export async function peopleAct(cookie: string | null, a: PeopleAction, d: Db = 
   const c = who ? await ctxOf(d, who) : null;
   const me = c?.who.member;
   if (!c || !me) return { ok: false, message: c ? "You\u2019re on a read key. Sign in as yourself to change anything." : "Your session ended. Sign in again." };
+  if (a.do === "same") {
+    const because = a.apart ? "Two people, said on the board" : "Same person, said on the board";
+    const res = (await log(c.store, c.cfg, { person: a.key, merge: { from: a.other, because, ...(a.apart ? { apart: true as const } : {}) }, by: "human" }, me, now)) as { ok?: boolean; message?: string };
+    if (res.ok === false) return { ok: false, message: res.message ?? "The book refused it. Reload the page." };
+    await touched(c.w.id);
+    return { ok: true, said: a.apart ? "Two people: the book will not ask again." : "One person now: the two rows are joined." };
+  }
   const keys = [...new Set(a.keys.filter((k) => typeof k === "string" && k))];
   if (!keys.length) return { ok: false, message: "Select somebody first." };
   if (keys.length > BULK_MAX) return { ok: false, message: `${BULK_MAX} people at most at once.` };

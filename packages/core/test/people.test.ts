@@ -93,4 +93,15 @@ describe("the People page", () => {
     assert.deepEqual(rows.slice(1).map((r) => r.split(",").slice(0, 7).join(",")), ["Maya Okafor,maya@harborgoods.example,Harbor Goods,,Contacted,2030-01-15,Call about the pilot", "Tom Becker,tom@kesselworks.example,Kessel Works,,Meeting,,"]);
     assert.equal((await t.call("", "/view/people.csv")).status, 401);
   });
+
+  it("settles two rows with one name: one person, or two for good", async () => {
+    const t = await team();
+    const add = async (email: string) => ((await t.tool({ lead: { name: "Tom Becker", email } })) as { person?: string }).person!;
+    const [a, b, c] = [await add("tom@kessel.example"), await add("tom.becker@mail.example"), await add("t.becker@other.example")];
+    assert.equal((await peopleAct(t.reader, { do: "same", key: a, other: b, apart: false }, t.d)).ok, false);
+    assert.deepEqual(await peopleAct(t.alex, { do: "same", key: a, other: c, apart: true }, t.d), { ok: true, said: "Two people: the book will not ask again." });
+    assert.equal((await t.list("")).total, 3);
+    assert.deepEqual(await peopleAct(t.alex, { do: "same", key: a, other: b, apart: false }, t.d), { ok: true, said: "One person now: the two rows are joined." });
+    assert.deepEqual((await t.list("sort=name")).rows.map((r) => r.key).sort(), [a, c].sort());
+  });
 });

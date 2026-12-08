@@ -6,7 +6,7 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, decisionNote, namedBy, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote } from "@gtmsync/rules";
 import type { BriefBlock, BriefBlockId } from "@gtmsync/rules";
 import { held, NAMESAKES_SHOWN, whoOut } from "./ask.ts";
-import { COLLECTOR, loadPeople, readBook, touchOf } from "./people.ts";
+import { APART_FIELD, COLLECTOR, loadPeople, readBook, touchOf } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
 import { MERGE_PLAY } from "@gtmsync/db";
@@ -206,10 +206,11 @@ export const logInput = {
   merge: z
     .object({
       from: text.describe("The other row of the same human: its key, email address or LinkedIn profile address. Everything it holds moves to `person`."),
-      because: text.regex(/^[^\n]+$/).max(300).describe("The exact evidence that the two are one human, in one line: the same name and company, or the conversation that names both addresses."),
+      because: text.regex(/^[^\n]+$/).max(300).describe("The exact evidence that the two are one human, in one line: the same name and company, or the conversation that names both addresses. With `apart`: what says they are two."),
+      apart: z.literal(true).optional().describe("The two rows carry one name and are two people: nothing moves, and the book never asks about this pair again."),
     })
     .optional()
-    .describe("Two rows of the book are one human: `from` becomes `person`. Alone in its call."),
+    .describe("Two rows of the book are one human: `from` becomes `person`. Or, with `apart`, they are two people for good. Alone in its call."),
   forget: z.literal(true).optional().describe("Erase `person` from the book for good: who they are, everything said and done with them, their reminder, every email, number and profile. Only on the user's own explicit request to delete or forget that person, with `by: \"human\"`; alone in its call. It cannot be undone."),
   source: z
     .object({
@@ -410,6 +411,14 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     const from = await store.findPerson(args.merge.from);
     if (!from) return refuse("nobody", "Nobody in the book matches `merge.from`. Nothing was written.");
     if (from === known) return { ok: true, person: known, alreadyMerged: "The two are one person already: nothing was written." };
+    if (args.merge.apart) {
+      // Said on both rows, each keeping who it was already told apart from.
+      for (const [me, other] of [[known, from], [from, known]] as const) {
+        const held = (await store.facts(me)).find((f) => f.field === APART_FIELD)?.value?.split(" ").filter(Boolean) ?? [];
+        if (!held.includes(other)) await store.appendFact({ person: me, field: APART_FIELD, value: [...held, other].join(" "), source: args.merge.because, actor, by, at: now.toISOString() });
+      }
+      return { ok: true, person: known, apart: from, kept: "Two people: the book will not ask about this pair again." };
+    }
     return merge(store, known, from, args.merge.because, actor, by, now);
   }
   const source = args.signal?.source ?? BY_HAND;
@@ -616,7 +625,7 @@ export const LOG_DESCRIPTION = [
   "`offer`: a smaller step the owner said may be offered (name, amount, currency, `floor`, `validUntil`, `forObjections`), or `name: \"none\"` when he allows time with him only. Logged here it is a draft: the owner approves it himself on the board (`/approve?person=<key>`, signed in with Google) and only then may a brief say it. `approvedBy` is refused here, whoever calls (`human_only`). Never log an amount he did not say.",
   "`history`: how far one channel with somebody already in the book (a WhatsApp chat, a mailbox) was read, written by the kit's readers: the channel and its account (`<channel>:<our address or number>`), the last message read (`checkpoint`, its moment `through`), how many messages. What was said is never stored here: the brief reads the raw messages at use. The same checkpoint again writes nothing; a newer one stands in the person's answer under `channels`.",
   "`forget`: the user asks, in so many words, to delete or forget somebody (their right to be erased, a test row, a wrong person): `{\"person\": \"X\", \"forget\": true, \"by\": \"human\"}`. The person and everything the book holds about them is erased for good; one line with no personal data stays (when, which member). Only the workspace's owner; alone in its call. Never to tidy the story (`correct` does that) and never on a guess: several people under the name, and it is refused with the list.",
-  "`merge`: the book holds one human twice (two addresses, two accounts of the product). With `person`, the row that stays, `from` names the other and `because` the exact evidence (the same name and company, or a conversation that names both addresses; a name alike is not one). Everything `from` holds moves to `person`, its keys keep answering as `person`, and two product accounts stay two accounts on one person. `person`'s reminder stands; `from`'s only when `person` had none. Alone in its call; asked again, it changes nothing.",
+  "`merge`: the book holds one human twice (two addresses, two accounts of the product). With `person`, the row that stays, `from` names the other and `because` the exact evidence (the same name and company, or a conversation that names both addresses; a name alike is not one). Everything `from` holds moves to `person`, its keys keep answering as `person`, and two product accounts stay two accounts on one person. `person`'s reminder stands; `from`'s only when `person` had none. Alone in its call; asked again, it changes nothing. With `apart: true` the two rows that carry one name are two people: nothing moves, and what needs a hand never lists the pair again.",
   "`signal`: what they did outside the product, with its date. It may be given with `person` as well as with `lead`. Any `kind` is kept. A payment is `kind: \"payment\"` with `amount` and `currency`: it is what \"who paid\" reads.",
   "`contact`: ways to reach them a source saw (a phone, an email, a LinkedIn profile, a site), each with its source, its moment, the message it was read in and how sure the match is. A point read under their own identity is `sure`, from strong context `likely`; a match only by a name or a group is `suggested`, and waits for the user (he answers with the same point as `sure`, or `wrong`, and `by: \"human\"`). A point never merges two people; one somebody else holds is shown to the user. Never from a paid lookup.",
   "SUPPORT IS NOT SALES. `support`: somebody asks for help (a question, a bug, a how-to, a cancel or a refund): what they asked in one line, the channel, `since`, who waits (`waitingOn`: `us` or `them`), the severity, its `kind`, and `owed` when we owe them a refund or a promise. To open a request: `askedBy: \"customer\"` and `proof`, their own message (when, which channel); what we noticed ourselves is never a request (refused `not_asked`), and a closed request opens again only by a message of theirs written after the close (refused `closed`). It is one line of its own, never a sales line. Log it again with the other `waitingOn` when we answer or they come back: the request moves, at `since`, or now when `since` is left out (with no `since`, a request that already waits on the same side is left as it is). It is accepted for anybody and never refused by the holdout. They leave the short list and the board for the Support tab while the request is open, however long it waits.",

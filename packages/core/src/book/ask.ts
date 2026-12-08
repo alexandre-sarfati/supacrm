@@ -98,7 +98,7 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
       return deal ? [{ r, deal, next: nextActionOf(mine) }] : [];
     })
     .sort((a, b) => b.deal.silentDays - a.deal.silentDays);
-  const broken = brokenInvariants({ rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
   const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
   // SUPPORT IS NOT SALES: whoever has a request open is off the list and its counts, under a key of their own.
   // Without a ranking of its own a workspace does not tell customers apart: every open request is in the lane.
@@ -346,7 +346,7 @@ async function askSupport(store: Store, cfg: Config, now: Date) {
 async function askRepair(store: Store, cfg: Config, now: Date) {
   const book = await readBook(store, cfg, now);
   const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
-  const broken = brokenInvariants({ rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
   const counts: Record<string, number> = {};
   for (const b of broken) counts[b.invariant] = (counts[b.invariant] ?? 0) + 1;
   return { note: FENCE_NOTE, today: dayOf(now), count: broken.length, counts, items: broken.map((b) => ({ ...b, who: fence(b.who), title: INVARIANT_WORDS[b.invariant], link: personUrl(cfg.boardUrl, b.key) })) };

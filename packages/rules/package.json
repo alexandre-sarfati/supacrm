@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "description": "The pure rules (stage, fit, score, short list, plays, deals, board, invariants), the feed's contract, the fence and the product's one name. No I/O.",
-  "exports": { ".": "./src/index.ts", "./feed": "./src/feed.ts", "./fence": "./src/fence.ts", "./product": "./src/product.ts" },
+  "exports": { ".": "./src/index.ts", "./feed": "./src/feed.ts", "./fence": "./src/fence.ts", "./twin": "./src/twin.ts", "./product": "./src/product.ts" },
   "dependencies": {}
 }

@@ -43,8 +43,11 @@ export const touchOf = (t: TouchRow): Touch => ({
   ...(t.by === COLLECTOR ? { collected: true as const } : {}),
 });
 
+/** The fact that holds the keys a person said are somebody else than this row, a space between two. */
+export const APART_FIELD = "not_same_as";
+
 /** What the book knows of one person beyond the rules' facts: where they were seen, and what their sources said. */
-type PersonExtra = { sources: string[]; firstSeenAt: Date | null; said: { source: string; facts: unknown }[]; extra: Record<string, unknown>; otherAccounts: OtherAccount[]; merged: string[]; /** Their photo: the workspace's own small copy (`log` `facts.avatar`), as an address a page loads. Null when none is kept, or their profile shows none. */ avatar: string | null };
+type PersonExtra = { sources: string[]; firstSeenAt: Date | null; said: { source: string; facts: unknown }[]; extra: Record<string, unknown>; otherAccounts: OtherAccount[]; merged: string[]; /** The rows a person said are somebody else, whatever their name (`merge` with `apart`). */ apart: string[]; /** Their photo: the workspace's own small copy (`log` `facts.avatar`), as an address a page loads. Null when none is kept, or their profile shows none. */ avatar: string | null };
 /** A second account of the product held by the same human (merged by hand): shown, never ranked. */
 type OtherAccount = { id: string; email: string | null; paying: boolean; inTrial: boolean; mrrEur: number; lastActiveAt: string | null };
 
@@ -126,6 +129,7 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       avatar: corrected.get("avatar")?.startsWith("/static/") ? fileUrl(corrected.get("avatar")!) : null,
       extra: feed?.extra ?? {},
       otherAccounts: accounts.filter((a) => a !== main).map(({ row, feed: f }) => ({ id: row.source_id, email: f.identity.email, paying: f.paying, inTrial: f.inTrial, mrrEur: f.money.mrrEur, lastActiveAt: f.usage.lastActiveAt })),
+      apart: (corrected.get(APART_FIELD) ?? "").split(" ").filter(Boolean),
       merged: (merges.get(key) ?? []).map((t) => `${t.at.slice(0, 10)}: ${t.note ?? ""}`).reverse(),
     });
   }

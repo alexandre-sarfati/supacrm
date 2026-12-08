@@ -74,7 +74,8 @@ export type BoardView = {
   entrances: { id: Entrance; title: string; count: number }[];
   /** Whoever owns a card, in the book's own order. */
   owners: OwnerView[];
-  broken: { invariant: Invariant; title: string; key: string; who: string; detail: string }[] | null;
+  /** `other`: the second row of a `maybe_same` item, the one a "Same person" press merges into `key`. */
+  broken: { invariant: Invariant; title: string; key: string; who: string; detail: string; other?: string }[] | null;
   found: FoundView[] | null;
 };
 
@@ -219,7 +220,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     const shown = col.shown.map(({ row, last, accepted }): EndLineView => ({ key: row.key, name: nameOf(row), stage: row.stage === "churned" || row.stage === "trial_ended" ? words.stage(row.stage) : null, last: last ? done(last) : null, amount: accepted ? proposalAmount(accepted) : row.mrrEur > 0 ? eur(row.mrrEur) : null }));
     return { title: words.columns[id].title, count: col.count, sum: sumWords(col.shown.map((c) => (c.accepted ? { currency: c.accepted.currency, amount: c.accepted.amount, per: c.accepted.per } : { currency: "EUR", amount: c.row.mrrEur }))), shown, rest: col.rest.map(line) };
   };
-  const broken = brokenInvariants({ rows, touchesOf: (key) => everyTouch.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), follow: new Set(Object.keys(cfg.follow ?? {})), support: supportSideOf(book, now), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows, touchesOf: (key) => everyTouch.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), follow: new Set(Object.keys(cfg.follow ?? {})), support: supportSideOf(book, now), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
   const owning = new Set(all.map((c) => c.owner));
   const found = (row: PipelineRow): FoundView => ({ key: row.key, name: nameOf(row), detail: [row.company, words.why(row.why)].filter(Boolean).join(" · ") });
 

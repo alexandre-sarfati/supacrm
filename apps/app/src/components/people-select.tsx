@@ -171,3 +171,17 @@ export function SavedViews({ here, filtered }: { /** This list's address, the op
     </div>
   );
 }
+
+/** TWO ROWS WITH ONE NAME, settled in one press: the same person (the rows are joined), or two people (never asked again). */
+export function SamePerson({ act, k, other, locked }: { act: (a: PeopleAction) => Promise<PeopleResult>; k: string; other: string; /** A read key's browser changes nothing. */ locked: boolean }) {
+  const [busy, start] = useTransition();
+  const [said, setSaid] = useState<PeopleResult | null>(null);
+  const run = (apart: boolean) => start(async () => setSaid(await act({ do: "same", key: k, other, apart })));
+  if (said) return <span role="status" className="same-said" data-bad={said.ok ? undefined : ""}>{said.ok ? said.said : said.message}</span>;
+  return (
+    <span className="same">
+      <button type="button" disabled={busy || locked} title={locked ? "You\u2019re on a read key. Sign in as yourself to change anything." : "Join the two rows: everything the second holds moves to this one"} onClick={() => run(false)}>Same person</button>
+      <button type="button" disabled={busy || locked} data-quiet="" title={locked ? undefined : "They are two people: the book never asks about this pair again"} onClick={() => run(true)}>Two people</button>
+    </span>
+  );
+}

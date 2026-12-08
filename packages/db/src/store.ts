@@ -3,6 +3,7 @@ import pg from "pg";
 import type { PoolClient } from "pg";
 import { fence } from "@gtmsync/rules/fence";
 import type { Feed, FeedPerson } from "@gtmsync/rules/feed";
+import { nameKey, sameHuman } from "@gtmsync/rules/twin";
 import { reader } from "./pool.ts";
 import type { Db } from "./pool.ts";
 import { BOOK_TABLES } from "./schema.ts";
@@ -31,6 +32,8 @@ export type RecordRow = { source: string; source_id: string; person: string; kin
 type SignalRow = { seq: number; person: string; kind: string; source: string; at: string; count: number | null; detail: string | null; external_id: string; amount: string | null; currency: string | null };
 export type TouchRow = { seq: number; key: string; person: string; play: string; channel: string; outcome: string; note: string | null; owner: string; actor: string; by: string; at: string; written_at: string | null; external_id: string | null; supersedes: number | null; removed: number; logged_at: string };
 type BriefRow = { seq: number; person: string; blocks: string; actor: string; by: string; model: string | null; at: string };
+/** The accented Latin letters a name is compared without, and what each one reads as. */
+const ACCENTS = ["àáâãäåçèéêëìíîïñòóôõöùúûüýÿÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ", "aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY"] as const;
 export type FactRow = { seq: number; person: string; field: string; value: string | null; source: string | null; actor: string; by: string; at: string };
 export type ContactRow = { seq: number; person: string; kind: string; value: string; source: string; external_id: string; confidence: string; detail: string | null; seen_at: string; actor: string; by: string };
 export type HistoryRow = { seq: number; person: string; channel: string; account: string; checkpoint: string; through: string; since: string | null; messages: number; logged_at: string };
@@ -278,6 +281,19 @@ export class Store {
     });
   }
 
+  // The candidates are found by the name without its accents (the usual Latin ones); `sameHuman` then decides.
+  /** Who the book already holds under this record's full name at this record's company, an account first: the row a new record is attached to. */
+  private async twinOf(r: { source: string; sourceId: string; email: string | null; linkedin: string | null; data: unknown }): Promise<string | undefined> {
+    const d = r.data as { name?: unknown; company?: unknown; identity?: { name?: unknown; company?: unknown } };
+    const str = (v: unknown) => (typeof v === "string" ? v : null);
+    const me = { name: str(d.identity?.name ?? d.name), company: str(d.identity?.company ?? d.company), email: r.email, linkedin: r.linkedin };
+    if (!nameKey(me.name)) return undefined;
+    const rows = await this.q<{ person: string; name: string | null; company: string | null; email: string | null; linkedin: string | null }>`SELECT person, name, company, email, linkedin FROM
+      (SELECT person, kind, first_seen_at, seq, source, source_id, email, linkedin, coalesce(data->'identity'->>'name', data->>'name') AS name, coalesce(data->'identity'->>'company', data->>'company') AS company FROM record WHERE workspace_id=${this.workspace}) x
+      WHERE lower(translate(name, ${ACCENTS[0]}, ${ACCENTS[1]}))=lower(translate(${me.name}::text, ${ACCENTS[0]}, ${ACCENTS[1]})) AND NOT (source=${r.source} AND source_id=${r.sourceId}) ORDER BY kind='account' DESC, first_seen_at, seq`;
+    return rows.find((row) => sameHuman(me, row))?.person;
+  }
+
   private async upsertRecord(r: { source: string; sourceId: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; phone: string | null; accountRef: string | null; data: unknown; hash?: string; key?: string; firstSeenAt?: string; updatedAt?: string }, nowIso: string): Promise<string> {
     const w = this.workspace;
     const held = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND source=${r.source} AND source_id=${r.sourceId}`)[0];
@@ -286,6 +302,8 @@ export class Store {
       value ? (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND ${raw(column)}=${value} AND NOT (source=${r.source} AND source_id=${r.sourceId}) ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`)[0]?.person : undefined;
     const linked = r.accountRef ? await this.findPerson(r.accountRef) : null;
     let known = linked ?? (await same("email", r.email)) ?? (await same("linkedin", r.linkedin)) ?? (await same("phone", r.phone));
+    // Nobody holds one of their handles: the same full name at the same company is still the same human (`rules/twin.ts`).
+    if (!known && !held) known = await this.twinOf(r);
     // Two accounts of one product stay two people, whatever they share: each has its own money and its own use.
     if (known && r.kind === "account" && (await this.q`SELECT 1 FROM record WHERE workspace_id=${w} AND person=${known} AND kind='account' AND source=${r.source} AND source_id<>${r.sourceId} LIMIT 1`).length) known = undefined;
     let person = held?.person ?? known ?? (await this.newPerson(r.key, nowIso));
@@ -313,7 +331,8 @@ export class Store {
   async saveFeed(feed: Feed, nowIso: string): Promise<{ people: number; changed: number }> {
     return this.tx(async () => {
       const w = this.workspace;
-      type Row = { source: string; source_id: string; person: string; kind: string; email: string | null; linkedin: string | null; phone: string | null; hash: string | null; first_seen_at: string; seq: number };
+      type Row = { source: string; source_id: string; person: string; kind: string; email: string | null; linkedin: string | null; phone: string | null; hash: string | null; first_seen_at: string; seq: number; name: string | null; company: string | null };
+      const named = new Map<string, Row[]>();
       let rows: Row[] = [];
       let people = new Set<string>();
       const at = new Map<string, Row>();
@@ -322,11 +341,13 @@ export class Store {
       const index = (r: Row) => {
         at.set(`${r.source}\n${r.source_id}`, r);
         for (const column of KEYS) if (r[column]) by[column].get(r[column])?.push(r) ?? by[column].set(r[column], [r]);
+        const k = nameKey(r.name);
+        if (k && !named.get(k)?.includes(r)) named.get(k)?.push(r) ?? named.set(k, [r]);
       };
       const load = async () => {
-        rows = await this.q<Row>`SELECT source, source_id, person, kind, email, linkedin, phone, hash, first_seen_at, seq FROM record WHERE workspace_id=${w}`;
+        rows = await this.q<Row>`SELECT source, source_id, person, kind, email, linkedin, phone, hash, first_seen_at, seq, coalesce(data->'identity'->>'name', data->>'name') AS name, coalesce(data->'identity'->>'company', data->>'company') AS company FROM record WHERE workspace_id=${w}`;
         people = new Set((await this.q<{ id: string }>`SELECT id FROM person WHERE workspace_id=${w}`).map((r) => r.id));
-        at.clear(), by.email.clear(), by.linkedin.clear(), by.phone.clear();
+        at.clear(), by.email.clear(), by.linkedin.clear(), by.phone.clear(), named.clear();
         rows.forEach(index);
       };
       await load();
@@ -357,6 +378,9 @@ export class Store {
         changed++;
         const [email, linkedin, phone] = [lower(p.identity.email), linkedinSlug(p.identity.linkedinUrl), phoneOf(p.extra?.phone, p.identity.country)];
         let known = same("email", email, held) ?? same("linkedin", linkedin, held) ?? same("phone", phone, held);
+        // A new account nobody's handle names: the same full name at the same company is the same human (`rules/twin.ts`).
+        const me = { name: p.identity.name, company: p.identity.company, email, linkedin };
+        if (!known && !held) known = (named.get(nameKey(me.name) ?? "") ?? []).find((r) => sameHuman(me, r))?.person;
         if (known && rows.some((r) => r.person === known && r.kind === "account" && r.source === feed.source && r.source_id !== p.id)) known = undefined;
         // Two people become one, or an id the feed gives twice: the one-row door, then the index read again.
         if ((held && known && known !== held.person) || seen.has(p.id)) {
@@ -380,10 +404,10 @@ export class Store {
         // The index as the next account must see it.
         if (held) {
           for (const column of KEYS) if (held[column]) by[column].set(held[column], by[column].get(held[column])!.filter((r) => r !== held));
-          Object.assign(held, { person, kind: "account", email, linkedin, phone: phone ?? held.phone, hash });
+          Object.assign(held, { person, kind: "account", email, linkedin, phone: phone ?? held.phone, hash, name: p.identity.name, company: p.identity.company });
           index(held);
         } else {
-          const row: Row = { source: feed.source, source_id: p.id, person, kind: "account", email, linkedin, phone, hash, first_seen_at: nowIso, seq: ++seq };
+          const row: Row = { source: feed.source, source_id: p.id, person, kind: "account", email, linkedin, phone, hash, first_seen_at: nowIso, seq: ++seq, name: p.identity.name, company: p.identity.company };
           rows.push(row);
           index(row);
         }

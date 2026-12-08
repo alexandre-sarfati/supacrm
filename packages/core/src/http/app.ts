@@ -82,6 +82,8 @@ export type Ctx = { d: Db; store: Store; cfg: Config; who: Caller; slug: string;
 
 const readOnly = () => json({ error: "read_only", message: "This is a read key: it reads the views and the board. The tools need a member's personal key (bk_…) or a sign-in." }, 403);
 const denied = () => new Response(null, { status: 401, headers: { "www-authenticate": "Bearer" } });
+/** Refused at a door, with why: whoever points a tool at an address reads the answer in that tool's delivery log. */
+const shut = () => new Response(JSON.stringify({ error: "unauthorized", message: "This address needs its key, or the tool's own signature. Copy the whole address, key included, from the Channels page." }), { status: 401, headers: { "www-authenticate": "Bearer", "content-type": "application/json" } });
 /** What a tool that signs the Standard Webhooks way sends beside the body. */
 const signatureOf = (req: Request) => ({ id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") });
 const bearerOf = (req: Request) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
@@ -291,7 +293,7 @@ function nestsPast(body: unknown, max: number): boolean {
  */
 async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: string): Promise<Response> {
   const secret = DOOR_NAME.test(channel) ? await doorsSecret(d, w.id, false) : null;
-  if (!secret) return denied();
+  if (!secret) return shut();
   const raw = await req.text();
   if (Buffer.byteLength(raw) > ANY_BODY_MAX) return json({ error: "too_large" }, 413);
   const key = doorKey(secret, channel);
@@ -301,9 +303,9 @@ async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: 
   const store = new Store(d, w.id);
   const theirs = presetOf((await store.door(channel))?.preset ?? channel)?.signature === "standard-webhooks" ? (await secrets(d, w.id))[vendorSecretName(channel)] : undefined;
   if (theirs) {
-    if (!signedBy(theirs, signatureOf(req), raw, new Date())) return denied();
-    if (given && !same(given, key)) return denied();
-  } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return denied();
+    if (!signedBy(theirs, signatureOf(req), raw, new Date())) return shut();
+    if (given && !same(given, key)) return shut();
+  } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return shut();
   let body: unknown;
   try {
     body = JSON.parse(raw);

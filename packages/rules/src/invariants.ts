@@ -21,10 +21,11 @@ import { focusOf } from "./focus.ts";
 import { unsettledDebtOf, workingHours, WORKING_DAY_HOURS } from "./support.ts";
 import type { SupportRequest } from "./support.ts";
 import { sideOf } from "./follow.ts";
+import { nameKey } from "./twin.ts";
 import { closedOf, nextActionOf } from "./touches.ts";
 import type { Priority, Score, Stage, Touch } from "./types.ts";
 
-export const INVARIANTS = ["no_brief", "no_next_action", "deal_no_next_step", "overdue", "not_an_owner", "misfiled", "inbound_unanswered", "request_no_owner", "both_lanes", "debt_unsettled"] as const;
+export const INVARIANTS = ["no_brief", "no_next_action", "deal_no_next_step", "overdue", "not_an_owner", "misfiled", "inbound_unanswered", "request_no_owner", "both_lanes", "debt_unsettled", "maybe_same"] as const;
 export type Invariant = (typeof INVARIANTS)[number];
 
 export const INVARIANT_WORDS: Record<Invariant, string> = {
@@ -38,10 +39,11 @@ export const INVARIANT_WORDS: Record<Invariant, string> = {
   request_no_owner: "Support request with no owner",
   both_lanes: "In support and in sales at once",
   debt_unsettled: "Request closed with a refund or promise not settled",
+  maybe_same: "Two rows with one name",
 };
 
 /** What is broken in a workspace with no ranking of its own (no short list, no brief): what needs a hand whatever the trade. The ask tool and the board both read it. */
-export const PLAIN_BROKEN: ReadonlySet<Invariant> = new Set(["overdue", "deal_no_next_step", "request_no_owner", "debt_unsettled"]);
+export const PLAIN_BROKEN: ReadonlySet<Invariant> = new Set(["overdue", "deal_no_next_step", "request_no_owner", "debt_unsettled", "maybe_same"]);
 
 /**
  * A next line that reads as an answer, a fix, a new booking or money back OWED to them, not as a sale. Words, on
@@ -56,7 +58,8 @@ const readsAsOwed = (line: string | null) => line !== null && OWED.test(line.rep
 /** A next action is broken once this many days past its due day. */
 const OVERDUE_DAYS = 2;
 
-export type Broken = { invariant: Invariant; key: string; who: string; detail: string };
+/** `other`: the second row an item is about (`maybe_same`: the row that would become `key`). */
+export type Broken = { invariant: Invariant; key: string; who: string; detail: string; other?: string };
 
 type Row = { key: string; stage: Stage; priority: Priority; score: Pick<Score, "total">; name: string | null; company: string | null; email: string | null };
 
@@ -77,9 +80,29 @@ export function brokenInvariants(o: {
   support?: (key: string) => { verified: boolean; open: SupportRequest | null; lines: readonly Touch[] } | undefined;
   /** The members the team only follows: their people are owed no brief and no plan of ours, and a follow line is never late. */
   follow?: ReadonlySet<string>;
+  /** The rows a person said are somebody else than this one, whatever their name: never asked again. */
+  apart?: (key: string) => readonly string[];
   now: Date;
   timeZone: string;
 }): Broken[] {
+  const whoOf = (r: Row) => [r.name, r.company].filter(Boolean).join(", ") || r.email || "unknown";
+  // One full name on two rows, at least one of them somebody we talk with: one human or two is a person's call.
+  // Asked on the row that holds more lines (the one that would stay), about each other row once.
+  const named = new Map<string, Row[]>();
+  for (const r of o.rows) {
+    const k = nameKey(r.name);
+    if (k) named.get(k)?.push(r) ?? named.set(k, [r]);
+  }
+  const twins = new Map<string, Row[]>();
+  for (const group of named.values()) {
+    if (group.length < 2) continue;
+    const byLines = [...group].sort((a, b) => o.touchesOf(b.key).length - o.touchesOf(a.key).length);
+    for (const [i, a] of byLines.entries())
+      for (const b of byLines.slice(i + 1)) {
+        if (!o.touchesOf(a.key).length || o.apart?.(a.key).includes(b.key) || o.apart?.(b.key).includes(a.key)) continue;
+        twins.get(a.key)?.push(b) ?? twins.set(a.key, [b]);
+      }
+  }
   const closed = new Set(o.rows.filter((r) => closedOf([...o.touchesOf(r.key), ...(o.support?.(r.key)?.lines ?? [])])).map((r) => r.key));
   const focus = focusOf(o.rows, o.touchesOf, o.now, closed);
   const today = localDay(o.now, o.timeZone);
@@ -111,7 +134,8 @@ export function brokenInvariants(o: {
       debt !== null && ["debt_unsettled", `the request of ${day(debt.since)} was resolved on ${day(debt.closedAt)} with a refund or a promise owed: pay or keep it, log the request again with owed, then resolved with settled`],
     ];
     // Who, in the words we hold: name and company, else the email address.
-    const who = [r.name, r.company].filter(Boolean).join(", ") || r.email || "unknown";
-    return found.flatMap((f) => (f ? [{ invariant: f[0], key: r.key, who, detail: f[1] }] : []));
+    const who = whoOf(r);
+    const same = (twins.get(r.key) ?? []).map((b): Broken => ({ invariant: "maybe_same", key: r.key, who, other: b.key, detail: `the same name as ${[whoOf(b), b.email].filter((x, i, all) => x && all.indexOf(x) === i).join(", ")} (${b.key}): one human, merge them (\`merge\` with \`from\`); two people, say so once (\`merge\` with \`apart: true\`)` }));
+    return [...found.flatMap((f): Broken[] => (f ? [{ invariant: f[0], key: r.key, who, detail: f[1] }] : [])), ...same];
   });
 }

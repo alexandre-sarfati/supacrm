@@ -504,6 +504,14 @@ html[data-theme="dark"] .check:checked, html[data-theme="dark"] .check:indetermi
 
 @media (min-width: 900px) { .toolbar.wraps { flex-wrap: wrap; overflow: visible; } }
 
+.same { display: inline-flex; flex: none; gap: 4px; padding-right: 4px; }
+.same button { height: 26px; padding: 0 9px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--color-line); background: var(--color-surface); font-size: 12.5px; font-weight: 500; color: var(--color-ink); white-space: nowrap; }
+.same button:hover { box-shadow: inset 0 0 0 1px var(--color-input); }
+.same button[data-quiet] { box-shadow: none; background: none; color: var(--color-ink-2); } .same button[data-quiet]:hover { background: rgb(from var(--color-ink) r g b / 5%); color: var(--color-ink); }
+.same button:disabled { opacity: .5; cursor: not-allowed; }
+.same-said { flex: none; padding-right: 8px; font-size: 12.5px; color: var(--color-ink-2); } .same-said[data-bad] { color: var(--color-destructive); }
+@media (pointer: coarse) { .same button { height: 36px; } }
+
 /* A quiet button in a toolbar. */
 .tool-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 10px; border-radius: 7px; box-shadow: 0 0 0 1px var(--color-line); background: var(--color-surface); font-size: 13px; font-weight: 500; color: var(--color-ink-2); white-space: nowrap; transition: box-shadow .12s, color .12s; }
 .tool-btn:hover { box-shadow: 0 0 0 1px var(--color-input); color: var(--color-ink); }

@@ -1,3 +1,5 @@
+import { act } from "@/app/people/actions";
+import { SamePerson } from "./people-select";
 import { ArrowRight, ChevronDown, Search, Users } from "lucide-react";
 import type { BoardView, CardView, EndLineView, LineView } from "@gtmsync/core/view/board";
 import type { BookRow } from "@gtmsync/core/view/book";
@@ -259,7 +261,12 @@ export function Board({ board, q, me, c, setup = "" }: { board: BoardView; q: Pa
           {board.broken && (
             <>
               {!board.broken.length && <p className="px-2 py-1.5 text-[13px] text-ink-3">Nothing to repair.</p>}
-              {board.broken.map((b, i) => <Line key={`${b.key}-${i}`} k={b.key} name={b.who} detail={`${b.title}: ${b.detail}`} c={c} />)}
+              {board.broken.map((b, i) => (
+                <div key={`${b.key}-${i}`} className="flex items-center gap-1">
+                  <div className="min-w-0 flex-1"><Line k={b.key} name={b.who} detail={`${b.title}: ${b.detail}`} c={c} /></div>
+                  {b.invariant === "maybe_same" && b.other && <SamePerson act={act} k={b.key} other={b.other} locked={!me} />}
+                </div>
+              ))}
             </>
           )}
         </div>
