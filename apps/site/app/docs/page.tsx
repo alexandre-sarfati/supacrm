@@ -8,7 +8,7 @@ import { DocsToc } from "@/components/pages/docs-toc";
 import { ASSISTANTS, SETUP_LINE } from "@/lib/install";
 import { BEREACH_PAIRING, channelPage, channelPath, updatedLine } from "@/lib/channel-pages";
 import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, pageMetadata } from "@/lib/pages";
-import { CONTACT, CONTACT_LABEL, ISSUES_URL, LICENSE, MCP_URL, REPO_PUBLIC, REPO_URL } from "@/lib/site";
+import { CONTACT, CONTACT_LABEL, ISSUES_URL, LICENSE, LISTINGS, MCP_URL, REPO_PUBLIC, REPO_URL } from "@/lib/site";
 
 // THE DOCS, short until the repo opens (then its README is the full guide): what supacrm is in two sentences, the setup
 // line, then the MCP added by hand in each assistant (the same lines as the setup window's, lib/install.ts), how to tell
@@ -130,6 +130,7 @@ export default function Docs() {
               <h2 className="headline"><small>Or</small>Add the MCP server by hand</h2>
               <p className={P}>supacrm is a remote MCP server at this address. Your assistant opens a sign-in page the first time: continue with Google, or get a link by email. The first sign-in creates your workspace.</p>
               <CodeBlock code={MCP_URL} label="The MCP server's address" />
+              <p className={P}>The same server is listed in {LISTINGS.map((l, i) => <span key={l.url}>{i === 0 ? "" : i === LISTINGS.length - 1 ? " and " : ", "}<a href={l.url} className={A}>{l.name}</a></span>)}.</p>
               <ul className="docs-ai">
                 {ASSISTANTS.map((a) => (
                   <li key={a.id} id={a.id}>
@@ -174,7 +175,7 @@ export default function Docs() {
               <CodeBlock code={SELF_HOST} label="In the repo" />
               <p className={P}>Then point your assistant at localhost:3405/mcp, with the key the last but one line printed.</p>
               <p className={P}>
-                {REPO_PUBLIC ? <>Every step is in the <a href={REPO_URL} className={A}>README</a>.</> : "The repo opens soon; its README holds every step."} Stuck? {REPO_PUBLIC ? <>Open an <a href={ISSUES_URL} className={A}>issue</a>, or contact us through </> : "Contact us through "}<a href={CONTACT} className={A}>{CONTACT_LABEL}</a>. Not sure it fits your team? Read <a href={COMPARE_PAGE.page.path} className={A}>supacrm vs a traditional CRM</a>.
+                {REPO_PUBLIC ? <>Every step is in the <a href={REPO_URL} className={A}>README</a>.</> : "The repo opens soon; its README holds every step."} Stuck? {REPO_PUBLIC ? <>Open an <a href={ISSUES_URL} className={A}>issue</a>, or contact us through </> : "Contact us through "}<a href={CONTACT} className={A}>{CONTACT_LABEL}</a>. Not sure it fits your team? See <a href={COMPARE_PAGE.page.path} className={A}>how supacrm compares with other CRMs</a>.
               </p>
             </section>
           </div>

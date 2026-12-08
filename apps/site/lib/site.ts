@@ -11,6 +11,12 @@ export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://app.supacrm.a
 /** The MCP server an assistant connects to (Streamable HTTP, OAuth 2.1 with PKCE and client registration). The app's
  *  own address (`APP_URL` + `/mcp`) answers too, for the assistants connected before. */
 export const MCP_URL = process.env.NEXT_PUBLIC_MCP_URL ?? "https://mcp.supacrm.ai/mcp";
+/** Where the same server is listed: the official registry first, then the directories that check it on a schedule. */
+export const LISTINGS = [
+  { name: "the MCP Registry", url: "https://registry.modelcontextprotocol.io/v0/servers?search=io.github.alexandre-sarfati/supacrm" },
+  { name: "Glama", url: "https://glama.ai/mcp/connectors/io.github.alexandre-sarfati/supacrm" },
+  { name: "mcptry", url: "https://mcptry.com/servers/io.github.alexandre-sarfati/supacrm" },
+] as const;
 
 /** The code. Until the owner opens the repo, no link points to it: the button says the repo opens soon. */
 export const REPO_URL = "https://github.com/alexandre-sarfati/supacrm";
