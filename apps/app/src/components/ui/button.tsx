@@ -16,6 +16,7 @@ export const buttonVariants = cva(
       size: {
         default: "h-11 px-5 py-2 has-[>svg]:px-4",
         xs: "h-7 gap-1 px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        md: "h-8 gap-1.5 rounded-[7px] px-3 text-[13px] font-medium has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-3.5",
         sm: "h-9 gap-1.5 px-3.5 text-[14px] has-[>svg]:px-3",
         lg: "h-11 px-6 has-[>svg]:px-5",
         "icon-xs": "size-7 [&_svg:not([class*='size-'])]:size-3",

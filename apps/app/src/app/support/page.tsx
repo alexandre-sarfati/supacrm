@@ -9,6 +9,7 @@ import { AppShell, PageHead } from "@/components/shell";
 import { Support } from "@/components/support";
 import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
+import { setupLineHere } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Support · ${PRODUCT.title}` };
@@ -28,7 +29,7 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
             <span aria-hidden="true">·</span>
             <span>{n(support.waitingOnThem)} waiting on them</span>
           </PageHead>
-          <Support support={support} cur={p} open={(key) => to(key)} />
+          <Support support={support} cur={p} open={(key) => to(key)} setup={support.nobody ? await setupLineHere() : ""} />
         </BesideSheet>
         <PersonSheet p={p} person={person} order={[...support.list, ...support.unverified].map((l) => l.key)} to={to} />
       </OpenProvider>

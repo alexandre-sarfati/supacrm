@@ -25,7 +25,7 @@ type Ctx = { now: Date; tz: string; cur: string | null; open: (key: string) => s
 function Row({ r, c }: { r: BookRow; c: Ctx }) {
   const mark = r.last ? lineMark(r.last.tool, r.last.channel) : null;
   // What somebody wrote, word for word; anything else reads as the act ("You called Grace", "Maya filled your form").
-  const quote = r.last?.quoted ? r.last.quote : null;
+  const quote = (r.last?.quoted && r.last.quote) || null;
   const due = r.next ? dueWords(new Date(r.next.at), c.now, c.tz) : null;
   return (
     <li className="ppl-item" data-current={c.cur === r.key ? "" : undefined}>
@@ -82,7 +82,7 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
   return (
     <SelectProvider keys={book.rows.map((r) => r.key)}>
       <div className="pb-[var(--s-9)]">
-        <div className="toolbar">
+        <div className="toolbar wraps">
           <Segments label="Stage">
             <Segment href={bookHref(q, { stage: null })} on={!q.stage} count={book.stages.reduce((sum, s) => sum + s.count, 0)}>Everybody</Segment>
             {book.stages.map((s) => <Segment key={s.id} href={bookHref(q, { stage: q.stage === s.id ? null : s.id })} on={q.stage === s.id} count={s.count}>{s.title}</Segment>)}

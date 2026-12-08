@@ -141,7 +141,7 @@ const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
 };
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
-const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:3", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
+const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
 const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
 
 /**

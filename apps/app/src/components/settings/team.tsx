@@ -32,11 +32,11 @@ function MemberRow({ m, me, owner }: { m: TeamMember; me: boolean; owner: boolea
   const [cap, setCap] = useState(m.cap === null ? "" : String(m.cap));
   const capChanged = cap.trim() !== (m.cap === null ? "" : String(m.cap));
   return (
-    <li className="px-4 py-3.5">
+    <li className="px-3.5 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar name={m.name} src={m.avatar} className="size-7 text-[13px]" />
-          <span className="truncate text-[15px] font-semibold text-ink">{m.name}</span>
+          <span className="truncate text-[13.5px] font-semibold text-ink">{m.name}</span>
           {m.owner ? <Badge tone="outline">Owner</Badge> : <Badge>Member</Badge>}
           {me && <span className="text-[13px] text-ink-3">you</span>}
         </div>
@@ -87,8 +87,8 @@ function MemberRow({ m, me, owner }: { m: TeamMember; me: boolean; owner: boolea
           }}
         >
           <Input type="email" autoFocus value={email} onChange={(e) => { setEmail(e.target.value); change.clear(); }} placeholder="name@company.com" aria-label={`Another Google email for ${m.name}`} required className="h-9 max-w-72 flex-1 rounded-lg text-[13px] sm:text-[13px]" />
-          <Button type="submit" size="sm" loading={change.pending} className="px-3.5 text-[13px]">Add</Button>
-          <Button variant="ghost" size="sm" onClick={() => { setAdding(false); change.clear(); }} className="px-3 text-[13px] text-ink-2">Cancel</Button>
+          <Button type="submit" size="md" loading={change.pending}>Add</Button>
+          <Button variant="ghost" size="md" onClick={() => { setAdding(false); change.clear(); }} className="text-ink-2">Cancel</Button>
         </form>
       )}
       <div className="sm:pl-[38px]"><Failed result={change.result} /></div>
@@ -108,7 +108,7 @@ function Invite() {
       }}
     >
       <fieldset disabled={invite.pending} className="min-w-0">
-        <legend className="text-[15px] font-semibold text-ink">Add a teammate by email</legend>
+        <legend className="text-[13.5px] font-semibold text-ink">Add a teammate by email</legend>
         <div className="mt-2 grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto]">
           <label className={fieldLabel}>
             Name
@@ -118,12 +118,12 @@ function Invite() {
             Their work email
             <Input type="email" value={email} onChange={(e) => { setEmail(e.target.value); invite.clear(); }} placeholder="marie@company.com" required autoComplete="off" className={field} />
           </label>
-          <Button type="submit" disabled={!name.trim() || !email.trim()} loading={invite.pending} className="px-5">Invite</Button>
+          <Button type="submit" disabled={!name.trim() || !email.trim()} loading={invite.pending} size="md">Invite</Button>
         </div>
       </fieldset>
       {invite.result?.ok && <p role="status" className="mt-2 text-[13px] text-ink">Added. They can sign in now with that email.</p>}
       <Failed result={invite.result} />
-      <p className="mt-2 text-[14px] text-ink-3">We don&apos;t email them. Tell them to sign in with that address.</p>
+      <p className="mt-2 text-[13px] text-ink-3">We don&apos;t email them. Tell them to sign in with that address.</p>
     </form>
   );
 }
@@ -135,17 +135,17 @@ function InviteLink({ until, origin }: { until: string | null; origin: string })
   const link = make.result?.ok && make.result.link ? `${origin}${make.result.link}` : null;
   return (
     <div>
-      <p className="text-[15px] font-semibold text-ink">Invite by link</p>
-      <p className="mt-0.5 text-[14px] leading-[22px] text-ink-2">One link for the whole team. Send it yourself: whoever opens it and signs in joins this workspace. It works for 7 days, and a new link replaces the old one.</p>
+      <p className="text-[13.5px] font-semibold text-ink">Invite by link</p>
+      <p className="mt-0.5 text-[13px] leading-[19px] text-ink-2">One link for the whole team. Send it yourself: whoever opens it and signs in joins this workspace. It works for 7 days, and a new link replaces the old one.</p>
       {link && (
-        <div className="mt-2.5 rounded-xl bg-wash p-3">
+        <div className="mt-2.5 rounded-[10px] bg-wash p-3">
           <p className="text-[13px] font-medium text-ink">Copy it now: it is shown only once.</p>
           <CopyLine text={link} label="The invitation link" className="mt-2" />
         </div>
       )}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" loading={make.pending} onClick={() => make.run({ do: "inviteLink" })} className="px-3.5 text-[13px]">{until || link ? "Make a new link" : "Make a link"}</Button>
-        {until && !link && <Button size="sm" variant="ghost" loading={end.pending} onClick={() => end.run({ do: "endInvite" })} className="px-3 text-[13px] text-ink-2">Turn the link off</Button>}
+        <Button size="md" variant="outline" loading={make.pending} onClick={() => make.run({ do: "inviteLink" })}>{until || link ? "Make a new link" : "Make a link"}</Button>
+        {until && !link && <Button size="md" variant="ghost" loading={end.pending} onClick={() => end.run({ do: "endInvite" })} className="text-ink-2">Turn the link off</Button>}
         {until && !link && <span className="text-[13px] text-ink-3">The current link works until {new Date(until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.</span>}
       </div>
       <Failed result={make.result} />

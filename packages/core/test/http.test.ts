@@ -70,7 +70,7 @@ describe("over HTTP", () => {
     assert.equal((await call("/view/person?p=u:nobody", { key: look })).status, 404);
     assert.equal((await call("/view/support")).status, 401);
     const { at: _at, ...support } = (await (await call("/view/support", { key: look })).json()) as Record<string, unknown>;
-    assert.deepEqual(support, { timezone: support.timezone, waitingOnUs: 0, waitingOnThem: 0, decide: [], list: [], unverified: [] });
+    assert.deepEqual(support, { timezone: support.timezone, nobody: false, waitingOnUs: 0, waitingOnThem: 0, decide: [], list: [], unverified: [] });
     // The two tabs are Next pages drawing `screen`: who looks is the browser's cookie.
     const login = await call(`/open?token=${look}&next=${encodeURIComponent("/pipeline?e=signup")}`);
     assert.deepEqual([login.status, login.headers.get("location")], [303, "/pipeline?e=signup"], "a key in the address becomes the session and leaves the address");

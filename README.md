@@ -198,9 +198,9 @@ minutes, a watch every 5 and the errors' letter each morning. `GET /health` says
   Without an assistant connected it is a small CRM with a board.
 - **Not a CRM you are meant to fill by hand.** The board is there to look and to correct. If nobody on your team
   uses an AI assistant, a classic CRM will suit you better.
-- **Not finished.** The code still says `gtmsync` in places (`docs/rename.md`), and a self-hosted server names
-  its tools `gtmsync_ask` and `gtmsync_log` until that lands. The local kit that reads your mailbox and WhatsApp
-  runs on a Mac only. The hosted app is one deployment in one region, run by one person.
+- **Not finished.** The code still says `gtmsync` in places (package names, some settings: `docs/rename.md`). The
+  local kit that reads your mailbox and WhatsApp runs on a Mac only. The hosted app is one deployment in one
+  region, run by one person. The demo above replays a real tool call on the demo workspace beside the real board.
 
 ## Roadmap
 

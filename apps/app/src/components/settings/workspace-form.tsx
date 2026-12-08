@@ -34,12 +34,12 @@ export function WorkspaceForm({ name, timezone, owner }: { name: string; timezon
             <Input value={tz} onChange={(e) => { setTz(e.target.value); save.clear(); }} list="time-zones" required autoComplete="off" spellCheck={false} className={field} />
             <datalist id="time-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
           </label>
-          {owner && <Button type="submit" disabled={!changed} loading={save.pending} className="px-5">Save</Button>}
+          {owner && <Button type="submit" disabled={!changed} loading={save.pending} size="md">Save</Button>}
         </div>
       </fieldset>
       {save.result?.ok && !changed && <p role="status" className="mt-2 text-[13px] text-ink">Saved.</p>}
       <Failed result={save.result} />
-      {!owner && <p className="mt-2 text-[14px] text-ink-3">Only the owner can change these.</p>}
+      {!owner && <p className="mt-2 text-[13px] text-ink-3">Only the owner can change these.</p>}
     </form>
   );
 }

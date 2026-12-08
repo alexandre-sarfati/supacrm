@@ -4,14 +4,14 @@ import type { ActivityLine, ActivityQuery, ActivityView } from "@gtmsync/core/vi
 import { dayWords, n } from "@gtmsync/core/view/words";
 import { safeHref } from "@gtmsync/core/web/page";
 import { Avatar } from "./ui/avatar";
-import { Segment } from "./ui/segment";
+import { Segment, Segments } from "./ui/segment";
 import { Mark, Ringed, lineMark, markOf } from "./ring";
 import { OpenLink } from "./open";
 import { tidyLine, tidySub } from "@/lib/tidy";
-import { Empty } from "./shell";
+import { Empty, FirstRun } from "./shell";
 
 /** The tools drawn as chips before "more": the busiest. */
-const WAYS_SHOWN = 8;
+const WAYS_SHOWN = 6;
 
 function Row({ l, time, cur, open }: { l: ActivityLine; time: string; cur: string | null; open: (key: string) => string }) {
   const mark = lineMark(l.tool, l.channel);
@@ -33,7 +33,7 @@ function Row({ l, time, cur, open }: { l: ActivityLine; time: string; cur: strin
 }
 
 /** One line per thing that happened, grouped by day; a filter per tool, "They said", and a search by person. */
-export function ActivityList({ a, cur, open, filter }: { a: ActivityView; cur: string | null; open: (key: string) => string; filter: (patch: Partial<ActivityQuery>) => string }) {
+export function ActivityList({ a, cur, open, filter, setup = "" }: { a: ActivityView; cur: string | null; open: (key: string) => string; filter: (patch: Partial<ActivityQuery>) => string; /** The line to paste, for a workspace where nothing has landed. */ setup?: string }) {
   const now = new Date(a.at);
   const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: a.timezone });
   const days: { day: string; lines: ActivityLine[] }[] = [];
@@ -42,7 +42,7 @@ export function ActivityList({ a, cur, open, filter }: { a: ActivityView; cur: s
     if (days.at(-1)?.day === day) days.at(-1)!.lines.push(l);
     else days.push({ day, lines: [l] });
   }
-  if (!a.total) return <Empty icon={Pulse} title="Nothing has landed yet.">Every call, email and message becomes one dated line here, the moment your assistant or a channel logs it. <Link className="link" href="/channels">Add a channel</Link></Empty>;
+  if (!a.total) return <FirstRun icon={Pulse} title="Everything that happens lands here, by itself" setup={setup}>Every call, email and message becomes one dated line, the moment your AI or a channel logs it. Nothing to type: it starts with one paste.</FirstRun>;
   const shown = a.ways.slice(0, WAYS_SHOWN);
   const picked = a.q.way && !shown.some((w) => w.way === a.q.way) ? a.ways.filter((w) => w.way === a.q.way) : [];
   return (
@@ -56,9 +56,18 @@ export function ActivityList({ a, cur, open, filter }: { a: ActivityView; cur: s
           ))}
           {a.ways.length > shown.length + picked.length && <span className="px-2 text-[12px] text-ink-3" title={a.ways.slice(WAYS_SHOWN).map((w) => `${markOf(w.way).name} ${w.count}`).join(", ")}>+{a.ways.length - shown.length - picked.length} tools</span>}
         </nav>
+        {(a.members.length > 1 || a.q.by) && (
+          <Segments label="By which member">
+            <Segment href={filter({ by: null })} on={!a.q.by}>Everyone</Segment>
+            {a.members.map((m) => (
+              <Segment key={m.key} href={filter({ by: a.q.by === m.key ? null : m.key })} on={a.q.by === m.key} count={m.count}><Avatar name={m.name} src={m.avatar && safeHref(m.avatar)} className="size-4 text-[8px]" />{m.name.split(/\s+/)[0]}</Segment>
+            ))}
+          </Segments>
+        )}
         <form method="get" action="/activity" role="search" className="find">
           <Search aria-hidden="true" />
           {a.q.way && <input type="hidden" name="way" value={a.q.way} />}
+          {a.q.by && <input type="hidden" name="by" value={a.q.by} />}
           {a.q.theirs && <input type="hidden" name="theirs" value="1" />}
           <input name="q" type="search" defaultValue={a.q.q} placeholder="Filter by person" aria-label="Filter by a person's name, company or email" />
           <kbd aria-hidden="true">/</kbd>
@@ -74,7 +83,7 @@ export function ActivityList({ a, cur, open, filter }: { a: ActivityView; cur: s
               <ol>{d.lines.map((l, i) => <Row key={`${l.key}-${l.at}-${i}`} l={l} time={clock.format(new Date(l.at))} cur={cur} open={open} />)}</ol>
             </section>
           ))}
-          {a.found > a.lines.length && <p className="px-3 py-3 text-[13px] text-ink-3">{n(a.found - a.lines.length)} older lines: filter by a tool or a person to see them.</p>}
+          {a.found > a.lines.length && <p className="px-3 py-3 text-[13px] text-ink-3">{n(a.found - a.lines.length)} older lines: filter by a tool, a member or a person to see them.</p>}
         </div>
       )}
     </div>

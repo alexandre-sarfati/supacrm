@@ -22,7 +22,7 @@ export function YourName({ name }: { name: string }) {
             Your name
             <Input value={n} onChange={(e) => { setN(e.target.value); save.clear(); }} required maxLength={80} autoComplete="name" className={field} />
           </label>
-          <Button type="submit" disabled={!changed} loading={save.pending} className="px-5">Save</Button>
+          <Button type="submit" disabled={!changed} loading={save.pending} size="md">Save</Button>
         </div>
       </fieldset>
       {save.result?.ok && !changed && <p role="status" className="mt-2 text-[13px] text-sure-ink">Saved.</p>}
@@ -44,7 +44,7 @@ export function ShortName({ slug, owner }: { slug: string; owner: boolean }) {
             Short name
             <Input value={s} onChange={(e) => { setS(e.target.value); save.clear(); }} required minLength={3} maxLength={32} pattern="[a-z0-9][a-z0-9\-]{1,30}[a-z0-9]" autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
           </label>
-          {owner && <Button type="submit" disabled={!changed} loading={save.pending} className="px-5">Save</Button>}
+          {owner && <Button type="submit" disabled={!changed} loading={save.pending} size="md">Save</Button>}
         </div>
       </fieldset>
       <p className={`${fine} mt-2`}>Addresses made with the old short name keep working.</p>
@@ -59,7 +59,7 @@ export function AutoAdd({ on, owner }: { on: boolean; owner: boolean }) {
   const save = useAct();
   return (
     <div>
-      <label className="flex items-start gap-3 text-[15px] text-ink">
+      <label className="flex items-start gap-3 text-[13.5px] text-ink">
         <input
           type="checkbox"
           checked={on}
@@ -73,7 +73,7 @@ export function AutoAdd({ on, owner }: { on: boolean; owner: boolean }) {
         </span>
       </label>
       <Failed result={save.result} />
-      {!owner && <p className="mt-2 text-[14px] text-ink-3">Only the owner can change this.</p>}
+      {!owner && <p className="mt-2 text-[13px] text-ink-3">Only the owner can change this.</p>}
     </div>
   );
 }
@@ -82,7 +82,7 @@ export function AutoAdd({ on, owner }: { on: boolean; owner: boolean }) {
 export function DeleteWorkspace({ slug, owner }: { slug: string; owner: boolean }) {
   const del = useAct();
   const [typed, setTyped] = useState("");
-  if (!owner) return <p className="text-[14px] text-ink-3">Only the owner can delete the workspace.</p>;
+  if (!owner) return <p className="text-[13px] text-ink-3">Only the owner can delete the workspace.</p>;
   return (
     <form
       onSubmit={(e) => {
@@ -97,7 +97,7 @@ export function DeleteWorkspace({ slug, owner }: { slug: string; owner: boolean 
             <span>Type <code className="font-mono">{slug}</code> to confirm</span>
             <Input value={typed} onChange={(e) => { setTyped(e.target.value); del.clear(); }} autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
           </label>
-          <Button type="submit" variant="destructive" disabled={typed.trim() !== slug} loading={del.pending} className="px-5">Delete workspace</Button>
+          <Button type="submit" variant="destructive" disabled={typed.trim() !== slug} loading={del.pending} size="md">Delete workspace</Button>
         </div>
       </fieldset>
       <Failed result={del.result} />

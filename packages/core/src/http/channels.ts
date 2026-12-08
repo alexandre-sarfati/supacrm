@@ -24,7 +24,7 @@ export type ChannelsView = {
   /** The member looking owns the workspace: they decide whether channels add new people. */
   owner: boolean;
   /** Each door, with its key (null for a read key) and whether the tool's own secret is saved (a handshake's). */
-  doors: (DoorView & { key: string | null; vendor: string | null; handshake: string | null; signature: string | null; vendorSecretSet: boolean; setup: string[]; docs: string | null })[];
+  doors: (DoorView & { key: string | null; vendor: string | null; handshake: string | null; signature: string | null; vendorSecretSet: boolean; setup: string[]; docs: string | null; /** The event the tool's own documentation shows (its person invented), to send as a test. */ sample: string | null })[];
   /**
    * Every source of the workspace's own setup, pushed (its tool calls an address of ours) or pulled (read at each
    * pass): its last event as it happened, when it was last heard or read, and whether it is late.
@@ -71,7 +71,7 @@ export async function channelsScreen(cookie: string | null, d: Db = db(), now = 
       owner: c.w.members.some((m) => m.key === c.who.member && m.role === "owner"),
       doors: doors.map((door) => {
         const preset = door.preset ? presetOf(door.preset) : undefined;
-        return { ...door, key: secret ? doorKey(secret, door.name) : null, vendor: preset?.vendor ?? null, handshake: preset?.handshake ?? null, signature: preset?.signature ?? null, vendorSecretSet: Boolean(env[vendorSecretName(door.name)]), setup: preset?.setup ?? [], docs: preset ? preset.slug : null };
+        return { ...door, key: secret ? doorKey(secret, door.name) : null, vendor: preset?.vendor ?? null, handshake: preset?.handshake ?? null, signature: preset?.signature ?? null, vendorSecretSet: Boolean(env[vendorSecretName(door.name)]), setup: preset?.setup ?? [], docs: preset ? preset.slug : null, sample: preset ? JSON.stringify(preset.sample) : null };
       }),
       sources: sourceRows(c.cfg.sources.map((x) => {
         const name = x.name ?? x.type;

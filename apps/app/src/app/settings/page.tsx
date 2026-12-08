@@ -7,7 +7,7 @@ import { FAIR_USE } from "@gtmsync/core/http/login";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { setupLine } from "@/lib/setup";
 import { cn } from "@/lib/utils";
-import { AppShell } from "@/components/shell";
+import { AppShell, PageHead } from "@/components/shell";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
@@ -25,7 +25,9 @@ const SOURCE_WORDS: Record<string, string> = { feed: "Product facts feed", insta
 /** What the assistants log by themselves, by channel. */
 const CHANNEL_WORDS: Record<string, string> = { email: "Mailboxes", whatsapp: "WhatsApp bridge", call: "Calls", linkedin: "LinkedIn", meeting: "Meetings" };
 
-const row = "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 py-3";
+const row = "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3.5 py-2.5";
+
+const SECTIONS = [["setup", "Connect your AI"], ["team", "Team"], ["sources", "Sources"], ["workspace", "Workspace"], ["delete", "Delete workspace"], ["account", "Account"]] as const;
 
 export default async function Settings() {
   const s = await settingsScreen((await cookies()).toString());
@@ -42,16 +44,13 @@ export default async function Settings() {
 
   return (
     <AppShell tab="settings">
-      <div className="mx-auto max-w-[1040px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
-        <header className="pb-[var(--s-4)]">
-          <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">Settings</h1>
-          <p className="mt-1.5 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">Connect your assistant, bring your team, and see everything that fills your CRM.</p>
-          <nav aria-label="Sections" className="mt-3 flex flex-wrap gap-1 lg:hidden">
-            {[["setup", "Connect your AI"], ["team", "Team"], ["sources", "Sources"], ["workspace", "Workspace"]].map(([id, title]) => (
-              <a key={id} href={`#${id}`} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-[14px] text-ink-2 transition-colors hover:border-ink hover:text-ink pointer-coarse:py-2.5">{title}</a>
-            ))}
-          </nav>
-        </header>
+      <PageHead title="Settings"><span>{v.workspace.name}</span></PageHead>
+      <div className="prefs">
+        <nav aria-label="Sections" className="prefs-nav">
+          {SECTIONS.map(([id, title]) => <a key={id} href={`#${id}`}>{title}</a>)}
+        </nav>
+        <div className="prefs-body">
+        <p className="prefs-lead">Connect your assistant, bring your team, and see everything that fills your CRM.</p>
 
         <Section
           id="setup"
@@ -80,7 +79,7 @@ export default async function Settings() {
               <ul aria-label="Assistants you connected" className={list}>
                 {v.assistants.map((x) => (
                   <li key={x.name} className={row}>
-                    <span className="min-w-0 text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{x.name}</span>
+                    <span className="min-w-0 text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{x.name}</span>
                     <span className="text-[13px] text-ink-2">Signed in {at(x.lastAt)}</span>
                   </li>
                 ))}
@@ -98,7 +97,7 @@ export default async function Settings() {
                 <li key={m.key} className={cn(row, "items-center")}>
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Avatar name={m.name} src={m.avatar} className="size-6" />
-                    <span className="truncate text-[15px] font-medium text-ink">{m.name}</span>
+                    <span className="truncate text-[13.5px] font-medium text-ink">{m.name}</span>
                   </span>
                   <span className={cn("text-[13px]", m.mcpAt ? "text-ink-2" : "text-ink-3")}>{m.mcpAt ? `Last active ${at(m.mcpAt)}` : "Not connected yet"}</span>
                 </li>
@@ -127,9 +126,9 @@ export default async function Settings() {
             {v.sources.length ? (
               <ul aria-label="Sources read by each pass" className={list}>
                 {v.sources.map((x) => (
-                  <li key={x.name} className="px-4 py-3">
+                  <li key={x.name} className="px-3.5 py-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <span className="min-w-0 text-[15px] font-medium text-ink">
+                      <span className="min-w-0 text-[13.5px] font-medium text-ink">
                         {SOURCE_WORDS[x.type] ?? x.type}
                         {x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}
                       </span>
@@ -149,7 +148,7 @@ export default async function Settings() {
               <ul aria-label="Lines logged by channel" className={list}>
                 {v.channels.map((c) => (
                   <li key={c.channel} className={row}>
-                    <span className="text-[15px] font-medium text-ink">{CHANNEL_WORDS[c.channel] ?? c.channel} <span className="ml-1 font-normal text-ink-3">{n(c.lines)} {c.lines === 1 ? "line" : "lines"}</span></span>
+                    <span className="text-[13.5px] font-medium text-ink">{CHANNEL_WORDS[c.channel] ?? c.channel} <span className="ml-1 font-normal text-ink-3">{n(c.lines)} {c.lines === 1 ? "line" : "lines"}</span></span>
                     <span className="text-[13px] text-ink-2">Last logged {at(c.lastAt)}</span>
                   </li>
                 ))}
@@ -169,7 +168,7 @@ export default async function Settings() {
             <ul className={list}>
               <li className={cn(row, "items-center")}>
                 <span className="min-w-0">
-                  <span className="block text-[15px] font-medium text-ink">Team channel</span>
+                  <span className="block text-[13.5px] font-medium text-ink">Team channel</span>
                   <span className="block text-[13px] text-ink-2">
                     {v.notify.webhook ? <>New signals, done lines, the morning and evening posts, to the webhook in <code className="font-mono">{v.notify.webhook}</code>{v.notify.webhookSet ? "" : " (not set)"}.</> : "No webhook configured."}
                   </span>
@@ -184,16 +183,17 @@ export default async function Settings() {
           <DeleteWorkspace slug={v.workspace.slug} owner={v.me.owner} />
         </Section>
 
-        <section aria-label="Account" className="border-t border-line py-7">
+        <section id="account" aria-label="Account" className="prefs-section">
           <form method="post" action="/sign-out" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <input type="hidden" name="next" value="/pipeline" />
             <p className="min-w-0 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
               Signed in as <span className="font-medium text-ink">{v.me.name ?? "the workspace's read key"}</span> · {v.workspace.name}
             </p>
-            <Button type="submit" variant="outline" size="sm" className="px-3.5 text-[13px]">Sign out</Button>
+            <Button type="submit" variant="outline" size="md">Sign out</Button>
           </form>
           <p className="mt-4 text-[13px] text-ink-3">{FAIR_USE} <Link href="/welcome" className="underline">Setup guide</Link></p>
         </section>
+        </div>
       </div>
     </AppShell>
   );

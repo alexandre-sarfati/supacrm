@@ -5,7 +5,8 @@ import { channelsScreen } from "@gtmsync/core/http/channels";
 import { IMPORT_MAX } from "@gtmsync/core/http/welcome";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { AppShell } from "@/components/shell";
+import { AppShell, PageHead } from "@/components/shell";
+import { DoorTest } from "@/components/door-test";
 import { Tile } from "@/components/ring";
 import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
 import { CopyLine } from "@/components/settings/copy-line";
@@ -14,15 +15,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Submit } from "@/components/ui/submit";
 import { paramsOf } from "@/lib/params";
+import { setupLineHere } from "@/lib/setup";
 import { connect, importFile, saveMapping, saveVendorSecret } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Channels · ${PRODUCT.title}` };
 
-const input = "block h-11 w-full rounded-lg border border-input bg-surface px-3 text-[14px] text-ink";
-const label = "grid min-w-0 gap-1.5 text-[13px] font-medium text-ink";
-const go = cn(buttonVariants({ size: "default" }), "rounded-full px-5");
-const small = cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-full px-3.5 text-[13px]");
+const input = "block h-8 w-full rounded-[7px] border border-input bg-surface px-2.5 text-[13px] text-ink pointer-coarse:h-11";
+const label = "grid min-w-0 gap-1.5 text-[12.5px] font-medium text-ink-2";
+const small = buttonVariants({ variant: "outline", size: "md" });
 const mono = "font-mono text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]";
 /** A source of the workspace's setup, by its kind; and what a member's assistant collects, by channel. */
 const SOURCE_WORDS: Record<string, string> = { feed: "Product facts", instantly: "Instantly", calcom: "Cal.com", calls: "Calls", linkedin: "LinkedIn" };
@@ -59,19 +60,16 @@ export default async function Channels({ searchParams }: { searchParams: Promise
 
   return (
     <AppShell tab="channels">
-      <div className="mx-auto max-w-[1040px] px-[var(--page-x)] pt-[var(--s-5)] pb-[var(--s-8)]">
-        <header className="pb-[var(--s-4)]">
-          <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em] text-ink">Channels <span className="font-normal text-ink-3">· if it has a webhook, it plugs in</span></h1>
-          <p className="mt-1.5 max-w-[72ch] text-[14px] leading-[21px] text-ink-2">
-            Give each tool one address. Every reply, booking and call then lands on the right person, matched on their exact email, number or profile, never on a name alone. A new face waits for your yes, and only a message&apos;s first words are kept.
-          </p>
-          <nav aria-label="Sections" className="mt-3 flex flex-wrap gap-1 lg:hidden">
-            {[["connected", "Connected"], ["add", "Add a channel"], ["confirm", "To confirm"], ["import", "Import a file"]].map(([id, title]) => (
-              <a key={id} href={`#${id}`} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-[14px] text-ink-2 transition-colors hover:border-ink hover:text-ink pointer-coarse:py-2.5">{title}</a>
-            ))}
-          </nav>
-          {said && <p role="status" className="mt-4 rounded-xl bg-wash px-3.5 py-2.5 text-[14px] text-ink">{said}</p>}
-        </header>
+      <PageHead title="Channels"><span>If it has a webhook, it plugs in</span>{live > 0 && <><span aria-hidden="true">·</span><span>{n(live)} connected</span></>}</PageHead>
+      <div className="prefs">
+        <nav aria-label="Sections" className="prefs-nav">
+          {[["connected", "Connected"], ["add", "Add a channel"], ["new-people", "New people"], ["confirm", "To confirm"], ["import", "Import a file"]].map(([id, title]) => <a key={id} href={`#${id}`}>{title}{id === "confirm" && v.toConfirm.length > 0 && <i>{n(v.toConfirm.length)}</i>}</a>)}
+        </nav>
+        <div className="prefs-body">
+        <p className="prefs-lead">
+          Give each tool one address. Every reply, booking and call then lands on the right person, matched on their exact email, number or profile, never on a name alone. A new face waits for your yes, and only a message&apos;s first words are kept.
+        </p>
+        {said && <p role="status" className="prefs-said">{said}</p>}
 
         <Section
           id="connected"
@@ -79,15 +77,20 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           about="One address per channel. Paste it in the tool's webhook settings and you are done: the tool calls it by itself."
           state={<StatePill on={live > 0 && late === 0}>{live ? `${n(live)} ${live === 1 ? "channel" : "channels"}${late ? ` · ${n(late)} late` : ""}${v.doors.length ? ` · ${n(landed)} landed` : ""}` : "None yet"}</StatePill>}
         >
-          {live === 0 && <p className={fine}>Nothing plugged in yet. Pick a tool below: it takes one paste.</p>}
+          {live === 0 && (
+            <div>
+              <p className={fine}>Nothing plugged in yet. Your AI is the first channel: paste this line in it, press Allow, and it logs what you tell it. Then pick a tool below: each takes one paste.</p>
+              <CopyLine ink text={await setupLineHere()} label="The setup line" className="mt-3" />
+            </div>
+          )}
           {v.sources.length + v.collected.length > 0 && (
             <ul aria-label="Live sources" className={list}>
               {v.sources.map((x) => (
-                <li key={x.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3">
+                <li key={x.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3.5 py-2.5">
                   <span className="flex min-w-0 items-center gap-3">
-                    <Tile way={SOURCE_MARK[x.type] ?? x.type} size={32} />
+                    <Tile way={SOURCE_MARK[x.type] ?? x.type} size={22} />
                     <span className="min-w-0">
-                      <span className="block text-[14.5px] font-medium text-ink">{SOURCE_WORDS[x.type] ?? x.type}{x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}</span>
+                      <span className="block text-[13.5px] font-medium text-ink">{SOURCE_WORDS[x.type] ?? x.type}{x.name !== x.type && <span className="ml-1.5 font-normal text-ink-3">{x.name}</span>}</span>
                       <span className="block text-[13px] leading-[18px] text-ink-2">{x.how === "pushed" ? "Calls us at each event" : x.how === "both" ? "Calls us at each event, and read every 15 minutes" : "Read every 15 minutes"}{x.owner ? ` · ${x.owner}’s` : ""}{x.how !== "pushed" && x.readAt ? ` · read ${at(x.readAt)}` : ""}</span>
                     </span>
                   </span>
@@ -95,11 +98,11 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                 </li>
               ))}
               {v.collected.map((x) => (
-                <li key={`collected-${x.channel}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-3">
+                <li key={`collected-${x.channel}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3.5 py-2.5">
                   <span className="flex min-w-0 items-center gap-3">
-                    <Tile way={x.channel} size={32} />
+                    <Tile way={x.channel} size={22} />
                     <span className="min-w-0">
-                      <span className="block text-[14.5px] font-medium text-ink">{COLLECTED_WORDS[x.channel] ?? x.channel}</span>
+                      <span className="block text-[13.5px] font-medium text-ink">{COLLECTED_WORDS[x.channel] ?? x.channel}</span>
                       <span className="block text-[13px] leading-[18px] text-ink-2">Collected by your assistant · {n(x.lines)} {x.lines === 1 ? "line" : "lines"}</span>
                     </span>
                   </span>
@@ -109,10 +112,10 @@ export default async function Channels({ searchParams }: { searchParams: Promise
             </ul>
           )}
           {v.doors.map((d) => (
-            <article key={d.name} id={d.name} aria-labelledby={`${d.name}-title`} className="scroll-mt-20 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+            <article key={d.name} id={d.name} aria-labelledby={`${d.name}-title`} className="scroll-mt-20 rounded-[10px] border border-line bg-surface p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                <h3 id={`${d.name}-title`} className="flex items-center gap-3 text-[16px] font-medium text-ink">
-                  <Tile way={d.preset ?? d.name} size={36} />
+                <h3 id={`${d.name}-title`} className="flex items-center gap-3 text-[13px] font-medium text-ink">
+                  <Tile way={d.preset ?? d.name} size={22} />
                   {d.vendor ?? d.name}
                   {d.vendor && d.vendor.toLowerCase() !== d.name && <span className="ml-1.5 font-normal text-ink-3">{d.name}</span>}
                 </h3>
@@ -134,6 +137,14 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                   )}
                 </Part>
 
+                <Part title="Try it">
+                  <DoorTest
+                    vendor={d.vendor ?? d.name}
+                    command={d.key && d.sample && !d.signature && !d.handshake ? `curl -X POST '${address(d.name, d.key)}' -H 'content-type: application/json' -d '${d.sample.replaceAll("'", "'\\''")}'` : null}
+                    newest={d.last[0] ? { id: d.last[0].externalId, status: STATUS[d.last[0].status] ?? d.last[0].status, who: d.last[0].read?.name ?? d.last[0].read?.email ?? d.last[0].read?.phone ?? d.last[0].read?.handle ?? null, line: d.last[0].read?.line?.note ?? null } : null}
+                  />
+                </Part>
+
                 {(d.handshake === "zoom" || d.signature === "standard-webhooks") && v.member && (
                   <Part title="The tool's own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
                     <form action={saveVendorSecret} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -144,14 +155,14 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                   </Part>
                 )}
 
-                <details open className="group rounded-xl border border-line">
-                  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-[14px] font-medium text-ink-2 hover:text-ink">What came in{v.member ? ", and the mapping" : ""}<span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span></summary>
+                <details open className="group rounded-[10px] border border-line">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 text-[13px] font-medium text-ink-2 hover:text-ink">What came in{v.member ? ", and the mapping" : ""}<span aria-hidden="true" className="transition-transform group-open:rotate-180">⌄</span></summary>
                   <div className="space-y-4 border-t border-line p-4">
                 <Part title={`Last ${d.last.length || ""} received`.replace("  ", " ")} about={d.last.length ? "What the mapping read in each, and what became of it." : undefined}>
                   {d.last.length ? (
                     <ul aria-label={`Last events of ${d.name}`} className={list}>
                       {d.last.map((e) => (
-                        <li key={e.externalId} className="px-4 py-3">
+                        <li key={e.externalId} className="px-3.5 py-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                             <span className="min-w-0 text-[13.5px] text-ink">
                               <span className="font-medium">{STATUS[e.status] ?? e.status}</span>
@@ -187,7 +198,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                       <input type="hidden" name="name" value={d.name} />
                       <label className="block">
                         <span className="sr-only">Mapping of {d.name}, as JSON</span>
-                        <textarea name="mapping" rows={d.mapping ? Math.min(18, JSON.stringify(d.mapping, null, 2).split("\n").length + 1) : 10} spellCheck={false} required defaultValue={d.mapping ? JSON.stringify(d.mapping, null, 2) : EXAMPLE} className="block w-full rounded-xl border border-input bg-surface px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink" />
+                        <textarea name="mapping" rows={d.mapping ? Math.min(18, JSON.stringify(d.mapping, null, 2).split("\n").length + 1) : 10} spellCheck={false} required defaultValue={d.mapping ? JSON.stringify(d.mapping, null, 2) : EXAMPLE} className="block w-full rounded-[10px] border border-input bg-surface px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink" />
                       </label>
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><button className={small}>Save mapping</button>{!d.mapping && <span className="text-[13px] text-ink-3">An example: replace the paths with your payload&apos;s.</span>}</p>
                     </form>
@@ -206,10 +217,10 @@ export default async function Channels({ searchParams }: { searchParams: Promise
               <Part title="Ready-made">
                 <ul aria-label="Ready-made channels" className="grid gap-2 sm:grid-cols-2">
                   {v.presets.map((p) => (
-                    <li key={p.slug} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5 transition-[border-color,box-shadow] hover:border-ink/25 hover:shadow-[0_10px_30px_-22px_rgb(20_19_17/50%)]">
-                      <Tile way={p.slug} size={36} />
+                    <li key={p.slug} className="flex items-center gap-3 rounded-[10px] border border-line bg-surface px-3.5 py-2.5 transition-[border-color,box-shadow] hover:border-ink/25 hover:shadow-[0_10px_30px_-22px_rgb(20_19_17/50%)]">
+                      <Tile way={p.slug} size={22} />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[14.5px] font-medium text-ink">{p.vendor}</span>
+                        <span className="block text-[13.5px] font-medium text-ink">{p.vendor}</span>
                         <span className="block text-[13px] leading-[18px] text-ink-2">{p.lands}</span>
                       </span>
                       <form action={connect} className="shrink-0">
@@ -225,7 +236,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
               <Part title="Any other tool" about="Zapier, Make, n8n, your own backend, a tool with a webhook setting: anything that can POST JSON.">
                 <form action={connect} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <label className={label}>Name<input name="name" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]*" className={input} placeholder="my-backend" autoComplete="off" /></label>
-                  <Submit>Create the channel</Submit>
+                  <Submit size="md">Create the channel</Submit>
                 </form>
               </Part>
             </>
@@ -247,7 +258,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           {v.toConfirm.length > 0 && (
             <ul aria-label="People to confirm" className={list}>
               {v.toConfirm.map((t) => (
-                <li key={`${t.channel}:${t.email ?? t.linkedin ?? t.phone ?? t.handle}`} className="px-4 py-3">
+                <li key={`${t.channel}:${t.email ?? t.linkedin ?? t.phone ?? t.handle}`} className="px-3.5 py-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                     <span className="min-w-0 text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{t.name ?? t.email ?? t.phone ?? t.linkedin ?? t.handle}</span>
                     <span className="text-[13px] text-ink-2">{t.channel} · {n(t.events)} {t.events === 1 ? "event" : "events"} · last {at(t.last)}</span>
@@ -263,17 +274,18 @@ export default async function Channels({ searchParams }: { searchParams: Promise
         <Section id="import" title="Import a file" about="Coming from another CRM? Drop the contacts export from HubSpot, Pipedrive, Salesforce, Attio or Apollo as it comes, or any CSV. Somebody you already have stays untouched, and nobody gets a message.">
           {v.member ? (
             <form action={importFile} className="space-y-3">
-              <input type="file" name="file" accept=".csv,text/csv" aria-label="The file" className="block w-full text-[14px] text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-[14px] file:font-semibold file:text-ink" />
+              <input type="file" name="file" accept=".csv,text/csv" aria-label="The file" className="block w-full text-[13px] text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-[13px] file:font-semibold file:text-ink" />
               <label className="block">
                 <span className="sr-only">Or paste the rows</span>
-                <textarea name="csv" rows={4} className="block w-full rounded-xl border border-input bg-surface px-3 py-2.5 font-mono text-[13px] text-ink" placeholder={"name,email,company\nJane Doe,jane@example.com,Example Ltd"} />
+                <textarea name="csv" rows={4} className="block w-full rounded-[10px] border border-input bg-surface px-3 py-2.5 font-mono text-[13px] text-ink" placeholder={"name,email,company\nJane Doe,jane@example.com,Example Ltd"} />
               </label>
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><Submit>Import my list</Submit><span className="text-[13px] text-ink-3">Up to {n(IMPORT_MAX)} rows a file. A row needs an email or a LinkedIn profile.</span></p>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><Submit size="md">Import my list</Submit><span className="text-[13px] text-ink-3">Up to {n(IMPORT_MAX)} rows a file. A row needs an email or a LinkedIn profile.</span></p>
             </form>
           ) : (
             <p className={fine}>Sign in as yourself to import.</p>
           )}
         </Section>
+        </div>
       </div>
     </AppShell>
   );

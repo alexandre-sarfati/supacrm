@@ -22,7 +22,7 @@ import { CHANNEL_WORDS, firstSentence, reasonWords, waitedWords, withoutChannel,
  * (`KINDS`), `decide` true while it is a case a member decides with no decision, `decision` the member's once logged.
  */
 export type SupportLineView = { key: string; name: string; company: string | null; asked: string; channel: Channel; channelWords: string; severity: Severity; kind: Kind | null; decide: boolean; decision: { verdict: Verdict; what: string; by: OwnerView | null; at: string } | null; since: string; waitingOn: "us" | "them"; hoursWaiting: number; waited: string; late: boolean; churnRisk: string[] | null; missing: string[]; owner: OwnerView | null; next: { due: string; what: string; first: string } | null };
-export type SupportView = { at: string; timezone: string; waitingOnUs: number; waitingOnThem: number; decide: SupportLineView[]; list: SupportLineView[]; unverified: SupportLineView[] };
+export type SupportView = { at: string; timezone: string; /** The book holds nobody yet: a first run, not a quiet day. */ nobody: boolean; waitingOnUs: number; waitingOnThem: number; decide: SupportLineView[]; list: SupportLineView[]; unverified: SupportLineView[] };
 
 /** The view as a page reads it: no tool's own id in any text. */
 export const supportView = async (...asked: Parameters<typeof supportViewOf>) => withoutIds(await supportViewOf(...asked));
@@ -60,5 +60,5 @@ async function supportViewOf(store: Store, cfg: Config, now: Date): Promise<Supp
   const decide = all.filter((c) => needsDecision(c.request)).map(line);
   const list = all.filter((c) => c.proof.verified && !needsDecision(c.request)).map(line);
   const waitingOnUs = list.filter((s) => s.waitingOn === "us").length;
-  return { at: now.toISOString(), timezone: cfg.timezone, waitingOnUs, waitingOnThem: list.length - waitingOnUs, decide, list, unverified: all.filter((c) => !c.proof.verified && !needsDecision(c.request)).map(line) };
+  return { at: now.toISOString(), timezone: cfg.timezone, nobody: book.people.facts.length === 0, waitingOnUs, waitingOnThem: list.length - waitingOnUs, decide, list, unverified: all.filter((c) => !c.proof.verified && !needsDecision(c.request)).map(line) };
 }

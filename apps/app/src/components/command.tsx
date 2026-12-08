@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { BookRow, BookView } from "@gtmsync/core/view/book";
+import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
 import { Ringed } from "./ring";
 
 /** Where a letter after G goes. */
@@ -31,6 +32,12 @@ const KEYS: [string, string][] = [
   ["G then P E A S C T", "Pipeline, People, Activity, Support, Channels, Settings"],
   ["?", "These keys"],
 ];
+/** People named in an answer before "all". */
+const ANSWERED = 7;
+const SUPPORT_WORDS = /\b(support|requests?|tickets?|help)\b/i;
+/** A reminder's day in two words: "Late", "Today", "Fri 12". */
+const dueText = (next: { at: string; late: boolean; today: boolean }, timeZone: string) => (next.late ? "Late" : next.today ? "Today" : new Date(next.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone }));
+
 /** The tabs a person opens beside: anywhere else, they open on the list of everyone. */
 const BESIDE = ["/pipeline", "/people", "/activity", "/support"];
 
@@ -51,6 +58,8 @@ export function Ask() {
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const [book, setBook] = useState<BookRow[] | null>(null);
+  const [waiting, setWaiting] = useState<SupportLineView[] | null>(null);
+  const zone = useRef("UTC");
   const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -74,11 +83,22 @@ export function Ask() {
     let live = true;
     fetch("/view/people", { headers: { accept: "application/json" } })
       .then((r) => (r.ok ? (r.json() as Promise<BookView>) : null))
-      .then((v) => live && setBook(v?.rows ?? []))
+      .then((v) => { if (!live) return; zone.current = v?.timezone ?? "UTC"; setBook(v?.rows ?? []); })
       .catch(() => live && setBook([]));
     return () => { live = false; };
   }, [open, book]);
   useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  // Who waits for an answer, read the first time the question is about support.
+  const aboutSupport = open && SUPPORT_WORDS.test(q);
+  useEffect(() => {
+    if (!aboutSupport || waiting) return;
+    let live = true;
+    fetch("/view/support", { headers: { accept: "application/json" } })
+      .then((r) => (r.ok ? (r.json() as Promise<SupportView>) : null))
+      .then((v) => live && setWaiting(v ? [...v.decide, ...v.list, ...v.unverified].filter((l) => l.waitingOn === "us") : []))
+      .catch(() => live && setWaiting([]));
+    return () => { live = false; };
+  }, [aboutSupport, waiting]);
 
   useEffect(() => {
     let g = 0;
@@ -109,12 +129,40 @@ export function Ask() {
     const first = people[0]?.name.split(" ")[0];
     // A question (several words, or a question mark) is asked as typed; a name alone asks for that person's brief.
     const question = words && (/\?$/.test(words) || words.split(/\s+/).length > 2) ? q.trim() : first && words ? `Brief me on ${people[0]!.name}: what did ${first} say last, and what is my reminder?` : "Who is waiting on me today?";
-    const out: Item[] = people.map((r) => ({
-      id: `p:${r.key}`,
-      group: "People",
+    const person = (r: BookRow, group: string, fact: React.ReactNode): Item => ({
+      id: `${group}:${r.key}`,
+      group,
       run: go(`${beside}?p=${encodeURIComponent(r.key)}`),
-      draw: <><Ringed name={r.name} ways={r.ways} size={22} src={r.avatar} /><b>{r.name}</b><span className="truncate text-ink-3">{r.sub}</span>{r.last && <span className="ml-auto hidden max-w-[40%] truncate text-ink-3 sm:block">{r.last.quoted ? r.last.quote : r.last.act}</span>}</>,
-    }));
+      draw: <><Ringed name={r.name} ways={r.ways} size={22} src={r.avatar} /><b>{r.name}</b><span className="truncate text-ink-3">{r.sub}</span><span className="pal-fact">{fact}</span></>,
+    });
+    const said = (r: BookRow) => (r.last ? (r.last.quoted && r.last.quote ? <q>{r.last.quote}</q> : r.last.act) : null);
+    const plan = (r: BookRow) => (r.next ? <><em data-tone={r.next.late || r.next.today ? "now" : undefined}>{dueText(r.next, zone.current)}</em> {r.next.first ?? r.next.channelWords}</> : null);
+    // THE ANSWER, read from the book itself: a question about reminders, what they said, a stage or support is
+    // answered here with the people it names, each one a press away. Anything else is a sentence for your AI.
+    const all = book ?? [];
+    const out: Item[] = [];
+    const answer = (title: string, rows: BookRow[], fact: (r: BookRow) => React.ReactNode, more: string) => {
+      for (const r of rows.slice(0, ANSWERED)) out.push(person(r, `${title} · ${rows.length}`, fact(r)));
+      if (rows.length > ANSWERED) out.push({ id: `more:${more}`, group: `${title} · ${rows.length}`, run: go(more), draw: <><MoveRight aria-hidden="true" /><span>All {rows.length}</span></> });
+      return rows.length > 0;
+    };
+    const stage = words.length > 2 ? [...new Map(all.filter((r) => r.stage && r.column && r.column !== "support").map((r) => [r.column!, r.stage!]))].find(([, title]) => words.includes(title.toLowerCase())) : undefined;
+    let answered = false;
+    if (words && book) {
+      if (/\b(late|overdue)\b/.test(words)) answered = answer("Late", all.filter((r) => r.next?.late), plan, "/people?next=late&sort=due");
+      else if (/\b(no|without|missing)\b.*\breminder/.test(words)) answered = answer("In play with no reminder", all.filter((r) => r.column && !["support", "won", "lost"].includes(r.column) && !r.next), said, "/people?next=missing");
+      else if (/\b(waiting on me|needs? me|today|due|reminders?|my day)\b/.test(words)) answered = answer("Due today or late", all.filter((r) => r.next && (r.next.late || r.next.today)).sort((a, b) => a.next!.at.localeCompare(b.next!.at)), plan, "/people?sort=due");
+      else if (/\b(said|wrote|replied|answered|new from|heard)\b/.test(words)) answered = answer("They said, newest first", all.filter((r) => r.last?.theirs), said, "/activity?theirs=1");
+      else if (stage) answered = answer(stage[1], all.filter((r) => r.column === stage[0]), (r) => plan(r) ?? said(r), `/people?stage=${stage[0]}`);
+      if (SUPPORT_WORDS.test(words) && waiting) {
+        const title = `Waiting on your answer · ${waiting.length}`;
+        for (const l of waiting.slice(0, ANSWERED)) out.push({ id: `s:${l.key}`, group: title, run: go(`/support?p=${encodeURIComponent(l.key)}`), draw: <><LifeBuoy aria-hidden="true" /><b>{l.name}</b><span className="truncate text-ink-3">{l.asked}</span><span className="pal-fact"><em data-tone={l.late ? "now" : undefined}>{l.waited}</em></span></> });
+        if (!waiting.length) out.push({ id: "s:none", group: title, run: go("/support"), draw: <><LifeBuoy aria-hidden="true" /><span>Nobody is waiting on you.</span></> });
+        answered = true;
+      }
+    }
+    // A name: the person, with where they are and what they said last.
+    if (!answered) for (const r of people) out.push(person(r, "People", words ? <>{r.stage && <i className="chip">{r.stage}</i>}{plan(r) ?? said(r)}</> : said(r)));
     out.push({
       id: "ask",
       group: "Ask your AI",
@@ -123,7 +171,7 @@ export function Ask() {
     });
     for (const p of PAGES.filter((p) => !words || p.title.toLowerCase().includes(words))) out.push({ id: p.href, group: "Go to", run: go(p.href), keys: p.keys, draw: <><p.icon aria-hidden="true" /><span>{p.title}</span></> });
     return out;
-  }, [q, book, path, router, close, copied]);
+  }, [q, book, waiting, path, router, close, copied]);
   const on = Math.min(at, items.length - 1);
 
   function onInputKey(event: React.KeyboardEvent) {

@@ -10,6 +10,7 @@ import { PersonSheet } from "@/components/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
+import { setupLineHere } from "@/lib/setup";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Activity · ${PRODUCT.title}` };
@@ -19,6 +20,7 @@ function at(q: ActivityQuery, p: string | null, patch: Partial<ActivityQuery> & 
   const v = { ...q, p, ...patch };
   const out = new URLSearchParams();
   if (v.way) out.set("way", v.way);
+  if (v.by) out.set("by", v.by);
   if (v.theirs) out.set("theirs", "1");
   if (v.q) out.set("q", v.q);
   if (v.p) out.set("p", v.p);
@@ -42,7 +44,7 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
             <span>{a.total === 1 ? "1 line" : `${n(a.total)} lines`}, newest first</span>
             {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} shown</span></>}
           </PageHead>
-          <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} />
+          <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />
         </BesideSheet>
         <PersonSheet p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} />
       </OpenProvider>

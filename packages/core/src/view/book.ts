@@ -208,6 +208,6 @@ const cell = (v: string | null | undefined) => {
 /** The list as a spreadsheet opens it: one row a person, the columns the page shows. */
 export function bookCsv(v: Pick<BookView, "rows">): string {
   const head = ["Name", "Email", "Company", "Role", "Stage", "Reminder due", "Reminder", "Owner", "Last contact", "Last line", "Channels", "Lines"];
-  const rows = v.rows.map((r) => [r.name, r.email, r.company, r.role, r.stage, r.next?.at.slice(0, 10), r.next?.note, r.owner?.name, r.last?.at.slice(0, 10), r.last ? (r.last.quoted ? r.last.quote : r.last.act) : null, r.ways.join(" "), String(r.lines)]);
+  const rows = v.rows.map((r) => [r.name, r.email, r.company, r.role, r.stage, r.next?.at.slice(0, 10), r.next?.note, r.owner?.name, r.last?.at.slice(0, 10), r.last ? (r.last.quoted && r.last.quote ? r.last.quote : r.last.act) : null, r.ways.join(" "), String(r.lines)]);
   return [head, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }
