@@ -137,7 +137,7 @@ const MCP_CRM: Guide = {
     { q: "Can an MCP CRM send emails for me?", a: `Some can, if their server offers a send tool. ${PRODUCT_NAME} does not: it remembers, and a message goes out only from your own accounts.` },
   ],
   who: "ines",
-  alt: "\"What is an MCP CRM?\", beside a painted portrait of Inès in a ring of channel colours.",
+  alt: "“What is an MCP CRM?”, beside a painted portrait of Inès in a ring of channel colours.",
   published: "2026-12-07",
   updated: "2026-12-07",
 };
@@ -239,7 +239,7 @@ const CLAUDE_CRM: Guide = {
     ],
   },
   who: "tomas",
-  alt: "\"How to use Claude as your CRM\", beside a painted portrait of Tomás in a ring of channel colours.",
+  alt: "“How to use Claude as your CRM”, beside a painted portrait of Tomás in a ring of channel colours.",
   published: "2026-12-07",
   updated: "2026-12-08",
 };
@@ -248,7 +248,7 @@ const CHATGPT_MEMORY: Guide = {
   slug: "chatgpt-contacts-memory",
   path: "/chatgpt-contacts-memory",
   title: "How to make ChatGPT remember your contacts",
-  description: "ChatGPT's memory keeps what it learns about you, not a record of everyone you deal with. How to give it a memory for people it reads before answering.",
+  description: "ChatGPT’s memory keeps what it learns about you, not a record of everyone you deal with. How to give it a memory for people it reads before answering.",
   name: "ChatGPT memory for contacts",
   h1: "How to make ChatGPT remember the people you work with",
   accent: "remember the people",
@@ -335,7 +335,7 @@ const CHATGPT_MEMORY: Guide = {
     ],
   },
   who: "nilo",
-  alt: "\"How to make ChatGPT remember the people you work with\", beside a painted portrait of Nilo in a ring of channel colours.",
+  alt: "“How to make ChatGPT remember the people you work with”, beside a painted portrait of Nilo in a ring of channel colours.",
   published: "2026-12-07",
   updated: "2026-12-08",
 };

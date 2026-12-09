@@ -5,6 +5,7 @@ import { ASSISTANTS, SETUP_LINE } from "@/lib/install";
 import { isCrawler } from "@/lib/motion";
 import { LLMS_FULL_TXT, LLMS_TXT } from "@/lib/llms";
 import { BOOK_CALL_URL, FOUNDER_PROFILES, FOUNDER_URL, MCP_URL } from "@/lib/site";
+import { PAGES } from "@/lib/pages";
 
 // THE SITE'S NETS, read from the source: the design system, words as HTML, no price, no other product's or customer's
 // name, no next-action talk, and one install line per assistant.
@@ -126,5 +127,14 @@ test("every page fits a results page: a title of 60 characters at most, a descri
     ...(p.title.length > 60 ? [`${p.path} title ${p.title.length}`] : []),
     ...(p.description.length < 140 || p.description.length > 160 ? [`${p.path} description ${p.description.length}`] : []),
   ]);
+  expect(off).toEqual([]);
+});
+
+// A meta tag's words are an attribute: Next writes ' as &#x27; and " as &quot;, and a launch board or a chat that reads
+// the tag without decoding shows those codes to people. Typographic marks (’ “ ”) pass through as they are.
+test("a page's meta words carry no character an attribute escapes: ' \" & < >", () => {
+  const off = PAGES.flatMap((p) =>
+    Object.entries({ title: p.title, description: p.description, alt: p.card.alt }).flatMap(([k, v]) => (/['"&<>]/.test(v) ? [`${p.path} ${k}`] : [])),
+  );
   expect(off).toEqual([]);
 });
