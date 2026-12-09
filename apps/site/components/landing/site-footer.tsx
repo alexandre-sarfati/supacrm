@@ -21,9 +21,11 @@ export const PLACES = [
 // THE DIRECTORIES THAT LIST SUPACRM, linked from every page's footer: some list a free project only while it links back.
 const LISTED_ON = [
   ["https://aiagentsdirectory.com", "AI Agents Directory"],
-  ["https://altern.ai", "Altern"],
+  ["https://altern.ai/ai/supacrm", "Altern"],
   ["https://dang.ai", "Dang.ai"],
+  ["https://launchigniter.com", "LaunchIgniter"],
   ["https://stackshare.io/tools/supacrm", "StackShare"],
+  ["https://twelve.tools", "Twelve Tools"],
 ] as const;
 
 // THE FOOTER, on every page: the lockup and its line, then the links in three groups, side by side from 640px; then the
