@@ -586,7 +586,10 @@ async function refresh(u, before, have) {
 	const contact = pointsMissing(u, have);
 	if (!fresh.length && !contact.length) return { history: 0, contact: 0 };
 	const last = fresh.at(-1);
-	const history = last && [{ channel: u.channel, account: u.account, checkpoint: last.externalId, through: last.at, since: before?.since ?? u.events[0].at, messages: (before?.messages ?? 0) + fresh.length }];
+	// The book answers `since` to the day ("2026-04-20") and supacrm_log takes a full ISO time: the earlier of that
+	// day's start and the oldest message read (2026-12-09: the log was refused, "Invalid ISO datetime at history[0].since").
+	const since = [before?.since && iso(before.since), u.events[0]?.at].filter(Boolean).sort()[0];
+	const history = last && [{ channel: u.channel, account: u.account, checkpoint: last.externalId, through: last.at, since, messages: (before?.messages ?? 0) + fresh.length }];
 	const res = await crm.log({ person: u.person, ...(history ? { history } : {}), ...(contact.length ? { contact } : {}) });
 	return { history: res.history?.new ?? 0, contact: contact.length };
 }

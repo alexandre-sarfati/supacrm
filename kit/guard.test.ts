@@ -29,6 +29,10 @@ test("mail: reads pass; a draft and a send never, and no go or answer in the fou
   for (const flag of ["--due --owner all", "--ask '{}'", "--info '{}'", "l:jane"]) assert.equal(decide("bash", { command: `node kit/next.cjs ${flag}` }, "live"), undefined);
 });
 
+test("a broken setup is reported in both modes: the run's way to tell the founder its tool, file or key failed", () => {
+  for (const mode of ["dry", "live"]) assert.equal(decide("bash", { command: `node kit/next.cjs --issue '{"what":"gmail token expired","tool":"mcp__gmail_get_thread"}'` }, mode), undefined);
+});
+
 test("WhatsApp: its reads pass in both modes; the server has nothing that sends, and a tool it would add is refused", () => {
   for (const mode of ["dry", "live"]) for (const tool of ["last_interaction", "list_chats", "read_chat", "search_contacts", "search_messages"]) assert.equal(decide(`mcp__whatsapp_${tool}`, {}, mode), undefined);
   for (const mode of ["dry", "live"]) assert.match(decide("mcp__whatsapp_send_message", {}, mode) ?? "", /never in an unattended run/);

@@ -2,7 +2,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import { welcomeScreen, IMPORT_MAX } from "@gtmsync/core/http/welcome";
+import { welcomeScreen } from "@gtmsync/core/http/welcome";
+import { FILE_ROWS_MAX } from "@gtmsync/core/http/sheet";
 import { FAIR_USE } from "@gtmsync/core/http/login";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { AppShell } from "@/components/shell";
@@ -52,7 +53,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const s = await welcomeScreen((await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   const v = s.welcome;
-  const said = paramsOf(await searchParams).get("said");
+  const q = paramsOf(await searchParams);
+  const said = q.get("said");
+  // What the last import did: its headline, then a line for each thing that happened to the rest.
+  const imported = q.get("imported");
+  const why = q.getAll("why");
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
   const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
@@ -95,20 +100,35 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           </div>
         </Step>
 
-        <Step id="add" n={2} done={v.people > 0} state={v.people === 1 ? "1 person" : `${v.people} people`} title="Bring your people" about="Your assistant adds whoever you mention. Or add one here, or your whole list from another CRM. Nobody gets a message.">
+        <Step id="add" n={2} done={v.people > 0} state={v.people === 1 ? "1 person" : `${v.people} people`} title="Bring your people" about="Your assistant adds whoever you mention. Or add one here, or drop your LinkedIn connections, your contacts or another CRM’s export. Nobody gets a message.">
           {said && <p role="status" className="rounded-md bg-wash px-4 py-3 text-sm text-ink">{said}</p>}
+          {imported && (
+            <div id="import" role="status" className="scroll-mt-20 rounded-md bg-wash px-4 py-3 text-sm text-ink">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <span className="font-semibold">{imported}.</span>
+                {v.people > 0 && <Link href="/people" className="link">See them in People</Link>}
+              </p>
+              {why.length > 0 && <ul className="mt-1.5 space-y-1 text-ink-2">{why.map((w) => <li key={w}>{w}</li>)}</ul>}
+              {v.people > 0 && (
+                <p className="mt-2.5 border-t border-line pt-2.5 text-ink">
+                  <span className="font-semibold">Next: </span>
+                  {connected ? <>ask your assistant “Who needs me today?”, or tell it about somebody on this list you just talked to.</> : <><a href="#connect" className="link">connect your assistant</a> (step 1), then ask it “Who needs me today?”</>}
+                </p>
+              )}
+            </div>
+          )}
           <form action={addPerson} className="grid gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-3 sm:p-5">
             <label className={label}>Name<input name="name" required maxLength={120} autoComplete="off" className={input} placeholder="Jane Doe" /></label>
             <label className={label}>Email or LinkedIn<input name="contact" required maxLength={300} autoComplete="off" className={input} placeholder="jane@example.com" /></label>
             <label className={label}>Company<input name="company" maxLength={120} autoComplete="off" className={input} placeholder="Example Ltd" /></label>
             <p className="sm:col-span-3"><Submit size="sm">Add and see them</Submit></p>
           </form>
-          <details className="group">
+          <details className="group" open={Boolean(imported || said?.includes("file"))}>
             <summary className={fold}>Import a whole list{plus}</summary>
             <form action={importCsv} className="space-y-3 pt-1">
-              <p className="text-sm text-ink-2">An export from HubSpot, Pipedrive, Salesforce, Attio or Apollo works as it comes. In your own CSV, the first line names the columns: email or linkedin, then name, company, role, phone. Up to {IMPORT_MAX.toLocaleString("en-US")} rows.</p>
-              <input type="file" name="file" accept=".csv,text/csv" aria-label="A CSV file" className="block w-full text-sm text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-sm file:font-semibold file:text-ink" />
-              <textarea name="csv" rows={3} aria-label="Or paste the rows" className="block w-full rounded-md border border-input bg-surface px-3.5 py-2.5 font-mono text-xs leading-5 text-ink placeholder:text-ink-3" placeholder={"name,email,company\nJane Doe,jane@example.com,Example Ltd"} />
+              <p className="text-sm text-ink-2">Drop the file as it comes: your LinkedIn connections (Connections.csv), Google or Apple contacts (CSV or .vcf), an export from HubSpot, Pipedrive, Salesforce, Attio or Apollo, or any sheet with an email or a LinkedIn column. Nothing to match by hand. Somebody you already have stays as they are. Up to {FILE_ROWS_MAX.toLocaleString("en-US")} rows.</p>
+              <input type="file" name="file" accept=".csv,.tsv,.txt,.vcf,text/csv,text/vcard,text/x-vcard,text/plain" aria-label="The file" className="block w-full text-sm text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-sm file:font-semibold file:text-ink" />
+              <textarea name="csv" rows={3} aria-label="Or paste the rows" className="block w-full rounded-md border border-input bg-surface px-3.5 py-2.5 font-mono text-xs leading-5 text-ink placeholder:text-ink-3" placeholder={"Or paste rows, or one email per line\nname,email,company\nJane Doe,jane@example.com,Example Ltd"} />
               <p><Submit size="md">Import my list</Submit></p>
             </form>
           </details>

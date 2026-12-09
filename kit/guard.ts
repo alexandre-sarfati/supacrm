@@ -1,6 +1,7 @@
 // Hard limits of the unattended run (agents.md). Loaded only by run.sh through `omp --hook`,
 // never by an attended session. The model cannot talk its way past it: a refused call does not run.
-//   dry  (observe): reads only. No log to the book, nothing written outside the state folder.
+//   dry  (observe): reads only. No log to the book, nothing written outside the state folder. A broken setup is
+//         reported in both modes (`next.cjs --issue`, into the state folder); closing one is the founder's (next.cjs refuses a run).
 //   live: also the book's log tool and a call prep (the call tool's `prep`). Nothing is sent and nothing is drafted:
 //         a text for the founder is a card of today.md (next.cjs), drafted and sent from his mailbox only on his go,
 //         given in a session he attends. The gmail server's create_draft and send_draft are listed nowhere below,

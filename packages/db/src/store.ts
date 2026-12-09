@@ -486,6 +486,19 @@ export class Store {
     return rows[0]?.seq ?? null;
   }
 
+  /**
+   * Of these emails and LinkedIn addresses, the ones a record of the book already holds (`findPerson`'s own rule for
+   * a record, a point a founder refused left out), read at once: what a long import asks before it looks one by one.
+   */
+  async heldAddresses(emails: string[], linkedinUrls: string[]): Promise<Set<string>> {
+    const w = this.workspace;
+    const bySlug = new Map(linkedinUrls.flatMap((u) => { const slug = linkedinSlug(u); return slug ? [[slug, u] as const] : []; }));
+    const notRefused = (kind: "email" | "linkedin") => raw(`NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=r.workspace_id AND x.person=r.person AND x.kind='${kind}' AND x.value=r.${kind} AND x.confidence='wrong')`);
+    const rows = await this.q<{ email: string | null; linkedin: string | null }>`SELECT email, NULL AS linkedin FROM record r WHERE workspace_id=${w} AND email = ANY(${emails.map((e) => e.toLowerCase())}::text[]) AND ${notRefused("email")}
+      UNION SELECT NULL, linkedin FROM record r WHERE workspace_id=${w} AND linkedin = ANY(${[...bySlug.keys()]}::text[]) AND ${notRefused("linkedin")}`;
+    return new Set(rows.flatMap((r) => r.email ?? bySlug.get(r.linkedin ?? "") ?? []));
+  }
+
   async peopleCount(): Promise<number> {
     return (await this.q<{ n: number }>`SELECT count(*) AS n FROM person WHERE workspace_id=${this.workspace}`)[0]!.n;
   }

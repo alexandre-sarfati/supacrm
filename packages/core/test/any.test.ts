@@ -11,7 +11,7 @@ import { handle } from "../src/http/app.ts";
 import { channelsScreen } from "../src/http/channels.ts";
 import { sessionCookie } from "../src/http/session.ts";
 import { log } from "../src/book/log.ts";
-import { sheetOf } from "../src/http/welcome.ts";
+import { sheetOf } from "../src/http/sheet.ts";
 import { personView } from "../src/view/person.ts";
 import { config, NOW } from "./connectors/book.ts";
 
@@ -265,7 +265,7 @@ describe("add new people automatically", () => {
 });
 
 describe("a CRM's export file", () => {
-  const first = (csv: string) => { const s = sheetOf(csv); assert.notEqual(typeof s, "string"); return s as { rows: Record<string, string>[]; from?: string }; };
+  const first = (csv: string) => { const s = sheetOf(csv); assert.notEqual(typeof s, "string"); return s as unknown as { rows: Record<string, string>[]; from?: string }; };
   const want = { name: "Maya Okafor", email: MAYA.email, company: "Northwind Labs", role: "Head of Sales", phone: MAYA.phone };
   it("HubSpot, Pipedrive, Salesforce, Attio and Apollo headers are read as they are exported", () => {
     const hubspot = first(`Record ID,First Name,Last Name,Email,Phone Number,Company Name,Job Title,Lifecycle Stage\n7101,Maya,Okafor,${MAYA.email},${MAYA.phone},Northwind Labs,Head of Sales,Lead`);

@@ -10,6 +10,8 @@ The session exists for three things only, and the launcher's first message says 
 
 It contacts nobody, drafts nothing, sends nothing. It writes no report, no `today.md`, no file for the founder.
 
+Something broken in the setup (a tool failed, a channel cannot be read, a file or a credential is missing, a result cannot be true): `node <kit>/next.cjs --issue '{"what":"<one sentence>","tool":"<tool, file or channel>","error":"<its message>"}'`, once, in both modes, then go on with what still works. It heads `today.md` and the run's report until the founder fixes it. A refusal of the guard is no issue.
+
 ## Dry mode
 
 Reads only: no `log`, no `--ask`, no `--info` that writes (both take `--dry`). Your first call is the shell command `echo KIT_GUARD_SELFTEST`: the guard must refuse it. If it prints, stop and end with "guard not loaded". A call the guard refuses is final: do not look for another way.

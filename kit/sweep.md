@@ -17,7 +17,7 @@ First run for real on 2026-12-03 (one mailbox, 45 days): 26 sent threads and 187
 
 A customer who writes for help must reach the Support tab without anybody noticing it by hand. [owner, 2026-12-03: "why is this customer not in support?": his request had waited 21 working days, and his newest ask of 3 Dec was in no table] This step reads only what customers sent since the last run; it answers nobody.
 
-**Watermark.** One per source, in the run ledger: the newest `runs.jsonl` row with `inbound` gives `{"whatsapp": <iso>, "gmail": <iso>, "calls": <iso>}`. No row yet: 1 December 2026. Read from the watermark minus one hour (late sync). At the end, write `$STATE/inbound.json` with, per source, the time of the newest message read and handled (a source not read keeps its old value); the launcher copies it into the run's ledger row.
+**Watermark.** One per source, in the run ledger: the newest `runs.jsonl` row with `inbound` gives `{"whatsapp": <iso>, "gmail": <iso>, "calls": <iso>}`. No row yet: 1 December 2026. Read from the watermark minus one hour (late sync). At the end, write `$STATE/inbound.json` with, per source, the time of the newest message read and handled (a source not read keeps its old value), even when nothing was new: the launcher copies it into the run's ledger row, and a live sweep that did not write the file is reported as missed and done again by the next run.
 
 | Source | Read | Keeps |
 |---|---|---|

@@ -348,3 +348,27 @@ test("the reconcile's open question is in the founder's today.md alone, and his 
 	assert.equal(JSON.parse(fs.readFileSync(file("reconcile.json"), "utf8"))["+15550100"].decision, "attach");
 	assert.deepEqual(R.openQuestions(), []);
 });
+
+test("a broken setup the run reports heads today.md and the run's report until the founder closes it", () => {
+	const { execFileSync } = require("node:child_process");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kit-issue-")), md = path.join(dir, "today.md");
+	const run = (args, mode) => execFileSync(process.execPath, [path.join(__dirname, "next.cjs"), ...args], { env: { ...process.env, KIT_STATE: dir, KIT_RUN_MODE: mode ?? "" }, encoding: "utf8", stdio: "pipe" });
+	fs.writeFileSync(md, `## ada, ${today}: 1 of 1 due\n\n1. Jane Doe: message on email [text ready]. Ask which day suits her.\n`);
+	const issue = JSON.stringify({ what: "The gmail token expired: no mail was read.", tool: "mcp__gmail_search_threads", error: "invalid_grant" });
+	assert.match(run(["--issue", issue], "dry"), /^Issue [0-9a-f]{8} reported \(dry/);
+	assert.doesNotMatch(fs.readFileSync(md, "utf8"), /Setup broken/, "a dry run leaves today.md as it is");
+	assert.match(run(["--issue", issue], "live"), /at the top of today\.md/);
+	const top = fs.readFileSync(md, "utf8");
+	assert.match(top, /^## Setup broken: 1 open issue, .*\n\n- [0-9a-f]{8}, .* UTC, 2 times since .*: The gmail token expired: no mail was read\. \[mcp__gmail_search_threads\] Error: invalid_grant\n\n## ada, /, "the same issue twice is one line, counted, above the cards");
+	assert.match(top, /1\. Jane Doe: message on email/);
+	const runs = (...a) => execFileSync("python3", [path.join(__dirname, "runs.py"), ...a], { encoding: "utf8" });
+	const log = path.join(dir, "run");
+	assert.match(runs("report", dir, log, "live", "0", "none", "5", dir, "Monday").trim().split("\n").pop(), /^Broken: setup issue open, at the top of today\.md: The gmail token expired: no mail was read\. \[mcp__gmail_search_threads\]\.$/);
+	assert.match(runs("digest", dir), /\nSetup issues: 1 open \([0-9a-f]{8} The gmail token expired/);
+	const [id] = /[0-9a-f]{8}/.exec(top);
+	assert.throws(() => run(["--issue", JSON.stringify({ close: id })], "live"), /closed by the founder once fixed, never by a run/);
+	assert.throws(() => run(["--issue", "{}"], "live"), /--issue/);
+	assert.match(run(["--issue", JSON.stringify({ close: id })]), /^Closed: /);
+	assert.equal(fs.readFileSync(md, "utf8"), `## ada, ${today}: 1 of 1 due\n\n1. Jane Doe: message on email [text ready]. Ask which day suits her.\n`);
+	assert.match(runs("digest", dir), /\nSetup issues: none open\./);
+});

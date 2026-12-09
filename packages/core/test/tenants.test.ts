@@ -172,7 +172,25 @@ describe("tenants", () => {
       const jane = await welcomeAct(cookie, { do: "person", name: "Jane Roe", email: `jane-${tag}@roe.example`, company: "Roe", linkedin: "", next: "" }, d);
       assert.ok(jane.ok && jane.person, "the person added is named, for the page to open them");
       assert.deepEqual({ ...jane, person: undefined }, { ok: true, added: 1, known: 0, skipped: 0, person: undefined });
-      assert.deepEqual(await welcomeAct(cookie, { do: "import", csv: `First Name;Last Name;Email;Company\nAda;Lovelace;ada-${tag}@engine.example;Engine\nNo;Address;;\nJane;Roe;jane-${tag}@roe.example;Roe` }, d), { ok: true, added: 1, known: 1, skipped: 1 });
+      assert.deepEqual(await welcomeAct(cookie, { do: "import", csv: `First Name;Last Name;Email;Company\nAda;Lovelace;ada-${tag}@engine.example;Engine\nNo;Address;;\nJane;Roe;jane-${tag}@roe.example;Roe` }, d), { ok: true, added: 1, known: 1, repeated: 0, waiting: 0, noAddress: 1, badAddress: 0, skipped: 1 });
+      const again = await welcomeAct(cookie, { do: "import", csv: `Notes:\n"Some of the email addresses are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position,Connected On\nAda,Lovelace,https://www.linkedin.com/in/ada-${tag},ADA-${tag}@engine.example,Engine\nGrace,Hopper,https://www.linkedin.com/in/grace-${tag},,Navy\nGrace,Hopper,http://linkedin.com/in/grace-${tag}/,grace-${tag}@navy.example,Navy` }, d);
+      assert.deepEqual(again, { ok: true, added: 1, known: 1, repeated: 1, waiting: 0, noAddress: 0, badAddress: 0, skipped: 0, from: "LinkedIn" }, "the same email or LinkedIn address is one person, in the file and in the book");
+      assert.equal((await call(`/view/person?p=${encodeURIComponent(`grace-${tag}@navy.example`)}`, { cookie })).status, 200, "the repeated row's email is hers too");
+      // Every kind of file, imported twice: the second time adds nobody.
+      const files: [string, string][] = [
+        ["LinkedIn", `Notes:\n"Some email addresses are missing."\n\nFirst Name,Last Name,URL,Email Address,Company,Position,Connected On\nLin,One,https://www.linkedin.com/in/lin-one-${tag},,Uno,Founder,01 Jan 2025\nLin,Two,https://www.linkedin.com/in/lin-two-${tag},lin2-${tag}@uno.example,Uno,CTO,02 Jan 2025`],
+        ["Google Contacts", `First Name,Last Name,Organization Name,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Value\r\nGoo,One,Duo,* Work,goo1-${tag}@duo.example ::: goo1-${tag}@home.example,+14155550101\r\nGoo,Two,Duo,,goo2-${tag}@duo.example,`],
+        ["HubSpot", `Record ID - Contact,First Name,Last Name,Email,Primary Company,Job Title,Create Date\n1,Hub,One,hub1-${tag}@trio.example,Trio,CEO,2026-01-01\n2,Hub,Two,hub2-${tag}@trio.example,Trio,COO,2026-01-02`],
+        ["Pipedrive", `Person - ID,Person - Name,Person - Organization,Person - Email - Work,Person - Email - Home\n1,Pip One,Quad,pip1-${tag}@quad.example,\n2,Pip Two,Quad,,pip2-${tag}@home.example`],
+        ["vCard", `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Vee One\r\nEMAIL;type=WORK:vee1-${tag}@penta.example\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Vee Two\r\nURL:https://www.linkedin.com/in/vee-two-\r\n ${tag}\r\nEND:VCARD\r\n`],
+      ];
+      for (const [from, csv] of files) {
+        assert.deepEqual(await welcomeAct(cookie, { do: "import", csv }, d), { ok: true, added: 2, known: 0, repeated: 0, waiting: 0, noAddress: 0, badAddress: 0, skipped: 0, from }, `${from}: both are added`);
+        assert.deepEqual(await welcomeAct(cookie, { do: "import", csv }, d), { ok: true, added: 0, known: 2, repeated: 0, waiting: 0, noAddress: 0, badAddress: 0, skipped: 0, from }, `${from}: the same file again adds nobody`);
+      }
+      const odd = `\uFEFFPrénom;Nom;E-mail;Société\r\nOdd;One;odd1-${tag}@hexa.example;"Hexa; Fils"\r\nOdd;Two;ODD2-${tag}@hexa.example;Hexa\r\n`;
+      assert.deepEqual(await welcomeAct(cookie, { do: "import", csv: odd }, d), { ok: true, added: 2, known: 0, repeated: 0, waiting: 0, noAddress: 0, badAddress: 0, skipped: 0 });
+      assert.deepEqual(await welcomeAct(cookie, { do: "import", csv: odd.replace(/;/g, ",").replace('"Hexa, Fils"', "Hexa") }, d), { ok: true, added: 0, known: 2, repeated: 0, waiting: 0, noAddress: 0, badAddress: 0, skipped: 0 }, "the same people in another shape of file are the same people");
       for (const [ref, status] of [[`jane-${tag}@roe.example`, 200], [`ada-${tag}@engine.example`, 200], [other.email, 404]] as const)
         assert.equal((await call(`/view/person?p=${encodeURIComponent(ref)}`, { cookie })).status, status, `Sam's book: ${ref}`);
 

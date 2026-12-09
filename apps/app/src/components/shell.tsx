@@ -86,7 +86,7 @@ export function FirstRun({ icon, title, setup, children }: { icon: React.Compone
     <Empty icon={icon} title={title} action={
       <>
         <CopyLine ink text={setup} label="The setup line" />
-        <p>Paste it in Claude, ChatGPT or the assistant you use, and press Allow. Or <Link className="link" href="/channels#import">import a file</Link> from another CRM.</p>
+        <p>Start here: paste it in Claude, ChatGPT or the assistant you use, and press Allow. Then tell it who you talked to today. Have a list already? <Link className="link" href="/channels#import">Import it</Link>: LinkedIn connections, your contacts, or another CRM’s export.</p>
       </>
     }>{children}</Empty>
   );

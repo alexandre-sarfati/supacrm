@@ -87,6 +87,8 @@ A followed member's people are in none of these counts.
 | length of the cards step | 10 minutes | `next.cjs` |
 | runs at once | 1 | a lock folder |
 | paid reads | none unattended | the guard knows no paid tool |
+| a broken setup (a tool failed, a channel not read, a file or key missing, a result that cannot be true) | reported by the session (`next.cjs --issue`), never worked around in silence; closed by the founder once fixed | `issues.jsonl`: the top of `today.md`, the report's `Broken:` line, the digest |
+| tries at the day's sweep | 3: a live sweep that leaves `inbound.json` unwritten is `missed` (the report's `Broken:` line, an issue) and done again by the next run | `run.sh`, the ledger row's `sweep` |
 | stays with the human | every send, call and booking; whether a meeting was held | the guard; `today.md` |
 
 ## The report
@@ -106,7 +108,7 @@ Broken: nothing.
 ## Running it
 
 - State folder: `KIT_STATE`, by default `~/.local/state/gtmsync/`; what each file is: `README.md`, Where state lives.
-- `run.sh doctor` · `review` · `dry` · `live` · `dry "<name, email or key>"` (one person now: their brief and their card, no session) · `status` · `digest` (the week in 4 lines).
+- `run.sh doctor` · `review` · `dry` · `live` · `dry "<name, email or key>"` (one person now: their brief and their card, no session) · `status` · `digest` (the week in 5 lines).
 - `run.sh enable`: the hourly live runs and the collector start. `disable`, or an empty file named `STOP` in the state folder: they stop. Both are the founder's (`SKILL.md`, Hard limits).
 - Why launchd and a headless session, not omp's scheduled tasks: a scheduled task set to read-only is refused every MCP tool and has no shell; and it only fires while the omp app is open. [fact, 2026-12-03: 15 runs missed, one blocked on an MCP read]
 - What the model costs is never counted, capped or reported: the accounts are subscriptions. [owner, 2026-12-07]

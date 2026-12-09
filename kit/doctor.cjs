@@ -35,6 +35,31 @@ function checkSchedule() {
 	return loaded ? `launchd job ${LABEL} loaded: a live run each hour, Mon-Fri 08:00-19:00` : { level: "WARN", detail: `launchd job ${LABEL} not loaded: runs start by hand only (the founder's choice)`, fix: "run.sh enable (the founder's own decision)" };
 }
 
+/**
+ * The last run, from the run ledger's rows: a warning when the last live run did not exit 0, or, while the schedule is
+ * on, when an hour of the last 24 that should have run (Mon-Fri 08:00-19:00 in `tz`) has no live row. The hour going
+ * on now is not counted before its 45th minute (a run holds its lock that long), nor an hour before the first row.
+ */
+function lastRun(rows, now, { tz, scheduled }) {
+	const last = rows.at(-1), live = rows.filter(r => r.mode === "live"), lastLive = live.at(-1);
+	if (!last) return { level: "WARN", detail: "no run yet", fix: "run.sh dry" };
+	const local = d => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value])); return { slot: `${p.year}-${p.month}-${p.day}T${p.hour}`, hour: Number(p.hour), minute: Number(p.minute), weekend: ["Sat", "Sun"].includes(p.weekday) }; };
+	const at = r => `${r.at.slice(0, 10)} ${r.at.slice(11, 13)}:${r.at.slice(13, 15)}`;
+	const said = `${last.mode} at ${at(last)}, exit ${last.exit}`;
+	const bad = [];
+	if (lastLive && lastLive.exit !== 0) bad.push(`the last live run (${at(lastLive)}) ended with exit ${lastLive.exit}: its report is reports/${lastLive.at}-live.txt`);
+	if (scheduled) {
+		const ran = new Set(live.map(r => r.at.slice(0, 13))), first = rows[0].at.slice(0, 13), missing = new Set();
+		for (let h = 24; h >= 0; h--) {
+			const l = local(new Date(now.getTime() - h * 3600000));
+			if (l.weekend || l.hour < 8 || l.hour > 19 || l.slot < first || ran.has(l.slot) || (h === 0 && l.minute < 45)) continue;
+			missing.add(`${l.slot.slice(5, 10)} ${l.slot.slice(11)}:00`);
+		}
+		if (missing.size) bad.push(`no live run at ${[...missing].slice(-6).join(", ")}${missing.size > 6 ? ` and ${missing.size - 6} earlier` : ""} (${missing.size} of the last 24 hours' scheduled runs)`);
+	}
+	return bad.length ? { level: "WARN", detail: `${said}; ${bad.join("; ")}`, fix: `read ${path.join(STATE, "logs", "launchd.log")} and the report named; then run.sh live` } : said;
+}
+
 /** The collector (collect.cjs under launchd, every 5 minutes): loaded, and how old its last pass is. */
 function checkCollector() {
 	const label = LABEL.replace(".hourly", ".collect");
@@ -209,10 +234,9 @@ async function main() {
 	});
 	await check("last run", "WARN", undefined, () => {
 		if (!fs.existsSync(path.join(STATE, "runs.jsonl"))) return { level: "WARN", detail: "no run yet", fix: "run.sh dry" };
-		const runs = fs.readFileSync(path.join(STATE, "runs.jsonl"), "utf8").trim().split("\n");
-		const last = JSON.parse(runs[runs.length - 1]);
-		const when = new Date(last.at.replace(/T(\d\d)(\d\d)$/, "T$1:$2:00"));
-		return `${last.mode} at ${last.at} (${age(Date.now() - when.getTime())} ago), exit ${last.exit}`;
+		const rows = fs.readFileSync(path.join(STATE, "runs.jsonl"), "utf8").split("\n").flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
+		const scheduled = !fs.existsSync(path.join(STATE, "STOP")) && (() => { try { sh("launchctl", ["print", `gui/${process.getuid()}/${LABEL}`]); return true; } catch { return false; } })();
+		return lastRun(rows, new Date(), { tz: INSTANCE.timezone || "Europe/Paris", scheduled });
 	});
 	await check("kit files", "RED", "restore the kit folder from git", () => {
 		const missing = ["SKILL.md", "agents.md", "hourly.md", "sweep.md", "act.md", "brief.md", "followup.md", "guard.ts", "review.cjs", "run.sh", "skills/crm-listen/SKILL.md", "skills/crm-brief/SKILL.md", "skills/crm-next-action/SKILL.md"].filter(f => !fs.existsSync(path.join(KIT, f)));
@@ -244,4 +268,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(e => { console.error(`doctor: ${e.message}`); process.exit(1); });
-module.exports = { connector };
+module.exports = { connector, lastRun };

@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { channelsScreen } from "@gtmsync/core/http/channels";
-import { IMPORT_MAX } from "@gtmsync/core/http/welcome";
+import { FILE_ROWS_MAX } from "@gtmsync/core/http/sheet";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { AppShell, PageHead } from "@/components/shell";
@@ -261,15 +261,15 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           )}
         </Section>
 
-        <Section id="import" title="Import a file" about="Coming from another CRM? Drop the contacts export from HubSpot, Pipedrive, Salesforce, Attio or Apollo as it comes, or any CSV. Somebody you already have stays untouched, and nobody gets a message.">
+        <Section id="import" title="Import a file" about="Drop a file as it comes: your LinkedIn connections, Google or Apple contacts (CSV or .vcf), an export from HubSpot, Pipedrive, Salesforce, Attio or Apollo, or any sheet. Somebody you already have stays untouched, and nobody gets a message.">
           {v.member ? (
             <form action={importFile} className="space-y-3">
-              <input type="file" name="file" accept=".csv,text/csv" aria-label="The file" className="block w-full text-sm text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-sm file:font-semibold file:text-ink" />
+              <input type="file" name="file" accept=".csv,.tsv,.txt,.vcf,text/csv,text/vcard,text/x-vcard,text/plain" aria-label="The file" className="block w-full text-sm text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-sm file:font-semibold file:text-ink" />
               <label className="block">
                 <span className="sr-only">Or paste the rows</span>
                 <textarea name="csv" rows={4} className="block w-full rounded-lg border border-input bg-surface px-3 py-2.5 font-mono text-sm text-ink" placeholder={"name,email,company\nJane Doe,jane@example.com,Example Ltd"} />
               </label>
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><Submit size="md">Import my list</Submit><span className="text-sm text-ink-3">Up to {n(IMPORT_MAX)} rows a file. A row needs an email or a LinkedIn profile.</span></p>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><Submit size="md">Import my list</Submit><span className="text-sm text-ink-3">Up to {n(FILE_ROWS_MAX)} rows a file. A row needs an email or a LinkedIn profile.</span></p>
             </form>
           ) : (
             <p className={fine}>Sign in as yourself to import.</p>

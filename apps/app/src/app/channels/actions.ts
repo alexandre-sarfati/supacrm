@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { channelsAct } from "@gtmsync/core/http/channels";
 import type { ChannelsAction } from "@gtmsync/core/http/channels";
 import { welcomeAct } from "@gtmsync/core/http/welcome";
+import { importSaid } from "@gtmsync/core/http/sheet";
 
 const back = (said: string, at: string): never => redirect(`/channels?said=${encodeURIComponent(said)}#${at}`);
 
@@ -33,5 +34,7 @@ export async function importFile(form: FormData) {
   const file = form.get("file");
   const csv = file instanceof File && file.size ? await file.text() : String(form.get("csv") ?? "");
   const res = await welcomeAct((await cookies()).toString(), { do: "import", csv });
-  back(res.ok ? `Done${res.from ? ` (${res.from} export)` : ""}: ${res.added} added, ${res.known} you already had, ${res.skipped} left out (no email or LinkedIn profile).` : res.message, "import");
+  if (!res.ok) back(res.message, "import");
+  const { title, lines } = importSaid({ waiting: 0, repeated: 0, noAddress: 0, badAddress: 0, ...(res as Extract<typeof res, { ok: true }>) }, res.ok ? res.from : undefined);
+  back(`${title}. ${lines.join(" ")}`.trim(), "import");
 }

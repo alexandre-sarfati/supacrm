@@ -12,7 +12,7 @@
 #   run.sh status    schedule state, the collector and its last pass, today's runs, the last report
 #   run.sh doctor    every link of the chain, one line each: OK, or the exact fix (also the first step of every run)
 #   run.sh review    REVIEW alone, read only: reality against the pipeline, findings.json and its summary
-#   run.sh digest    the last 7 days in 4 lines, from the run ledger (runs.jsonl)
+#   run.sh digest    the last 7 days in 5 lines, from the run ledger (runs.jsonl)
 # Every run, in order, each a script but one: doctor (red = stop before any write) -> the market map and the personas
 # (map.cjs, persona.cjs, and avatars.cjs beside them, the day's first run) -> REVIEW (review.cjs) -> the rules on what the collector wrote (next.cjs --plan) -> the briefs
 # (brief.cjs) -> the session, ONLY when something needs judgment (hourly.md: a finding no rule settles, a reply to
@@ -80,6 +80,12 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
   # The day's first live run that got past the doctor: the one that reads the market map and sweeps (sweep.md).
   local first=no
   grep -q "\"day\": \"$day\".*\"mode\": \"live\".*\"exit\": 0" "$STATE/runs.jsonl" 2>/dev/null || first=yes
+  # The day's sweep is owed on that first run, and again on the next run while the one before left inbound.json
+  # unwritten (its ledger row says `"sweep": "missed"`): three tries a day, then it waits for the founder (the issue).
+  local sweep="$first" missed
+  missed="$(grep -c "\"day\": \"$day\".*\"mode\": \"live\".*\"sweep\": \"missed\"" "$STATE/runs.jsonl" 2>/dev/null)"
+  if [ "${missed:-0}" -gt 0 ] && [ "${missed:-0}" -lt 3 ] && ! grep -q "\"day\": \"$day\".*\"mode\": \"live\".*\"sweep\": \"done\"" "$STATE/runs.jsonl" 2>/dev/null; then sweep=yes; fi
+  unset KIT_SWEEP
   rm -f "$STATE/report-latest.txt"
   if ! node "$KIT/doctor.cjs" > "$log.doctor" 2>&1; then
     { echo "DOCTOR RED: the run stopped before reading or writing anything. Fix, then: run.sh doctor"; grep -A1 '^RED' "$log.doctor"; } > "$STATE/reports/$ts-$mode.txt"
@@ -118,15 +124,21 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
     local judge replied
     judge="$(node -e 'const f = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).findings ?? []; console.log(f.filter(x => x.fixBy === "steward" && x.kind !== "no_brief").length)' "$STATE/findings.json" 2>/dev/null || echo 0)"
     replied="$(grep -c '^REPLIED ' "$log.plan" 2>/dev/null)"
-    if [ "${judge:-0}" -gt 0 ] || [ "${replied:-0}" -gt 0 ] || [ "$first" = yes ]; then
+    if [ "${judge:-0}" -gt 0 ] || [ "${replied:-0}" -gt 0 ] || [ "$sweep" = yes ]; then
       session=ran
+      touch "$log.session-start"
       KIT_SESSION_START="$(date +%s)"
       omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title \
         --model "$LEAD_MODEL" --hook "$KIT/guard.ts" --max-time "$RUN_TIME" \
-        "Unattended run, mode: $mode. Local time ($KIT_TZ): $(TZ="$KIT_TZ" date '+%A %F %H:%M'). First run of the day: $first.${KIT_NOTE:+ Note for this run only: $KIT_NOTE} State folder: $STATE. The book's tools: 'ask' is $KIT_ASK and 'log' is $KIT_LOG, on the MCP server $KIT_SERVER.${KIT_CALL_SERVER:+ The call tool: 'prep' is $KIT_CALL_PREP, on the MCP server $KIT_CALL_SERVER; its calls are read from the book.} The instance file (who the founder sells to, his offers and signatures): '$INSTANCE_MD'. Read '$KIT/SKILL.md' and '$KIT/hourly.md' in full, then do exactly what hourly.md says for this mode, and nothing else: the doctor, REVIEW, the rules and the briefs already ran, and the cards are prepared after you. Yours this hour: $judge finding(s) of $STATE/findings.json with fixBy steward (its summary: $log.review); $replied repl(ies), the lines starting REPLIED in $log.plan; the day's sweep: $first. Write no report and no file for the founder: a question for him is 'node $KIT/next.cjs --ask', a fact he should know is 'node $KIT/next.cjs --info'. End with ONE line of at most 200 characters: what you settled." \
+        "Unattended run, mode: $mode. Local time ($KIT_TZ): $(TZ="$KIT_TZ" date '+%A %F %H:%M'). First run of the day: $sweep.${KIT_NOTE:+ Note for this run only: $KIT_NOTE} State folder: $STATE. The book's tools: 'ask' is $KIT_ASK and 'log' is $KIT_LOG, on the MCP server $KIT_SERVER.${KIT_CALL_SERVER:+ The call tool: 'prep' is $KIT_CALL_PREP, on the MCP server $KIT_CALL_SERVER; its calls are read from the book.} The instance file (who the founder sells to, his offers and signatures): '$INSTANCE_MD'. Your limits: this session is stopped at $RUN_TIME (omp --max-time), finished or not; five people at most and three questions to the founder at most this run; what is left waits for the next hour. Read '$KIT/SKILL.md' and '$KIT/hourly.md' in full, then do exactly what hourly.md says for this mode, and nothing else. Yours this hour: $judge finding(s) of $STATE/findings.json with fixBy steward (its summary: $log.review); $replied repl(ies), the lines starting REPLIED in $log.plan; the day's sweep: $sweep. Write no report and no file for the founder: a question for him is 'node $KIT/next.cjs --ask', a fact he should know is 'node $KIT/next.cjs --info', a broken setup is 'node $KIT/next.cjs --issue'." \
         > "$log.jsonl" 2> "$log.err"
       rc=$?
       session="$(( $(date +%s) - KIT_SESSION_START ))"
+      # The sweep's proof is its watermark (sweep.md, section 0): a live sweep that did not write inbound.json is
+      # reported (runs.py: the Broken line, an issue) and swept again by the next run.
+      if [ "$sweep" = yes ] && [ "$mode" = live ]; then
+        if [ "$STATE/inbound.json" -nt "$log.session-start" ]; then export KIT_SWEEP=done; else export KIT_SWEEP=missed; fi
+      fi
     fi
     # 6. The cards: each founder's due list, kept in today.md, the one place that asks him anything.
     node "$KIT/next.cjs" --due --owner all > "$log.next" 2>&1 || echo "next.cjs: not everybody was prepared (above)" >> "$log.next"

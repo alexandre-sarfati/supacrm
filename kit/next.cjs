@@ -24,6 +24,10 @@
 //                                                   It is a question card of today.md until he answers A or B
 //   node kit/next.cjs --info '<json>'               one read-only line for the owner, today: { person?, line }
 //   node kit/next.cjs --results                     the holdout, read only: card against withheld, week by week
+//   node kit/next.cjs --issue '<json>'              a run reports its setup broken: { what, tool?, error? } (a tool that
+//                                                   failed, a channel not read, a file or key missing, a result that
+//                                                   cannot be true), in <state>/issues.jsonl and at the top of today.md
+//                                                   until the founder closes it: --issue '{"close":"<id>|all"}'
 // The agent decides from the kit's prose (one model call on the person's book answer, brief included). The rule table
 // (rules.json) is computed in code beside it as a second opinion. Agree: the decision stands and its draft goes
 // through lint.cjs (one rewrite, then what the checker still doubts holds the draft back). Disagree: ONE question for
@@ -623,6 +627,58 @@ async function inform(raw, { crm = require("./mcp/book.cjs"), dry = false, owner
 	return `${dry ? "Dry, not written" : "In today.md at the next list"}, for ${to}: ${line.who}: ${line.line}`;
 }
 
+// What a run found broken in its own setup (a tool that failed, a channel it could not read, a missing file or key, a
+// result that cannot be true): one JSON a line in <state>/issues.jsonl, { id, at, mode, what, tool, error }, and
+// { id, at, closed } once the founder closed it. The same tool and `what` is one issue, counted. An open issue heads
+// today.md and the run's report until it is closed. A run reports in both modes (it is the run's own log, like
+// guard.log); only the founder closes.
+const ISSUES = () => path.join(STATE(), "issues.jsonl");
+const ISSUES_HEAD = "## Setup broken";
+function openIssues() {
+	const open = new Map();
+	for (const l of (() => { try { return fs.readFileSync(ISSUES(), "utf8"); } catch { return ""; } })().split("\n")) {
+		let e; try { e = JSON.parse(l); } catch { continue; }
+		if (!e?.id) continue;
+		if (e.closed) { open.delete(e.id); continue; }
+		const was = open.get(e.id);
+		open.set(e.id, { ...e, first: was?.first ?? e.at, times: (was?.times ?? 0) + 1 });
+	}
+	return [...open.values()];
+}
+/** The block that heads today.md while an issue is open; "" when none is. */
+function issuesText(issues = openIssues()) {
+	if (!issues.length) return "";
+	return [`${ISSUES_HEAD}: ${issues.length} open issue${issues.length > 1 ? "s" : ""}, reported by the hourly run (once fixed: \`node next.cjs --issue '{"close":"<id>"}'\`)`, "",
+		...issues.map(i => `- ${i.id}, ${i.at.slice(0, 16).replace("T", " ")} UTC${i.times > 1 ? `, ${i.times} times since ${i.first.slice(0, 10)}` : ""}: ${i.what}${i.tool ? ` [${i.tool}]` : ""}${i.error ? ` Error: ${i.error}` : ""}`)].join("\n");
+}
+/** today.md with its issues block as it stands now, the owners' sections kept. */
+function keepIssues() {
+	const old = (() => { try { return fs.readFileSync(TODAY_MD(), "utf8"); } catch { return ""; } })();
+	const rest = old.split(/\n(?=## )/).map(s => s.trim()).filter(s => s && !s.startsWith(ISSUES_HEAD));
+	fs.mkdirSync(STATE(), { recursive: true });
+	fs.writeFileSync(TODAY_MD(), `${[issuesText(), ...rest].filter(Boolean).join("\n\n")}\n`, { mode: 0o600 });
+}
+/** `--issue '{"what", "tool"?, "error"?}'`: a run reports a broken setup. `{"close": "<id>|all"}`: the founder's, once fixed. */
+function reportIssue(raw, { dry = false, mode = process.env.KIT_RUN_MODE || "attended", now = new Date() } = {}) {
+	const q = JSON.parse(raw), clean = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n), at = now.toISOString();
+	if (q.close !== undefined) {
+		if (process.env.KIT_RUN_MODE) throw new Error("an issue is closed by the founder once fixed, never by a run");
+		const open = openIssues(), ids = q.close === "all" ? open.map(i => i.id) : open.filter(i => i.id === String(q.close)).map(i => i.id);
+		if (!ids.length) throw new Error(`no open issue ${q.close}; open: ${open.map(i => i.id).join(", ") || "none"}`);
+		if (dry) return `Dry, not written: ${ids.join(", ")} would be closed.`;
+		fs.appendFileSync(ISSUES(), ids.map(id => `${JSON.stringify({ id, at, closed: true })}\n`).join(""), { mode: 0o600 });
+		keepIssues();
+		return `Closed: ${ids.join(", ")}.`;
+	}
+	const what = clean(q.what, 300), tool = clean(q.tool, 80), error = clean(q.error, 400);
+	if (!what) throw new Error(`--issue '{"what": "<what is broken, one sentence>", "tool"?: "<the tool, file or channel>", "error"?: "<its message>"}'`);
+	const id = require("node:crypto").createHash("sha256").update(`${tool.toLowerCase()}|${what.toLowerCase()}`).digest("hex").slice(0, 8);
+	fs.mkdirSync(STATE(), { recursive: true });
+	fs.appendFileSync(ISSUES(), `${JSON.stringify({ id, at, mode, what, ...(tool ? { tool } : {}), ...(error ? { error } : {}) })}\n`, { mode: 0o600 });
+	if (!dry) keepIssues();
+	return `Issue ${id} reported${dry ? " (dry: in issues.jsonl and the run's report; today.md at the next live run)" : ", at the top of today.md"}: ${what}`;
+}
+
 /** The hourly session's question for the owner (`--ask`): one person, two options, asked once until something happens with them. It is a question card until he answers. */
 async function askOwner(raw, { crm = require("./mcp/book.cjs"), dry = false, owner } = {}) {
 	const q = JSON.parse(raw), usage = `--ask '{"person": "<key>", "question": "<one sentence>", "a": {"decision": "<${DECISIONS.filter(d => d !== "OWNER").join("|")}>", "channel"?: "...", "due"?: "YYYY-MM-DD", "what": "<one sentence>"}, "b": {...}, "evidence"?: ["<a dated fact>"]}'`;
@@ -698,7 +754,7 @@ function keepList(owner, day, text) {
 	const old = (() => { try { return fs.readFileSync(TODAY_MD(), "utf8"); } catch { return ""; } })();
 	const others = old.split(/\n(?=## )/).filter(s => s.startsWith("## ") && s.includes(`, ${day}:`) && !s.startsWith(`## ${owner},`));
 	fs.mkdirSync(STATE(), { recursive: true });
-	fs.writeFileSync(TODAY_MD(), `${[...others.map(s => s.trim()), text].join("\n\n")}\n`, { mode: 0o600 });
+	fs.writeFileSync(TODAY_MD(), `${[issuesText(), ...others.map(s => s.trim()), text].filter(Boolean).join("\n\n")}\n`, { mode: 0o600 });
 }
 
 /** What the state folder still holds for a followed member (cards, open questions, his list of today.md): dropped. */
@@ -729,7 +785,8 @@ async function main() {
 	}
 	const founder = () => ownerArg || names.member() || founderOf();
 	if (has("--plan")) { for (const l of await plan({ dry })) console.log(l); return; }
-	const asks = flag("--ask"), tells = flag("--info");
+	const asks = flag("--ask"), tells = flag("--info"), issue = flag("--issue");
+	if (issue !== undefined) return console.log(reportIssue(issue, { dry }));
 	if (asks !== undefined) return console.log(await askOwner(asks, { dry, owner: founder() }));
 	if (tells !== undefined) return console.log(await inform(tells, { dry, owner: founder() }));
 	const crm = require("./mcp/book.cjs");
@@ -747,6 +804,8 @@ async function main() {
 		const follow = names.followed();
 		const owners = (ownerArg === "all" ? [...new Set((book.todo ?? []).filter(t => t.status !== "later" && t.next?.owner).map(t => t.next.owner))] : [founder()]).filter(o => !(o in follow));
 		if (!dry) dropFollowed();
+		// A broken setup heads the list: today.md holds it (keepList), a dry list prints it first.
+		else if (openIssues().length) console.log(`${issuesText()}\n`);
 		let failed = false;
 		for (const owner of owners) {
 			const cap = book.overCapacity?.caps?.[owner] ?? names.instance().caps?.[owner] ?? N.capADay;
@@ -775,6 +834,7 @@ async function main() {
 			console.log(`${text}\n`);
 			failed ||= cards.some(c => c.decision === "FAILED");
 		}
+		if (!dry) keepIssues();
 		console.log(dry ? "Dry: nothing was written." : `Kept in ${TODAY_MD()}.`);
 		process.exit(failed ? 1 : 0);
 	}
@@ -811,7 +871,7 @@ async function main() {
 		return;
 	}
 	const ref = args.filter(a => !a.startsWith("--")).join(" ").trim();
-	if (!ref) { console.error('usage: node kit/next.cjs <person key, email, phone or name> [--dry] | --due [--owner <name>] [--dry] | --plan [--dry] | --ask \'<json>\' | --info \'<json>\' | --go "<his words>" [--owner <name>] | --left <person> | --answer "<person, number or handle> <A|B|decision>" | --approve "<person or number>" | --results'); process.exit(2); }
+	if (!ref) { console.error('usage: node kit/next.cjs <person key, email, phone or name> [--dry] | --due [--owner <name>] [--dry] | --plan [--dry] | --ask \'<json>\' | --info \'<json>\' | --issue \'<json>\' | --go "<his words>" [--owner <name>] | --left <person> | --answer "<person, number or handle> <A|B|decision>" | --approve "<person or number>" | --results'); process.exit(2); }
 	const person = await crm.askPerson(ref);
 	if (!person?.key) { console.error(person?.people ? `several people match ${ref}: give the key (${person.people.map(p => p.key).join(", ")})` : `nobody in the book under ${ref}`); process.exit(2); }
 	const card = await prepare(person, { dry, owner: ownerArg });
@@ -821,6 +881,6 @@ async function main() {
 	console.log(list(card.owner ?? "nobody", card.day, [card], 1));
 }
 
-module.exports = { groupOf, order, askOwner, inform, plan, RULES, N, movedSince, facts, table, agent, rewrite, decide, prepare, question, go, send, left, exempt, armOf, drawn, holdout, holdoutText, withhold, results, touchesOf, resultsText, line, list, kit, voice };
+module.exports = { groupOf, order, askOwner, inform, reportIssue, openIssues, issuesText, plan, RULES, N, movedSince, facts, table, agent, rewrite, decide, prepare, question, go, send, left, exempt, armOf, drawn, holdout, holdoutText, withhold, results, touchesOf, resultsText, line, list, kit, voice };
 
 if (require.main === module) main().catch(e => { console.error(String(e.message ?? e)); process.exit(1); });
