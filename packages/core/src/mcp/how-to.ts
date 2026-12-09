@@ -63,9 +63,19 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
   linking words ("Jane from Acme"). Several people under those words: the answer lists them, each with its key.
   Nobody: \`fix.closest\` lists the nearest spellings to check with the user. None is ever taken for them.
 - \`next.due\` is a day (YYYY-MM-DD) or the user's words in English, read in the workspace's time zone: today, tomorrow,
-  friday (the next one), next tuesday (next week's), in 3 days, in 2 weeks, next month, 15 december. The answer's
+  friday (the next one), next tuesday (next week's), in 3 days, in 2 weeks, next week, end of week (its Friday),
+  end of month, next month, the 15th, 15 december, mid january. The answer's
   \`due\` says the day it fell on, its weekday and how far it is: say it back to the user. Words it cannot read are
   refused with today's date.
+
+## Questions of a later week
+- "Who did I promise something to?"  every reminder is a promise: ${ask} {} (due and overdue) then ${ask} {lane: "later"}.
+  A promise only written in a note: ${ask} {sql} over touch.note.
+- "Everyone at Acme?"                ${ask} {person: "Acme"}: the list, each with its key.
+- "Who went quiet for 30 days?"      ${ask} {sql}: SELECT person, max(at) AS last FROM touch WHERE outcome <> 'planned'
+                                     AND removed = 0 GROUP BY person HAVING max(at)::timestamptz < now() - interval '30 days'
+- "What did I log yesterday?"        ${ask} {sql} over touch, on logged_at::date (when it was written) or at::date (when it happened).
+- Who has a reminder is never a SELECT: a plan replaced or done stays in touch as a line. ${ask} {} and {lane: "later"} say it.
 
 ## What the server enforces
 - Append-only: nothing is updated or deleted. Every line is signed with whoever holds the connection; \`by\` says

@@ -114,6 +114,55 @@ describe("the day of a reminder", () => {
   });
 });
 
+describe("the questions of a later week", () => {
+  it("everyone at a company is the list of them, and a long list says how many it left out", async () => {
+    const { store, keys } = await book();
+    const acme = (await read(store, { person: "everyone at Acme" })) as Res & { people: Who[]; shown?: string };
+    assert.deepEqual(acme.people.map((p) => p.key).sort(), [keys.roe, keys.zoe].sort());
+    assert.equal(acme.shown, undefined);
+    for (let i = 1; i <= 11; i++) await write(store, { lead: { name: `Person b${i}`, company: "Birch Works" } });
+    const birch = (await read(store, { person: "Birch Works" })) as Res & { people: Who[]; shown?: string };
+    assert.equal(birch.matched, 11);
+    assert.equal(birch.people.length, 10);
+    assert.match(birch.shown ?? "", /first 10 of 11/);
+  });
+
+  it("the reminders of a later day are never read again from the first page on a key the list does not hold", async () => {
+    const { store, keys } = await book();
+    await write(store, { person: keys.jose, next: { channel: "email", due: "end of month", what: "Email José the recap." } });
+    const first = (await read(store, { lane: "later" })) as Res & { todo: Who[] };
+    assert.deepEqual((first.todo as Who[]).map((r) => r.key), [keys.jose]);
+    assert.deepEqual((await read(store, { lane: "later", after: keys.jose })).todo, [], "after the last row: an empty page");
+    const gone = (await read(store, { lane: "later", after: "p_nobody" })) as Res & { fix?: unknown };
+    assert.equal(gone.error, "no_such_page");
+    assert.equal(gone.todo, undefined);
+    assert.equal(gone.fix, 'supacrm_ask { "lane": "later" }');
+    // Somebody due today is on the short list, not on this one: their key names no page either.
+    await write(store, { person: keys.omar, next: { channel: "call", due: "today", what: "Call Omar." } });
+    assert.equal((await read(store, { lane: "later", after: keys.omar })).error, "no_such_page");
+  });
+
+  it("a reminder at the end of the month falls on its last day", async () => {
+    const { store, keys } = await book();
+    assert.deepEqual((await write(store, { person: keys.zoe, next: { channel: "email", due: "end of month", what: "Email Zoë the recap." } })).due, { day: "2026-12-31", weekday: "Thursday", inDays: 22 });
+    const vague = await write(store, { person: keys.zoe, next: { channel: "email", due: "after the holidays", what: "Email Zoë the recap." } }, new Date(NOW.getTime() + 60_000));
+    assert.equal(vague.error, "due");
+    assert.ok(vague.fix?.words?.includes("end of month"));
+  });
+
+  it("who went quiet and what was logged on a day are a SELECT; who has a reminder is not, and a failed SELECT says so", async () => {
+    const { store, keys } = await book();
+    await write(store, { person: keys.jose, done: { channel: "email", outcome: "sent", note: "Sent the intro deck.", at: "2026-10-20T09:00:00Z" }, by: "human" });
+    await write(store, { person: keys.omar, done: { channel: "call", outcome: "talked", note: "I promised him the price list.", at: "2026-12-08T09:00:00Z" }, by: "human" });
+    const quiet = await read(store, { sql: "SELECT person, max(at) AS last FROM touch WHERE outcome <> 'planned' AND removed = 0 GROUP BY person HAVING max(at)::timestamptz < timestamptz '2026-12-09T10:00:00Z' - interval '30 days'" });
+    assert.deepEqual(quiet.rows?.map((r) => r.person), [keys.jose]);
+    const promised = await read(store, { sql: "SELECT person FROM touch WHERE note ILIKE '%promise%' AND removed = 0" });
+    assert.deepEqual(promised.rows?.map((r) => r.person), [keys.omar]);
+    const wrong = (await read(store, { sql: "SELECT person FROM reminder" })) as Res & { fix: { notStored: string } };
+    assert.match(wrong.fix.notStored, /"lane": "later"/);
+  });
+});
+
 describe("a SELECT of the assistant's own", () => {
   it("one that fails is told how the tables read, with a SELECT that runs", async () => {
     const { store } = await book();

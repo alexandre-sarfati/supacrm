@@ -4,12 +4,17 @@
  * written with slashes is two different days on two continents: never guessed). Pure.
  *
  *   2026-12-15                       itself, when the calendar holds it
- *   today, tomorrow, yesterday       and "day after tomorrow"
- *   friday, on friday, this friday   the first one after today ("this friday" said on a Friday is today)
+ *   today, tomorrow, yesterday       and "day after tomorrow", "this afternoon", "end of day"
+ *   friday, on friday, by friday     the first one after today ("this friday" said on a Friday is today)
  *   next friday                      the Friday of next week (weeks start on Monday)
- *   in 3 days, in 2 weeks, in a month
+ *   in 3 days, in 2 weeks, in a month, in a fortnight, two weeks from now, in 3 working days
  *   next week, next month            seven days on; the same day a month on
+ *   end of week, end of next week    the Friday; start of next week: the Monday
+ *   end of month, end of next month, end of quarter, end of year; start of next month
  *   15 december, dec 15th, 15 Dec 2027   without a year: the next one to come
+ *   the 15th                         the next 15th to come
+ *   january, early january, mid january, end of january   its 1st, 15th, last day
+ *   A part of the day said after it ("monday morning") is left out: a reminder falls on a day.
  */
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"] as const;
@@ -44,41 +49,92 @@ export const weekdayOf = (day: string) => WEEKDAYS[at(day).getUTCDay()]!.replace
 /** Whole days from one calendar day to another: negative when `day` is before `from`. */
 export const daysBetween = (from: string, day: string) => Math.round((at(day).getTime() - at(from).getTime()) / DAY_MS);
 
+/** The last day of the month `months` on from a day's own. */
+function monthEnd(day: string, months: number) {
+  const d = at(day);
+  return out(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)));
+}
+/** The first day from `day` on that is the weekday asked (0 is Sunday). */
+const onOrAfter = (day: string, weekday: number) => plus(day, (weekday - at(day).getUTCDay() + 7) % 7);
+/** The Monday of the week after a day's own. */
+const nextMonday = (day: string) => plus(day, 7 - ((at(day).getUTCDay() + 6) % 7));
+/** `n` working days on: Saturdays and Sundays are not counted. */
+function workingDaysOn(day: string, n: number) {
+  let d = day;
+  for (let left = n; left > 0; ) {
+    d = plus(d, 1);
+    if (at(d).getUTCDay() % 6 !== 0) left--;
+  }
+  return d;
+}
+const count = (word: string) => (/^\d{1,3}$/.test(word) ? Number(word) : word === "couple" ? 2 : COUNTS[word]);
+
 export function dayFromWords(said: string, now: Date, timeZone: string): string | null {
   const today = dayIn(now, timeZone);
-  const s = said.trim().toLowerCase().replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const typed = said.trim().toLowerCase();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typed);
   if (iso) return real(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  if (s === "today" || s === "tonight" || s === "now") return today;
+  const s = typed
+    .replace(/[.,-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:by|on|before|until) /, "")
+    .replace(/^(?:the )?(beginning|start|end) of the /, "$1 of ")
+    // A part of the day names no other day.
+    .replace(/(?<=\S) (?:morning|afternoon|evening|night|at noon|eod|first thing|end of day)$/, "")
+    .replace(/^this coming /, "this ")
+    .replace(/\ba couple\b/, "couple");
+  if (["today", "tonight", "now", "this", "eod", "end of day", "end of today"].includes(s)) return today;
   if (s === "tomorrow") return plus(today, 1);
   if (s === "yesterday") return plus(today, -1);
   if (s === "day after tomorrow" || s === "the day after tomorrow") return plus(today, 2);
   if (s === "next week" || s === "in a week") return plus(today, 7);
   if (s === "next month") return monthsOn(today, 1);
-  const span = /^in (\d{1,3}|[a-z]+) (day|week|month)s?$/.exec(s);
-  if (span) {
-    const n = /^\d/.test(span[1]!) ? Number(span[1]) : COUNTS[span[1]!];
+  if (s === "in a fortnight" || s === "a fortnight from now") return plus(today, 14);
+  if (s === "end of week" || s === "end of this week" || s === "eow") return onOrAfter(today, 5);
+  if (s === "end of next week") return plus(nextMonday(today), 4);
+  if (/^(?:beginning|start) of next week$|^early next week$/.test(s)) return nextMonday(today);
+  if (s === "end of month" || s === "end of this month" || s === "eom") return monthEnd(today, 0);
+  if (s === "end of next month") return monthEnd(today, 1);
+  if (/^(?:beginning|start) of next month$|^early next month$/.test(s)) return `${monthEnd(today, 1).slice(0, 8)}01`;
+  if (s === "end of quarter" || s === "end of this quarter" || s === "eoq") return monthEnd(today, 2 - (at(today).getUTCMonth() % 3));
+  if (s === "end of year" || s === "end of this year" || s === "eoy") return `${today.slice(0, 4)}-12-31`;
+  const span = /^(?:in )?(\d{1,3}|[a-z]+)(?: of)? (working |business )?(day|week|month)s?( from (?:now|today))?$/.exec(s);
+  if (span && (s.startsWith("in ") || span[4])) {
+    const n = count(span[1]!);
     if (n === undefined) return null;
-    return span[2] === "month" ? monthsOn(today, n) : plus(today, n * (span[2] === "week" ? 7 : 1));
+    if (span[2]) return span[3] === "day" ? workingDaysOn(today, n) : null;
+    return span[3] === "month" ? monthsOn(today, n) : plus(today, n * (span[3] === "week" ? 7 : 1));
   }
-  const week = /^(?:(on|this|next) )?([a-z]+)$/.exec(s);
+  const week = /^(?:(this|next) )?([a-z]+)$/.exec(s);
   const weekday = week ? named(WEEKDAYS, week[2]!) : -1;
   if (week && weekday >= 0) {
-    const now0 = at(today).getUTCDay();
-    // Next week's: from this week's Monday, seven days on, then to the weekday (Sunday closes a week).
-    if (week[1] === "next") return plus(today, 7 - ((now0 + 6) % 7) + ((weekday + 6) % 7));
-    const ahead = (weekday - now0 + 7) % 7;
+    // Next week's: from next week's Monday to the weekday (Sunday closes a week).
+    if (week[1] === "next") return plus(nextMonday(today), (weekday + 6) % 7);
+    const ahead = (weekday - at(today).getUTCDay() + 7) % 7;
     return plus(today, ahead === 0 && week[1] !== "this" ? 7 : ahead);
   }
-  const date = /^(?:on )?(?:the )?(?:(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]+)|([a-z]+) (\d{1,2})(?:st|nd|rd|th)?)(?: (\d{4}))?$/.exec(s);
+  const year = Number(today.slice(0, 4));
+  /** The first of the days a rule gives, year after year, that is today or later. */
+  const toCome = (of: (y: number) => string | null) => [year, year + 1].map(of).find((d) => d !== null && d >= today) ?? null;
+  const part = /^(?:(in|early|mid|late|beginning of|start of|end of) )?([a-z]+)(?: (\d{4}))?$/.exec(s);
+  const whole = part ? named(MONTHS, part[2]!) : -1;
+  if (part && whole >= 0) {
+    const of = (y: number) => (part[1] === "end of" || part[1] === "late" ? out(new Date(Date.UTC(y, whole + 1, 0))) : real(y, whole, part[1] === "mid" ? 15 : 1));
+    return part[3] ? of(Number(part[3])) : toCome(of);
+  }
+  const nth = /^(?:the )?(\d{1,2})(?:st|nd|rd|th)$/.exec(s);
+  if (nth) {
+    // The next month that holds such a day: the 31st said in a month of 30 is the month after's.
+    const month = at(today).getUTCMonth();
+    return [0, 1, 2].map((m) => real(year + Math.floor((month + m) / 12), (month + m) % 12, Number(nth[1]))).find((d) => d !== null && d >= today) ?? null;
+  }
+  const date = /^(?:the )?(?:(\d{1,2})(?:st|nd|rd|th)?(?: of)? ([a-z]+)|([a-z]+) (\d{1,2})(?:st|nd|rd|th)?)(?: (\d{4}))?$/.exec(s);
   if (date) {
     const month = named(MONTHS, (date[2] ?? date[3])!);
     const d = Number(date[1] ?? date[4]);
     if (month < 0) return null;
-    if (date[5]) return real(Number(date[5]), month, d);
-    const year = Number(today.slice(0, 4));
-    const first = real(year, month, d);
-    return first && first >= today ? first : real(year + 1, month, d);
+    return date[5] ? real(Number(date[5]), month, d) : toCome((y) => real(y, month, d));
   }
   return null;
 }

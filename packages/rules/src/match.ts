@@ -24,7 +24,7 @@ const wordsOf = (said: string) =>
     .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/['’]s$/i, ""))
     .filter(Boolean);
 /** Words that link a name to a company or dress it, in a sentence said aloud: they name nobody. */
-const LINKING = new Set(["from", "at", "of", "the", "with", "in", "and", "mr", "mrs", "ms", "dr", "chez"]);
+const LINKING = new Set(["from", "at", "of", "the", "with", "in", "and", "mr", "mrs", "ms", "dr", "chez", "everyone", "everybody", "anyone", "anybody", "all", "people", "contacts", "who", "works", "working"]);
 const heldOf = (p: Named) => spellings([p.name, p.company, p.email].filter(Boolean).join(" ")).join(" ");
 const test = (words: string[]) => {
   const each = words.map(spellings);

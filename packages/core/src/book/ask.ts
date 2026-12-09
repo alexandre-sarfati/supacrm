@@ -149,7 +149,11 @@ async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
 async function askLater(store: Store, cfg: Config, now: Date, asker: string, after?: string) {
   const { today, people, rowOut } = await shortList(store, cfg, now, asker);
   const later = people.filter((p) => p.group === 3);
-  const from = after === undefined ? 0 : later.findIndex((p) => p.r.key === after) + 1;
+  const at = after === undefined ? -1 : later.findIndex((p) => p.r.key === after);
+  // A key the list does not hold (they were done, moved to another day, or the key was mistyped) names no page: never the first one again, read as the next.
+  if (after !== undefined && at < 0)
+    return { ok: false, error: "no_such_page", message: `No reminder of a later day under the key "${after}": the list changed since it was read (somebody was done or moved to another day), or the key is not one of its rows. No page was read. Start again from the first page with \`fix\`.`, fix: `${PRODUCT.tool.ask} { "lane": "later" }` } satisfies Refusal;
+  const from = at + 1;
   const page = later.slice(from, from + TODO_SIZE);
   const last = page.at(-1);
   return {
@@ -270,6 +274,7 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
       matched: said.length,
       choose: "Several people match. Ask again with the key of the one meant.",
       people: said.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)),
+      ...(said.length > NAMESAKES_SHOWN ? { shown: `The first ${NAMESAKES_SHOWN} of ${said.length}. Add a word (a first name, a company) to narrow it; the whole list is one SELECT over \`record\` (\`data->>'name'\`, \`data->>'company'\`).` } : {}),
     };
   }
   const key = exact ?? said[0]?.key;
@@ -448,8 +453,8 @@ const SQL_ROWS = 200;
 export const SQL_READING = {
   names: "`person` holds only the id. Who they are is `record` (a row a source): `data->>'name'`, `data->>'company'`, `data->>'role'`, with `email`, `linkedin`, `phone` beside; a later `fact` of that `field` corrects it.",
   moments: "Every moment is ISO text in UTC: compare it as `at::timestamptz >= now() - interval '7 days'`.",
-  lines: "`touch` is everything done and planned with a person. A line stands when `removed = 0` and no other line names its `seq` in `supersedes`. `outcome = 'planned'` is a reminder (`at` its day); any other outcome is a thing done.",
-  notStored: `Who is due, overdue or new today, and any stage or score, are worked out when asked: \`${PRODUCT.tool.ask} {}\` and \`{"person"}\` answer them, no SELECT does.`,
+  lines: "`touch` is everything done and planned with a person. A line stands when `removed = 0` and no other line names its `seq` in `supersedes`. `at` is when it happened, `logged_at` when it was written here. `outcome = 'planned'` is a reminder as it was planned; any other outcome is a thing done.",
+  notStored: `Which reminder stands is worked out when asked (a person has one: a newer plan or a thing done after it replaces it, and the old line stays). So who has a reminder, who is due, overdue or new today, and any stage or score are never a SELECT: \`${PRODUCT.tool.ask} {}\` lists who is due, \`{"lane": "later"}\` the reminders to come, \`{"person"}\` one person's.`,
   example: "Who was talked to in the last 7 days: SELECT t.at, t.channel, t.outcome, (SELECT r.data->>'name' FROM record r WHERE r.person = t.person ORDER BY r.seq LIMIT 1) AS name FROM touch t WHERE t.outcome <> 'planned' AND t.removed = 0 AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) AND t.at::timestamptz >= now() - interval '7 days' ORDER BY t.at DESC",
 };
 

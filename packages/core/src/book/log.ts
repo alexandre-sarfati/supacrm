@@ -139,7 +139,7 @@ export const logInput = {
   next: z
     .object({
       channel: z.enum(NEXT_CHANNELS),
-      due: text.describe("The day it is due: `YYYY-MM-DD`, or the user's own words in English, read in the workspace's time zone (`tomorrow`, `friday`, `next tuesday`, `in 2 weeks`, `15 december`). The answer's `due` says the day it fell on."),
+      due: text.describe("The day it is due: `YYYY-MM-DD`, or the user's own words in English, read in the workspace's time zone (`tomorrow`, `friday`, `next tuesday`, `in 2 weeks`, `end of month`, `15 december`). The answer's `due` says the day it fell on."),
       what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
       reason: z.enum(NEXT_REASONS).optional().describe("Required for a verified customer (paying, by billing and by the product). `support`: answering, fixing or booking again something they asked; they move to the Support tab and off the sales board. `sales`: selling them something (an upgrade, a renewal, a referral)."),
       owner,
@@ -259,6 +259,9 @@ const askedMoment = (s: string) => new Date(s.length === 10 ? `${s}T12:00:00Z` :
 const signalMoment = (signal: { at?: string }, now: Date): string => new Date(signal.at === undefined ? now.getTime() : askedMoment(signal.at)).toISOString();
 /** A reminder in one line, as a merge or a personal mark says what still stands. */
 const reminderLine = (t: Touch) => `${t.channel}, due ${t.at.toISOString().slice(0, 10)}: ${t.note ?? ""}`;
+
+/** The words a reminder's day is read from, as a refusal shows them. */
+const DUE_WORDS = ["today", "tomorrow", "friday", "next tuesday", "in 3 days", "in 2 weeks", "next week", "end of week", "end of month", "next month", "the 15th", "15 december", "mid january"];
 
 /** The day a reminder fell on, said so nobody has to work it out: its weekday and how far it is; a day already past says so. */
 function dueOut(due: string, today: string) {
@@ -397,7 +400,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   const today = dayIn(now, cfg.timezone);
   if (args.next) {
     const due = dayFromWords(args.next.due, now, cfg.timezone);
-    if (!due) return refuse("due", `\`next.due\` "${args.next.due}" is not a day this book reads: nothing was written. Today is ${weekdayOf(today)} ${today} (${cfg.timezone}). Give the day as \`YYYY-MM-DD\`, or in words as \`fix.words\` shows.`, { today, words: ["today", "tomorrow", "friday", "next tuesday", "in 3 days", "in 2 weeks", "next month", "15 december"] });
+    if (!due) return refuse("due", `\`next.due\` "${args.next.due}" is not a day this book reads: nothing was written. Today is ${weekdayOf(today)} ${today} (${cfg.timezone}). Give the day as \`YYYY-MM-DD\`, or in words as \`fix.words\` shows.`, { today, words: DUE_WORDS });
     args = { ...args, next: { ...args.next, due } };
   }
   if (args.signal && (args.signal.amount === undefined) !== (args.signal.currency === undefined)) return refuse("money", "`amount` and `currency` come together. Nothing was written.");

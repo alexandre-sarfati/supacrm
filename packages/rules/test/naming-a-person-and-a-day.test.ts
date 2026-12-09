@@ -37,6 +37,8 @@ describe("the words that name a person", () => {
     const house = [person("Ana Lima", "House of Tea"), person("Ana Lima", "Tea Works")];
     assert.deepEqual(named("Ana of Tea", house).map((p) => p.company), ["House of Tea"], "a word the book holds counts");
     assert.deepEqual(named("from the", BOOK), [], "linking words alone name nobody");
+    assert.deepEqual(names(named("everyone at Acme", BOOK)), ["Jane Roe", "Zoë Müller"]);
+    assert.deepEqual(names(named("all the people working at Finch Labs", BOOK)), ["Jane Doyle", "Omar Haddad"]);
   });
 
   it("several people under the words are all returned, and nothing said names nobody", () => {
@@ -103,6 +105,51 @@ describe("a day said in words", () => {
     assert.equal(day("december 1"), "2027-12-01");
     assert.equal(day("15 Dec 2027"), "2027-12-15");
     assert.equal(day("31 february"), null);
+  });
+
+  it("reads the ends and starts of a week, a month, a quarter and a year", () => {
+    assert.equal(day("end of week"), "2026-12-11", "its Friday");
+    assert.equal(day("end of the week", new Date("2026-12-11T10:00:00Z")), "2026-12-11", "said on the Friday: today");
+    assert.equal(day("end of week", new Date("2026-12-12T10:00:00Z")), "2026-12-18", "said on a Saturday: the Friday to come");
+    assert.equal(day("end of next week"), "2026-12-18");
+    assert.equal(day("start of next week"), "2026-12-14");
+    assert.equal(day("end of month"), "2026-12-31");
+    assert.equal(day("EOM", new Date("2027-02-10T10:00:00Z")), "2027-02-28");
+    assert.equal(day("by the end of the month"), "2026-12-31");
+    assert.equal(day("end of next month"), "2027-01-31");
+    assert.equal(day("beginning of next month"), "2027-01-01");
+    assert.equal(day("end of quarter", new Date("2027-02-10T10:00:00Z")), "2027-03-31");
+    assert.equal(day("end of year"), "2026-12-31");
+  });
+
+  it("reads a month by its part, and a day of the month alone", () => {
+    assert.equal(day("January"), "2027-01-01");
+    assert.equal(day("early January"), "2027-01-01");
+    assert.equal(day("mid-January"), "2027-01-15");
+    assert.equal(day("end of January"), "2027-01-31");
+    assert.equal(day("end of february 2028"), "2028-02-29");
+    assert.equal(day("end of december"), "2026-12-31", "this one is still to come");
+    assert.equal(day("early december"), "2027-12-01", "this one is past");
+    assert.equal(day("the 15th"), "2026-12-15");
+    assert.equal(day("on the 3rd"), "2027-01-03");
+    assert.equal(day("the 31st", new Date("2027-02-10T10:00:00Z")), "2027-03-31", "February holds none");
+    assert.equal(day("the 32nd"), null);
+  });
+
+  it("reads a span said other ways, and leaves out the part of the day", () => {
+    assert.equal(day("in 10 days"), "2026-12-19");
+    assert.equal(day("in a fortnight"), "2026-12-23");
+    assert.equal(day("two weeks from now"), "2026-12-23");
+    assert.equal(day("in a couple of days"), "2026-12-11");
+    assert.equal(day("in 3 working days"), "2026-12-14", "Saturday and Sunday are not counted");
+    assert.equal(day("monday morning"), "2026-12-14");
+    assert.equal(day("by Friday"), "2026-12-11");
+    assert.equal(day("this afternoon"), "2026-12-09");
+    assert.equal(day("end of day"), "2026-12-09");
+    assert.equal(day("tomorrow morning"), "2026-12-10");
+    assert.equal(day("after the holidays"), null, "no day is said: never guessed");
+    assert.equal(day("in a few days"), null);
+    assert.equal(day("2 weeks"), null, "a span alone may be how long it took, not when");
   });
 
   it("says a day's weekday and how far it is", () => {
