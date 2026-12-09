@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
 import { ACTIVITY_PAGE } from "@gtmsync/core/view/activity";
 import type { ActivityQuery } from "@gtmsync/core/view/activity";
-import { n } from "@gtmsync/core/view/words";
+import { count, n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { ActivityList } from "@/components/activity";
 import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
@@ -43,7 +43,7 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
         <BesideSheet open={Boolean(p)} room={besideSheet}>
           <BookKeys open={Boolean(p)} />
           <PageHead title="Activity">
-            {a.total > 0 && <span>{a.total === 1 ? "1 line" : `${n(a.total)} lines`}, newest first</span>}
+            {a.total > 0 && <span>{count(a.total, "line", "lines")}, newest first</span>}
             {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} match</span></>}
           </PageHead>
           <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />

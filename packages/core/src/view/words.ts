@@ -153,6 +153,28 @@ export const signalWords = (book: Rulebook, words: BoardWords, kind: string): st
 /** "1,234". */
 export const n = (v: number): string => v.toLocaleString("en-GB");
 
+/** A count with its noun, never "1 people": "1 person", "37 people", "1,204 lines". */
+export const count = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
+
+const SIGN: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
+const PER: [RegExp, string][] = [[/^ a month$/, "/mo"], [/^ a year$/, "/yr"], [/^ for the first month$/, " first mo"]];
+
+/** Every amount in one form, whatever wrote it ("99 EUR", "EUR 1,440 a month", "CHF 900 for the first month"): "€99", "€1,440/mo", "CHF 900 first mo". */
+export const shortAmount = (text: string): string => amount(text, (rest) => PER.find(([re]) => re.test(rest))?.[1] ?? rest);
+
+/** The same amount where there is room for its words (a person's panel): "€520 a month", "CHF 900 for the first month". */
+export const amountWords = (text: string): string => amount(text, (rest) => rest);
+
+function amount(text: string, said: (rest: string) => string): string {
+  const m = /^([A-Z]{3}) ([\d.,\s]+?)( .*)?$/.exec(text) ?? /^([\d.,\s]+?) ([A-Z]{3})( .*)?$/.exec(text);
+  if (!m) return text;
+  const [code, figure] = /^[A-Z]/.test(m[1]!) ? [m[1]!, m[2]!] : [m[2]!, m[1]!];
+  return `${SIGN[code] ?? `${code} `}${figure.trim()}${said(m[3] ?? "")}`;
+}
+
+/** On a card: the figure and its rhythm, nothing else ("CHF 900"); what it is for is in the person's panel. */
+export const cardAmount = (text: string): string => /^\S+?[\d.,]+(?:\/(?:mo|yr))?|^[A-Z]{3} [\d.,]+(?:\/(?:mo|yr))?/.exec(shortAmount(text))?.[0] ?? shortAmount(text);
+
 /** "5 Dec", with the year when it is not this one. Days are the team's (`config.timezone`). */
 export function dayWords(d: Date, now: Date, timeZone: string): string {
   const year = (x: Date) => x.toLocaleDateString("en-GB", { year: "numeric", timeZone });
@@ -165,6 +187,21 @@ export function agoWords(d: Date, now: Date, timeZone: string): string {
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   return days < 30 ? `${days} days ago` : dayWords(d, now, timeZone);
+}
+
+/**
+ * An instant said for the team, in its time zone: "just now", "12 min ago", "today 21:45", "yesterday 09:10", then the
+ * day as every other page writes it, "2 Dec, 09:10". Said on the server, so the page and the browser never disagree.
+ */
+export function momentWords(iso: string | null, timeZone: string, now: Date): string {
+  if (!iso) return "never";
+  const at = new Date(iso);
+  const mins = Math.round((now.getTime() - at.getTime()) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const time = at.toLocaleTimeString("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
+  const days = localDay(now, timeZone) - localDay(at, timeZone);
+  return `${days === 0 ? "today" : days === 1 ? "yesterday" : `${dayWords(at, now, timeZone)},`} ${time}`;
 }
 
 /** A deadline as a founder reads it: "today", "tomorrow", "in 3 days (8 Dec)", "2 days late (1 Dec)"; `short` is the same without the date. */

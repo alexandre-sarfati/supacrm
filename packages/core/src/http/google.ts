@@ -9,7 +9,6 @@
  */
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKeyInput } from "node:crypto";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { publicOrigins } from "../config.ts";
 import { esc } from "./pages.ts";
 import { cookieOf } from "./session.ts";
 
@@ -73,55 +72,17 @@ export function readGoogleToken(token: string, o: { clientId: string; nonce: str
 }
 
 /**
- * THE ORIGIN GOOGLE DRAWS ITS BUTTON FOR. Google's library refuses a page whose origin the OAuth client does not list
- * (its button frame answers 403). While a domain of the app is not listed yet, its pages send the browser to sign in
- * on the one that is (`GOOGLE_ORIGIN`, a `PUBLIC_URL` origin), which hands the sign-in back (`login.ts`, `/login/handoff`).
- * Google's own answer decides, asked once per origin every ten minutes: the bounce ends by itself the moment the
- * origin is listed. Null when this page's origin signs in on itself.
+ * Google's button and One Tap for a page, and the cookie the page's response sets: a new nonce's hash and `next`, where
+ * the browser goes once signed in. Google posts back to the page's own host (not `PUBLIC_URL`): the nonce cookie is
+ * that host's, so each domain the app answers on signs in on itself (each is listed on Google's client, as an origin
+ * and with its `/login/google`). Null without a client id.
  */
-const GSI_BUTTON = "https://accounts.google.com/gsi/button";
-const HOME_CHECK_MS = 600_000;
-const listed = new Map<string, { ok: boolean; until: number }>();
-
-export async function googleHome(origin: string, now = Date.now()): Promise<string | null> {
-  const home = (process.env.GOOGLE_ORIGIN ?? "").trim().replace(/\/$/, "");
-  const all = publicOrigins();
-  if (!home || home === origin || !googleClientId() || !all.includes(home) || !all.includes(origin)) return null;
-  let seen = listed.get(origin);
-  if (!seen || seen.until <= now) {
-    let ok = true;
-    try {
-      // The button frame's own request: 403 for an origin the client does not list, 200 for one it does.
-      const r = await fetch(`${GSI_BUTTON}?${new URLSearchParams({ client_id: googleClientId(), type: "standard", iframe_id: "gsi_check", as: "check" })}`, { headers: { referer: `${origin}/login` }, redirect: "manual" });
-      ok = r.status !== 403;
-    } catch {
-      // Google not reached: the page draws its own button, as it would with the origin listed.
-    }
-    seen = { ok, until: now + HOME_CHECK_MS };
-    listed.set(origin, seen);
-  }
-  return seen.ok ? null : home;
-}
-
-/**
- * Google's button and One Tap for a page, and the cookie the page's response sets: a new nonce's hash, `next`, where
- * the browser goes once signed in, and `back`, the app's origin the sign-in is handed back to when it came from there.
- * Google posts back to the page's own host (not `PUBLIC_URL`): the nonce cookie is that host's, so each domain the app
- * answers on signs in on itself, or, while Google does not list it, through `googleHome` (then the page draws a press
- * to go there, and its cookie only drops a nonce). Null without a client id.
- */
-export async function googleButton(req: Request, next: string, back: string | null = null): Promise<{ html: string; cookie: string } | null> {
+export function googleButton(req: Request, next: string): { html: string; cookie: string } | null {
   const clientId = googleClientId();
   if (!clientId) return null;
   const here = new URL(req.url).origin;
-  const home = back ? null : await googleHome(here);
-  if (home)
-    return {
-      html: `<form method="get" action="${esc(`${home}/login/google/relay`)}"><input type="hidden" name="to" value="${esc(here)}"><input type="hidden" name="next" value="${esc(next)}"><p><button>Continue with Google</button></p></form>`,
-      cookie: noNonce,
-    };
   const nonce = randomBytes(24).toString("base64url");
-  const cookie = nonceCookie(nonce, next, back, "Lax");
+  const cookie = `${NONCE_COOKIE}=${nonceHash(nonce)}.${Buffer.from(next).toString("base64url")}; HttpOnly; Secure; SameSite=Lax; Path=/login; Max-Age=${NONCE_S}`;
   // `hl=en`, `data-locale="en"`: Google's words follow the page, never the browser's language. Never signed in
   // without a tap: `auto_select` is off.
   const html = `<script src="https://accounts.google.com/gsi/client?hl=en" async></script>
@@ -130,31 +91,13 @@ export async function googleButton(req: Request, next: string, back: string | nu
   return { html, cookie };
 }
 
-/** The nonce cookie: its hash, `next`, and `back` when the sign-in is handed back to another origin of the app. */
-const nonceCookie = (nonce: string, next: string, back: string | null, site: "Lax" | "None") =>
-  `${NONCE_COOKIE}=${nonceHash(nonce)}.${Buffer.from(next).toString("base64url")}${back ? `.${Buffer.from(back).toString("base64url")}` : ""}; HttpOnly; Secure; SameSite=${site}; Path=/login; Max-Age=${NONCE_S}`;
-
-/**
- * Google's own account picker for a browser relayed from an origin Google does not list (`googleHome`): no second
- * button on this origin. Google posts the ID token (`id_token`) straight back to this origin's `/login/google`, a
- * redirect address the client lists, from Google's site: the nonce cookie must cross sites (SameSite=None).
- */
-export function googleRedirect(req: Request, next: string, back: string): { location: string; cookie: string } | null {
-  const clientId = googleClientId();
-  if (!clientId) return null;
-  const nonce = randomBytes(24).toString("base64url");
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: `${new URL(req.url).origin}/login/google`, response_type: "id_token", response_mode: "form_post", scope: "openid email profile", nonce, prompt: "select_account" });
-  return { location: `https://accounts.google.com/o/oauth2/v2/auth?${q}`, cookie: nonceCookie(nonce, next, back, "None") };
-}
-
-/** The Google identity a posted `credential` proves for this browser, where it goes next and the origin it is handed back to (null: here); the nonce is used once. */
-export async function googleSignIn(req: Request, credential: string | null): Promise<{ id: GoogleId | null; next: string | null; back: string | null }> {
-  const [nonce, next, to] = (cookieOf(req, NONCE_COOKIE) ?? "").split(".");
+/** The Google identity a posted `credential` proves for this browser and where it goes next; the nonce is used once. */
+export async function googleSignIn(req: Request, credential: string | null): Promise<{ id: GoogleId | null; next: string | null }> {
+  const [nonce, next] = (cookieOf(req, NONCE_COOKIE) ?? "").split(".");
   const path = next ? Buffer.from(next, "base64url").toString("utf8") : null;
-  const back = to ? Buffer.from(to, "base64url").toString("utf8") : null;
   const clientId = googleClientId();
-  if (!clientId || !credential || !nonce) return { id: null, next: path, back };
-  return { id: readGoogleToken(credential, { clientId, nonce, keys: await googleKeys() }), next: path, back };
+  if (!clientId || !credential || !nonce) return { id: null, next: path };
+  return { id: readGoogleToken(credential, { clientId, nonce, keys: await googleKeys() }), next: path };
 }
 
 /** Spends the nonce: set on the answer to `/login/google`, whatever it was. */

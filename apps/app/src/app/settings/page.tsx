@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { settingsScreen } from "@gtmsync/core/http/settings";
-import { n } from "@gtmsync/core/view/words";
+import { momentWords, n } from "@gtmsync/core/view/words";
 import Link from "next/link";
 import { FAIR_USE } from "@gtmsync/core/http/login";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { AppShell, PageHead } from "@/components/shell";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { list, Part, Section, StatePill, when } from "@/components/settings/bits";
+import { list, Part, Section, StatePill } from "@/components/settings/bits";
 import { Connect } from "@/components/connect";
 import { Keys } from "@/components/settings/keys";
 import { Team } from "@/components/settings/team";
@@ -33,7 +33,7 @@ export default async function Settings() {
   const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
   const mcpUrl = process.env.MCP_URL || `${origin}/mcp`;
   const now = new Date(v.at);
-  const at = (iso: string | null) => when(iso, v.workspace.timezone, now);
+  const at = (iso: string | null) => momentWords(iso, v.workspace.timezone, now);
   const me = v.members.find((m) => m.key === v.me.key);
   // The pill says what "Who is connected" says: yours when you are a member, else the team's last call (a read-only or embedded view).
   const lastAsked = me ?? v.members.reduce<(typeof v.members)[number] | undefined>((a, m) => (m.mcpAt && (!a?.mcpAt || m.mcpAt > a.mcpAt) ? m : a), undefined);
@@ -49,7 +49,7 @@ export default async function Settings() {
         <Section
           id="setup"
           title="Connect your AI"
-          about="You don't open a CRM. You ask. Paste this line in a new chat and your assistant does the rest: it signs in as you."
+          about="You don’t open a CRM. You ask. Paste this line in a new chat and your assistant does the rest: it signs in as you."
           state={<StatePill on={Boolean(lastAsked?.mcpAt)}>{lastAsked?.mcpAt ? `${lastAsked === me ? "Your AI" : `${lastAsked.name.split(/\s+/)[0]}'s AI`} last asked ${at(lastAsked.mcpAt)}` : me ? "Your AI is not connected yet" : "Not connected yet"}</StatePill>}
         >
           <Connect line={setupLine(origin, mcpUrl)} mcp={mcpUrl} />
@@ -66,11 +66,11 @@ export default async function Settings() {
             </Part>
           )}
           {v.me.key && (
-            <div id="keys" className="scroll-mt-20"><Part title="Your personal keys" about="For an assistant or a script that can't sign in by itself. A key acts as you, so revoke any you no longer use.">
+            <div id="keys" className="scroll-mt-20"><Part title="Your personal keys" about="For an assistant or a script that can’t sign in by itself. A key acts as you, so revoke any you no longer use.">
               <Keys keys={v.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, created: at(k.createdAt), used: at(k.usedAt) }))} />
             </Part></div>
           )}
-          {v.members.length > 1 && <Part title="Who is connected" about="When each teammate's assistant last asked or logged something.">
+          {v.members.length > 1 && <Part title="Who is connected" about="When each teammate’s assistant last asked or logged something.">
             <ul aria-label="Last call by member" className={list}>
               {v.members.map((m) => (
                 <li key={m.key} className={cn(row, "items-center")}>
@@ -112,7 +112,7 @@ export default async function Settings() {
           <form method="post" action="/sign-out" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <input type="hidden" name="next" value="/pipeline" />
             <p className="min-w-0 text-sm text-ink-2 [overflow-wrap:anywhere]">
-              Signed in as <span className="font-medium text-ink">{v.me.name ?? "the workspace's read key"}</span> · {v.workspace.name}
+              Signed in as <span className="font-medium text-ink">{v.me.name ?? "the workspace’s read key"}</span> · {v.workspace.name}
             </p>
             <Button type="submit" variant="outline" size="md">Sign out</Button>
           </form>

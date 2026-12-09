@@ -40,9 +40,8 @@ green on a live Mac, and `supacrm_ask` answering for a known person.
 2. **The app's address.** Done (7 Dec). The app answers at `app.supacrm.ai` beside `gtmsync.vercel.app` (both in
    `PUBLIC_URL`, each its own OAuth resource and issuer, so existing MCP URLs keep working), and the MCP server at
    `mcp.supacrm.ai/mcp` (`apps/mcp`: a Cloudflare Worker that is its own OAuth server, signs the person in on the app
-   and forwards to it). Until the Google OAuth client lists `https://app.supacrm.ai` as an
-   authorized origin, its Google press signs in on `gtmsync.vercel.app` and is handed back (`GOOGLE_ORIGIN`); it stops
-   by itself once the origin is listed.
+   and forwards to it). Google's OAuth client lists `https://app.supacrm.ai` (origin and `/login/google`), so the page
+   signs in on itself (9 Dec; the hand-off through `gtmsync.vercel.app` is removed).
 3. **Tools and resource.** Done (8 Dec). The server names `supacrm_ask`, `supacrm_log` and `supacrm://how-to`
    everywhere (`PRODUCT.tool`, `PRODUCT.howTo`) and the kit calls them (`KIT_ASK`/`KIT_LOG` defaults). The kit names
    the book `supacrm` in the assistant's MCP config (`names.server`) and knows no other name. Its bridge (the old tools

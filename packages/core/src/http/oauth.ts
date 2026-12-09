@@ -203,7 +203,7 @@ async function authorizePage(d: Db, req: Request, url: URL) {
     );
   // Signed out: Continue with Google signs this browser in only, and brings it back to this page, signed in; a
   // personal key typed here signs in and allows at once.
-  const google = await googleButton(req, here);
+  const google = googleButton(req, here);
   const key = `<form method="post" action="/oauth/authorize/answer">${hidden}
 <label>Your personal key<input name="key" type="password" autocomplete="off" placeholder="bk_…" required></label>
 <p><button name="answer" value="allow"${google ? ` class="quiet"` : ""}>Allow ${name}</button> <button name="answer" value="deny" class="quiet" formnovalidate>Cancel</button></p>

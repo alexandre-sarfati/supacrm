@@ -24,7 +24,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { asset, db, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
-import type { Caller, Db, Workspace } from "@gtmsync/db";
+import type { Caller, Db, RecordRow, Workspace } from "@gtmsync/db";
 import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
 import { readDetail } from "../connectors/feed.ts";
@@ -129,16 +129,15 @@ export async function productLines(key: string, read: () => Promise<FeedDetail |
   return kept ? { detail: JSON.parse(kept) as FeedDetail, state: "kept" } : { detail: null, state: "unread" };
 }
 
-async function detailOf(c: Ctx, ref: string): Promise<ProductLines> {
-  const key = await c.store.findPerson(ref);
-  const held = key ? await accountFeedOf(c.store, c.cfg, key) : null;
+async function detailOf(c: Ctx, key: string, records: RecordRow[]): Promise<ProductLines> {
+  const held = await accountFeedOf(c.store, c.cfg, key, records);
   if (!held) return { detail: null, state: "none" };
   const env = await c.env();
   return productLines(`detail:${c.store.workspace}:${held.account.source}:${held.account.source_id}`, () => readDetail(held.location, held.tokenEnv ? (env[held.tokenEnv] ?? null) : null, held.account.source_id));
 }
 
 // The feed is asked while the book is read, not before it: the panel costs the slower of the two, never their sum.
-const readPerson = (c: Ctx, ref: string, now: Date): Promise<PersonView | null> => personView(c.store, c.cfg, ref, now, detailOf(c, ref));
+const readPerson = (c: Ctx, ref: string, now: Date): Promise<PersonView | null> => personView(c.store, c.cfg, ref, now, (key, records) => detailOf(c, key, records));
 const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
   return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));

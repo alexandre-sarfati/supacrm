@@ -212,4 +212,13 @@ CREATE SEQUENCE book_rev;
 CREATE FUNCTION book_changed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('book_rev'); RETURN NULL; END $$;
 ${["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "contact", "call", "history"].map((t) => `CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON ${t} FOR EACH STATEMENT EXECUTE FUNCTION book_changed();`).join("\n")}
 `,
+  // WHAT WAS READ WITHOUT AN INDEX (9 Dec): a new person's full name was looked for in every record of the workspace
+  // (`Store.twinOf`: once a person written, so a file of 2,000 people read 2,000 times 2,000 records); the name as it
+  // is compared there (lower case, the usual Latin accents dropped) is now an index. And Settings listed a member's keys
+  // and connected assistants by reading every workspace's (`api_key` had its hash alone, `oauth_token` its client first).
+  `
+CREATE INDEX record_name ON record(workspace_id, lower(translate(coalesce(data->'identity'->>'name', data->>'name'), 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ', 'aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY')));
+CREATE INDEX api_key_member ON api_key(workspace_id, member);
+CREATE INDEX oauth_token_member ON oauth_token(workspace_id, member);
+`,
 ];

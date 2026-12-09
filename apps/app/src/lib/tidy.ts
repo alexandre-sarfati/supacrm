@@ -18,18 +18,3 @@ export function tidySub(sub: string | null): string | null {
   if (!sub || sub.includes("@")) return null;
   return sub.split(/\s[|•–—]\s/)[0]!.trim() || null;
 }
-
-const SIGN: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
-const PER: [RegExp, string][] = [[/^ a month$/, "/mo"], [/^ a year$/, "/yr"], [/^ for the first month$/, " first mo"]];
-
-/** Every amount in one form, whatever wrote it ("99 EUR", "EUR 1,440 a month", "CHF 900 for the first month"): "€99", "€1,440/mo", "CHF 900 first mo". */
-export function shortAmount(text: string): string {
-  const m = /^([A-Z]{3}) ([\d.,\s]+?)( .*)?$/.exec(text) ?? /^([\d.,\s]+?) ([A-Z]{3})( .*)?$/.exec(text);
-  if (!m) return text;
-  const [code, figure] = /^[A-Z]/.test(m[1]!) ? [m[1]!, m[2]!] : [m[2]!, m[1]!];
-  const rest = m[3] ?? "";
-  return `${SIGN[code] ?? `${code} `}${figure.trim()}${PER.find(([re]) => re.test(rest))?.[1] ?? rest}`;
-}
-
-/** On a card: the figure and its rhythm, nothing else ("CHF 900"); what it is for is in the person's panel. */
-export const cardAmount = (text: string): string => /^\S+?[\d.,]+(?:\/(?:mo|yr))?|^[A-Z]{3} [\d.,]+(?:\/(?:mo|yr))?/.exec(shortAmount(text))?.[0] ?? shortAmount(text);

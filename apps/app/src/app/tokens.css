@@ -48,6 +48,7 @@
   --color-rule-soft: #fbe9df;
   --color-rule-ink: #a8380a;
   --color-destructive: #b3261e;
+  --color-destructive-content: #ffffff;
 
   --radius-*: initial;
   --radius-sm: 4px;
@@ -84,7 +85,7 @@ html[data-theme="dark"] {
   --color-line: rgb(255 255 255 / 9%); --color-input: rgb(255 255 255 / 20%);
   --color-ink: #f1eee8; --color-ink-2: #b9b3a9; --color-ink-3: #938d83;
   --color-rule: #ff7a45; --color-rule-soft: #38201a; --color-rule-ink: #ff9d73;
-  --color-destructive: #ff6f66;
+  --color-destructive: #ff6f66; --color-destructive-content: #141311;
   --color-action: #f1eee8; --color-action-hover: #ffffff; --color-action-content: #141311;
   --shadow-raise: 0 0 0 1px var(--color-line);
   --shadow-pop: 0 0 0 1px var(--color-line), 0 20px 50px -12px rgb(0 0 0 / 70%);

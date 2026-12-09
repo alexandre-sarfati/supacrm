@@ -110,7 +110,7 @@ export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleActio
               <div className="bulk-list">
                 {members.map((m) => <button key={m.key} type="button" disabled={busy} onClick={() => run({ do: "assign", keys, owner: m.key })}><UserRound aria-hidden="true" />{m.key === me ? `Me (${m.name})` : m.name}</button>)}
               </div>
-              <p className="bulk-fine">Their reminders become that member&rsquo;s. Somebody with no reminder is left as is.</p>
+              <p className="bulk-fine">Their reminders become that member’s. Somebody with no reminder is left as is.</p>
             </div>
           )}
         </div>

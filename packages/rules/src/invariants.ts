@@ -124,7 +124,7 @@ export function brokenInvariants(o: {
       // In support, the next action is the answer planned on their request; none is owed while we wait on them. Somebody
       // not proven a customer keeps their next action in sales: it is the answer.
       ours && focus.has(r.key) && !(open ? open.next || open.waitingOn === "them" || (!s?.verified && next) : next) && ["no_next_action", open ? "plan the answer to their request, with its day" : "plan the next action with its day"],
-      ours && deal !== null && !next && ["deal_no_next_step", `${proposalAmount(deal)} sent on ${day(deal.at)}, ${deal.silentDays} days silent`],
+      ours && deal !== null && !next && ["deal_no_next_step", `${proposalAmount(deal)} sent on ${day(deal.at)}, ${deal.silentDays} ${deal.silentDays === 1 ? "day" : "days"} silent`],
       ours && next !== null && late > OVERDUE_DAYS && ["overdue", `${next.channel} due on ${day(next.at)}, ${late} days late`],
       next !== null && o.owners.size > 0 && !o.owners.has(next.by) && ["not_an_owner", `${next.channel} due on ${day(next.at)}, signed by ${next.by}`],
       s?.verified === true && next !== null && !open && readsAsOwed(next.note) && ["misfiled", `their next action reads as an answer owed: plan it again with reason support, or word it as the sale it is ("${(next.note ?? "").slice(0, 80)}")`],

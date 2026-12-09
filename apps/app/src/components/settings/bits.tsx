@@ -41,20 +41,3 @@ export function Part({ title, children, about }: { title: string; about?: React.
     </div>
   );
 }
-
-/**
- * An instant said for the team, in the workspace's time zone: "just now", "12 min ago", "today 21:45", "Dec 2, 09:10".
- * Said on the server, so the page and the browser never disagree.
- */
-export function when(iso: string | null, tz: string, now: Date): string {
-  if (!iso) return "never";
-  const at = new Date(iso);
-  const mins = Math.round((now.getTime() - at.getTime()) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: tz });
-  const time = at.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
-  if (day(at) === day(now)) return `today ${time}`;
-  const sameYear = day(at).slice(0, 4) === day(now).slice(0, 4);
-  return `${at.toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric", year: sameYear ? undefined : "numeric" })}, ${time}`;
-}

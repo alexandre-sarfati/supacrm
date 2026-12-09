@@ -144,7 +144,7 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .toolbar > nav { flex: none; flex-wrap: nowrap; }
 .toolbar .mark { color: var(--color-ink-3) !important; filter: grayscale(1); }
 .find { position: relative; display: flex; align-items: center; flex: none; width: 220px; height: 32px; border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-raise); }
-.find:focus-within { box-shadow: 0 0 0 1px var(--color-rule); }
+.find:focus-within { box-shadow: 0 0 0 2px var(--color-rule); }
 .find svg { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--color-ink-3); pointer-events: none; }
 .find input { flex: 1; min-width: 0; height: 100%; padding: 0 32px; border: 0; border-radius: inherit; background: none; font-size: var(--text-sm); color: var(--color-ink); outline: none !important; }
 .find input::placeholder { color: var(--color-ink-3); }
@@ -259,6 +259,8 @@ html[data-theme="dark"] .check:indeterminate { background-image: url("data:image
 .pal-fact .chip { font-style: normal; }
 @media (min-width: 640px) { .pal-fact { display: block; } .pal-fact .chip { display: inline-flex; vertical-align: middle; margin-right: 8px; } }
 .pal-row[aria-selected="true"] { background: var(--color-selected); }
+/* On the selected tint the quiet ink falls under 4.5:1 (4.45): whatever is selected reads its quiet text one step darker. */
+.ppl-item:is([data-current], :has(.check:checked)), .act-row[aria-current], .end-row[aria-current], .lane-row[aria-current], .pal-row[aria-selected="true"], .view[data-on] { --color-ink-3: var(--color-ink-2); }
 .pal-foot { display: flex; gap: 16px; flex: none; padding: 8px 16px; border-top: 1px solid var(--color-line); font-size: var(--text-xs); color: var(--color-ink-3); }
 .pal-keys { margin: 0; padding: 8px 16px 12px; overflow-y: auto; }
 .pal-keys > div { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--text-sm); }

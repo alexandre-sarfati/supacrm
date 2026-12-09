@@ -123,7 +123,7 @@ function Invite() {
       </fieldset>
       {invite.result?.ok && <p role="status" className="mt-2 text-sm text-ink">Added. They can sign in now with that email.</p>}
       <Failed result={invite.result} />
-      <p className="mt-2 text-sm text-ink-3">We don&apos;t email them. Tell them to sign in with that address.</p>
+      <p className="mt-2 text-sm text-ink-3">We don’t email them. Tell them to sign in with that address.</p>
     </form>
   );
 }

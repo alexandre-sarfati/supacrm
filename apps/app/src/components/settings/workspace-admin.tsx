@@ -90,7 +90,7 @@ export function DeleteWorkspace({ slug, owner }: { slug: string; owner: boolean 
         del.run({ do: "deleteWorkspace", confirm: typed }, (r) => { if (r.ok && r.deleted) window.location.assign("/login"); });
       }}
     >
-      <p className={fine}>This removes the workspace and everything in it: people, conversations, channels, members and keys. It can&rsquo;t be undone.</p>
+      <p className={fine}>This removes the workspace and everything in it: people, conversations, channels, members and keys. It can’t be undone.</p>
       <fieldset disabled={del.pending} className="mt-3 min-w-0">
         <div className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className={fieldLabel}>

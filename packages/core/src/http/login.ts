@@ -7,7 +7,7 @@
  * them in and makes them a member.
  *
  *   GET /login, POST /login        the page; a typed key
- *   POST /login/google             Google's ID token: `credential` from Google's library on the page, `id_token` from Google's picker (`relay`)
+ *   POST /login/google             Google's ID token (`credential`), posted by Google's library from the page
  *   POST /login/email              an email link asked for: a letter to that address (`mail.ts`), the same answer whoever it is
  *   GET, POST /login/email/<token>  the link: in the browser that asked for it, signed in at once; anywhere else a page
  *                                  that asks to confirm (a mail scanner opening it uses nothing), then the address
@@ -21,8 +21,7 @@ import { addMember, hashKey, issueLoginLink, loginLink, openWorkspace, membersOf
 import type { Db } from "@gtmsync/db";
 import { isDisposableEmail } from "@gtmsync/rules";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { publicOrigins } from "../config.ts";
-import { googleButton, googleRedirect, googleSignIn, noNonce } from "./google.ts";
+import { googleButton, googleSignIn, noNonce } from "./google.ts";
 import { mailOn, sendMail } from "./mail.ts";
 import { originOf } from "./oauth.ts";
 import { BOOK, esc, PITCH, shell } from "./pages.ts";
@@ -90,7 +89,7 @@ export const emailForm = (next: string, first: boolean) =>
 
 /** The sign-in page: Google's button (with its nonce cookie), then the key. */
 async function loginPage(req: Request, next: string, error: string | null = null): Promise<Response> {
-  const google = await googleButton(req, next);
+  const google = googleButton(req, next);
   // A stranger has no key: Google's button is the page, the key is one line under it, open when it was the key that failed.
   const key = `<form method="post" action="/login">${hidden({ next })}
 <label>Your key<input name="key" type="password" autocomplete="off" placeholder="bk_…" required${google ? "" : " autofocus"}></label>
@@ -109,10 +108,6 @@ type Pick = { w: string; m: string; n: string };
 /** How a browser proved its address: Google, or a link mailed to it. Only ever measured, never shown. */
 type Method = "google" | "email";
 type Create = { e: string; name: string | null; n?: string; m?: Method };
-/** A handed-back Google sign-in (`/login/handoff`): the origin it is for, its one-use link, the name Google gave. */
-type Handoff = { o: string; l: string; name: string | null };
-/** How long a handed-back sign-in opens: the one redirect between two origins of the app. */
-const HANDOFF_MS = 60_000;
 /** The owner's invitation in force, in the workspace's config: the SHA-256 of its token, who made it, until when. */
 export type Invite = { hash: string; by: string; until: string };
 
@@ -225,34 +220,6 @@ const expired = () => seeOther(`${loginAt("/pipeline")}&error=expired`);
 const inviteGone = (headers: Record<string, string> = {}) => shell("This invite has expired", `<h1>This invite has <em>expired.</em></h1><p>An invite lasts 7 days, and a new one replaces the old. Ask the owner for a fresh link.</p>`, 410, headers);
 const linkGone = () => shell("This link has expired", `<h1>This link has <em>expired.</em></h1><p>A sign-in link works once, for 15 minutes.</p><p><a class="go" href="/login">Get a fresh one</a></p>`, 410);
 
-/**
- * GOOGLE THROUGH ANOTHER ORIGIN OF THE APP (`googleHome` in `google.ts`), while Google does not list this one: the
- * listed origin sends the browser straight to Google's account picker for `to`, an origin of `PUBLIC_URL` only, and
- * hands the verified email back there as one link (`login_link`, one use) inside a ticket signed for that origin,
- * alive one minute. Only that origin redeems it; a second use, another origin, a late or forged ticket opens nothing.
- */
-function relay(req: Request, url: URL): Response {
-  const to = url.searchParams.get("to") ?? "";
-  const next = localPath(url.searchParams.get("next"));
-  const google = publicOrigins().includes(to) && to !== originOf(req) ? googleRedirect(req, next, to) : null;
-  return google ? seeOther(google.location, [google.cookie]) : seeOther(loginAt(next));
-}
-
-async function handBack(d: Db, req: Request, back: string, id: { email: string; name: string | null }, next: string): Promise<Response> {
-  if (!publicOrigins().includes(back) || back === originOf(req)) return seeOther(`${loginAt(next)}&error=google`, [noNonce]);
-  const link = await issueLoginLink(d, id.email, next, Date.now(), HANDOFF_MS);
-  return seeOther(`${back}/login/handoff?${new URLSearchParams({ t: signed({ o: back, l: link, name: id.name } satisfies Handoff, HANDOFF_MS) })}`, [noNonce]);
-}
-
-async function handoff(d: Db, req: Request, url: URL): Promise<Response> {
-  const t = opened<Handoff>(url.searchParams.get("t"));
-  // The origin it was made for, by the request's own host too: an address the app answers on that `PUBLIC_URL` does not
-  // name is answered as its first origin, and must not redeem that origin's sign-in.
-  if (!t || t.o !== originOf(req) || t.o !== new URL(req.url).origin || !publicOrigins().includes(t.o)) return expired();
-  const held = await redeemLoginLink(d, t.l);
-  return held ? asMember(d, held.email, t.name, localPath(held.next), "google") : expired();
-}
-
 /** Every sign-in address; null when the path is not one. */
 export async function login(d: Db, req: Request, url: URL): Promise<Response | null> {
   const path = url.pathname;
@@ -263,7 +230,7 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
   if (path.startsWith("/join/")) {
     if (req.method !== "GET" && req.method !== "HEAD") return null;
     const w = await invited(d, path);
-    const google = await googleButton(req, path);
+    const google = googleButton(req, path);
     if (!w || !(google || mailOn())) return inviteGone();
     return shell(`Join ${w.name}`, `<h1>Join <em>${esc(w.name)}</em></h1><p>Everyone your team talks to, one row each. Sign in with your work account and you\u2019re in.</p>${google?.html ?? ""}${emailForm(path, !google)}`, 200, google ? { "set-cookie": google.cookie } : {});
   }
@@ -271,8 +238,6 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
   const link = /^\/login\/email\/(bl_[0-9a-f]{48})$/.exec(path)?.[1];
   if (req.method === "GET" || req.method === "HEAD") {
     if (path === "/login") return loginPage(req, localPath(url.searchParams.get("next")));
-    if (path === "/login/google/relay") return relay(req, url);
-    if (path === "/login/handoff") return handoff(d, req, url);
     if (!link) return null;
     const held = await loginLink(d, link);
     if (!held) return linkGone();
@@ -310,7 +275,7 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
         subject: `Your ${PRODUCT.title} sign-in link`,
         text: `Hello,\n\nHere is your sign-in link for ${PRODUCT.title}:\n\n${originOf(req)}/login/email/${token}\n\nIt works once, for the next 15 minutes.\n\nYou didn't ask for it? Ignore this email. Nobody gets in without the link.\n\n${PRODUCT.title}\nThe CRM that fills itself. Just ask your AI.\n`,
       });
-      if (!sent) return shell("The email didn\u2019t leave", `<h1>The email <em>didn\u2019t leave.</em></h1><p>Our side, not yours. Try again in a minute${(await googleButton(req, next)) ? ", or continue with Google" : ""}.</p><p><a class="go" href="${esc(loginAt(next))}">Try again</a></p>`, 502);
+      if (!sent) return shell("The email didn\u2019t leave", `<h1>The email <em>didn\u2019t leave.</em></h1><p>Our side, not yours. Try again in a minute${googleButton(req, next) ? ", or continue with Google" : ""}.</p><p><a class="go" href="${esc(loginAt(next))}">Try again</a></p>`, 502);
     }
     return shell("Check your inbox", `<h1>Check <em>your inbox.</em></h1><p>Your sign-in link is on its way to <b>${esc(email)}</b>. Open it within 15 minutes. It works once.</p><p class="muted">Nothing yet? Look in spam, or <a href="${esc(loginAt(next))}">send another</a>.</p>`, 200, token ? { "set-cookie": linkCookie(token) } : {});
   }
@@ -319,9 +284,8 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     return held ? asMember(d, held.email, null, localPath(held.next), "email") : linkGone();
   }
   if (path === "/login/google") {
-    const { id, next, back } = await googleSignIn(req, form.get("credential") ?? form.get("id_token"));
+    const { id, next } = await googleSignIn(req, form.get("credential"));
     if (!id) return seeOther(`${loginAt(localPath(next))}&error=google`, [noNonce]);
-    if (back) return handBack(d, req, back, id, localPath(next));
     return asMember(d, id.email, id.name, localPath(next), "google");
   }
   if (path === "/login/pick") {

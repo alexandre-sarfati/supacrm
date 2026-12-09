@@ -29,7 +29,8 @@
 .ppl-company b, .ppl-company i { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
 .ppl-company b { font-weight: 400; color: var(--color-ink); }
 .ppl-company i { font-size: var(--text-xs); line-height: var(--text-xs--line-height); color: var(--color-ink-3); }
-.ppl-none { color: var(--color-ink-3); opacity: .7; }
+.ppl-none { color: var(--color-ink-3); }
+.ppl-item[data-current] :is(.ppl-sub, .ppl-none, .ppl-when, .ppl-company i), .ppl-item:has(.check:checked) :is(.ppl-sub, .ppl-none, .ppl-when, .ppl-company i) { color: var(--color-ink-2); }
 .ppl-stage, .ppl-next, .ppl-last { min-width: 0; }
 .ppl-next { display: flex; align-items: baseline; gap: 8px; color: var(--color-ink-2); }
 .ppl-next b { flex: none; font-weight: 500; color: var(--color-ink); font-variant-numeric: tabular-nums; }

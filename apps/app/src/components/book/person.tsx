@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Globe, Sparkles, X } from "lucide-react";
 import type { ContactView, PersonView, TimelineLine } from "@gtmsync/core/view/person";
 import { agoShort, safeHref, STORY_VISIBLE, waitingWords } from "@gtmsync/core/web/page";
-import { dayWords, deadlineWords, firstSentence } from "@gtmsync/core/view/words";
+import { amountWords, dayWords, deadlineWords, firstSentence } from "@gtmsync/core/view/words";
 import { act } from "@/app/people/actions";
 import { MOVE_CHOICES, nextMove } from "@/lib/moves";
 import { cn } from "@/lib/utils";
@@ -68,7 +68,7 @@ function Head({ l }: { l: TimelineLine }) {
         <span className={cn("text-ink", l.from === "them" && "font-semibold")}>{l.act ?? l.title}</span>
         {via && <span className="text-ink-3"> · {via}</span>}
       </span>
-      {l.quote && (fact ? <span className="story-quote story-fact">{l.quote.slice(0, 1).toUpperCase() + l.quote.slice(1)}</span> : <q className="story-quote">{l.quote}</q>)}
+      {l.quote && (fact ? <span className="story-quote story-fact">{amountWords(l.quote.slice(0, 1).toUpperCase() + l.quote.slice(1))}</span> : <q className="story-quote">{l.quote}</q>)}
     </span>
   );
 }
@@ -322,7 +322,7 @@ function Panel({ p }: { p: PersonView }) {
         <Block label="Their account">
           <Facts
             rows={[
-              ...(p.proposal ? [["proposal", <span key="p"><b>{p.proposal.amount}</b><span className="text-ink-3"> · sent {day(p.proposal.sentAt)}{p.proposal.reference ? ` · ${p.proposal.reference}` : ""}</span><br /><span className="text-ink-3">{p.proposal.scope}</span></span>] as [string, React.ReactNode]] : []),
+              ...(p.proposal ? [["proposal", <span key="p"><b>{amountWords(p.proposal.amount)}</b><span className="text-ink-3"> · sent {day(p.proposal.sentAt)}{p.proposal.reference ? ` · ${p.proposal.reference}` : ""}</span><br /><span className="text-ink-3">{p.proposal.scope}</span></span>] as [string, React.ReactNode]] : []),
               ...[...p.money, ...p.usage].map((f): [string, React.ReactNode] => [f.label, f.value]),
             ]}
           />
@@ -334,8 +334,8 @@ function Panel({ p }: { p: PersonView }) {
         <Block label="The story" note={p.timeline.length === 1 ? "1 line" : `${p.timeline.length} lines`}>
           {p.timeline.length > 0 && <StoryFilter ways={storyWays} theirs={p.timeline.filter((l) => l.said).length} />}
           {p.timeline.length > 0 && <Stories lines={p.timeline} day={day} />}
-          {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-sm text-ink-2">The product&apos;s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
-          {p.product === "kept" && <p className="mt-3 text-sm text-ink-3">The product&apos;s own lines are the last ones read: its feed is slow to answer.</p>}
+          {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-sm text-ink-2">The product’s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
+          {p.product === "kept" && <p className="mt-3 text-sm text-ink-3">The product’s own lines are the last ones read: its feed is slow to answer.</p>}
         </Block>
       )}
 

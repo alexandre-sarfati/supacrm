@@ -134,7 +134,7 @@ export async function notify(store: Store, cfg: Config, now: Date, post: Post, b
     if (message) await release(store, key);
     return false;
   };
-  const cards = () => cardsOf(store, book, now);
+  const cards = () => cardsOf(book, now);
   out.morning = await daily("morning", cfg.notify?.morningHour ?? 8, async () => {
     const m = morningPost({ cards: await cards(), now, timeZone: tz, origin, language });
     return { content: m.content, description: [m.deals, m.lines, m.stages].filter(Boolean).join("\n\n"), color: 0x5865f2 };

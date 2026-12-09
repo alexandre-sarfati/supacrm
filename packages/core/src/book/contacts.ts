@@ -162,7 +162,8 @@ export function contactsOf(seen: Seen[], heldBy: Map<string, string[]> = new Map
 
 /** One person's points, read from the book, with who else holds the ones that know a person. */
 export async function readContacts(store: Store, key: string, records?: RecordRow[]): Promise<Contacts> {
-  const seen = sightingsOf(records ?? (await store.records(key)), await store.facts(key), await store.contacts(key));
+  const [mine, facts, points] = await store.together(() => (records ? Promise.resolve(records) : store.records(key)), () => store.facts(key), () => store.contacts(key));
+  const seen = sightingsOf(mine, facts, points);
   const keyed = [...new Map(seen.filter((s) => s.kind !== "site" && s.confidence !== "wrong").map((s) => [`${s.kind}\n${s.value}`, { kind: s.kind, value: s.value }])).values()];
   return contactsOf(seen, await store.holders(keyed, key));
 }

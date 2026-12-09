@@ -5,13 +5,13 @@ import { MOVE_CHOICES, nextMove } from "@/lib/moves";
 import type { BoardView, CardView, EndLineView, LineView } from "@gtmsync/core/view/board";
 import type { BookRow } from "@gtmsync/core/view/book";
 import { agoShort, dueWords, headOf, href, REST_LISTED, safeHref, whoseFilter, type PageQuery } from "@gtmsync/core/web/page";
-import { n } from "@gtmsync/core/view/words";
+import { cardAmount, n, shortAmount } from "@gtmsync/core/view/words";
 import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
 import { Segment, Segments } from "../ui/segment";
 import { ChannelIcon } from "../channel";
 import { Mark, lineMark, markOf } from "../marks";
-import { cardAmount, shortAmount, tidyLine, tidySub } from "@/lib/tidy";
+import { tidyLine, tidySub } from "@/lib/tidy";
 import { OpenLink } from "./open";
 import { FindInput } from "./find";
 import { QuickMove } from "./move";
@@ -189,7 +189,7 @@ function Lost({ e, c }: { e: BoardView["lost"]; c: Ctx }) {
   const open = e.shown.some((l) => l.key === c.cur);
   return (
     <details id="lost" className="stage-rail" data-move="lost" open={open || undefined}>
-      <summary aria-label={`${e.title}, ${n(e.count)}`}><b>{e.title}</b><span className="stage-count">{n(e.count)}</span></summary>
+      <summary><b>{e.title}</b><span className="sr-only">, </span><span className="stage-count">{n(e.count)}</span></summary>
       <div className="stage-body thin-scroll"><EndLines e={e} c={c} /></div>
     </details>
   );
@@ -202,7 +202,7 @@ function FirstBoard({ board, setup }: { board: BoardView; setup: string }) {
       <FirstRun icon={Users} title="Your pipeline fills itself from what you say" setup={setup}>Everyone you talk to lands on the board, in the stage the conversation says. Nothing to type: it starts with one paste.</FirstRun>
       <div className="px-[var(--page-x)] pb-[var(--s-8)]">
         <p className="label-mono">Your pipeline, once they are in</p>
-        <ol aria-label="The board's columns" className="thin-scroll mt-3 flex items-stretch gap-2.5 overflow-x-auto pb-2">
+        <ol aria-label="The board’s columns" className="thin-scroll mt-3 flex items-stretch gap-2.5 overflow-x-auto pb-2">
           {board.columns.map((col, i) => (
             <li key={col.id} className="w-[200px] shrink-0 rounded-md border border-dashed border-row p-3">
               <p className="flex items-center gap-2 text-sm font-semibold text-ink">{col.title}<span className="ml-auto font-mono text-xs font-normal text-ink-3 tabular-nums">{String(i + 1).padStart(2, "0")}</span></p>

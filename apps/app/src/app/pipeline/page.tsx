@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
 import { boardOrder, href } from "@gtmsync/core/web/page";
-import { n } from "@gtmsync/core/view/words";
+import { count, n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { Board } from "@/components/book/board";
 import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
@@ -35,9 +35,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Params 
           <PageHead title="Pipeline">
             {k.everybody > 0 && (
               <>
-                <span>{k.everybody === 1 ? "1 person" : `${n(k.everybody)} people`}</span>
+                <span>{count(k.everybody, "person", "people")}</span>
                 <span aria-hidden="true">·</span>
-                <span className={k.dueToday ? "inline-flex items-center gap-1.5 font-medium text-rule-ink" : undefined}>{k.dueToday > 0 && <span aria-hidden="true" className="size-1.5 rounded-full bg-rule" />}{n(k.dueToday)} {k.dueToday === 1 ? "reminder" : "reminders"} today</span>
+                <span className={k.dueToday ? "inline-flex items-center gap-1.5 font-medium text-rule-ink" : undefined}>{k.dueToday > 0 && <span aria-hidden="true" className="size-1.5 rounded-full bg-rule" />}{count(k.dueToday, "reminder", "reminders")} today</span>
                 {k.overdue > 0 && <><span aria-hidden="true">·</span><span className="font-medium text-rule-ink">{n(k.overdue)} late</span></>}
               </>
             )}

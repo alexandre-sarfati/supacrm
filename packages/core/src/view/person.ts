@@ -7,7 +7,7 @@
 import { loadPeople, supportOf, whollyPersonal } from "../book/people.ts";
 import { readContacts } from "../book/contacts.ts";
 import type { ContactKind } from "../book/contacts.ts";
-import type { Store } from "@gtmsync/db";
+import type { RecordRow, Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { rulebookFor } from "../config.ts";
 import type { FeedPerson } from "@gtmsync/rules/feed";
@@ -137,16 +137,29 @@ function productHref(cfg: Config, href: string): string {
 /** Null when the book holds nobody under this key, old key, email or LinkedIn address. */
 /** The view as a page reads it: no tool's own id in any text. */
 export const personView = async (...asked: Parameters<typeof personViewOf>) => withoutIds(await personViewOf(...asked));
-async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, product: ProductLines | Promise<ProductLines> = { detail: null, state: "none" }): Promise<PersonView | null> {
+/** `product`: the product's own lines, or how they are read once the person and their records are known (asked while the rest of the book is read). */
+async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, product: ProductLines | Promise<ProductLines> | ((key: string, records: RecordRow[]) => Promise<ProductLines>) = { detail: null, state: "none" }): Promise<PersonView | null> {
   const key = await store.findPerson(ref);
-  const one = key ? await loadPeople(store, now, key) : null;
-  const facts = one?.facts[0];
-  if (!key || !facts) return null;
+  if (!key) return null;
+  // Everything the page reads of this person, at once: the wait is the slowest read, not their sum.
+  let feed = typeof product === "function" ? undefined : product;
+  const [one, history, doors, { records, reach }] = await store.together(
+    () => loadPeople(store, now, key),
+    () => store.briefHistory(key),
+    () => doorsOf(store),
+    async () => {
+      const records = await store.records(key);
+      if (typeof product === "function") (feed = product(key, records)).catch(() => {});
+      return { records, reach: await readContacts(store, key, records) };
+    },
+  );
+  const facts = one.facts[0];
+  if (!facts) return null;
   const tz = cfg.timezone;
   const book = rulebookFor(cfg);
   const words = boardWords(cfg.catalogue);
   const r = rank(book, facts, now);
-  const asked = [...(one!.support.get(key) ?? [])].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const asked = [...(one.support.get(key) ?? [])].sort((a, b) => b.at.getTime() - a.at.getTime());
   const { cases, churn } = supportOf(book, one!, now);
   const open = cases.get(key);
   const proof = customerProofOf(facts, now);
@@ -161,8 +174,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
 
   // A brief of an older shape is read as no brief, in the timeline too.
   // A brief written before something was said personal may quote it: it is no longer shown.
-  const since = one!.extra.get(key)?.personal?.at ?? "";
-  const history = await store.briefHistory(key);
+  const since = one.extra.get(key)?.personal?.at ?? "";
   const briefs = history.filter((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
   const brief = briefs[0];
   const blocks = brief ? blocksOf(JSON.parse(brief.blocks)) : [];
@@ -171,7 +183,6 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   // The timeline, in this order so that on the same instant a thing done stays above a brief, an email, a signal, a step.
   const timeline: (Omit<TimelineLine, "at"> & { at: Date })[] = [];
   // A line a channel pushed (`book/any.ts`) is named by its tool, and whose act it was is read with the channel's mapping.
-  const doors = await doorsOf(store);
   const pushed = (t: { collected?: true; externalId?: string | null }) => (t.collected && t.externalId ? doors.get(t.externalId.slice(0, t.externalId.indexOf(":"))) : undefined);
   const recorded = new Map((await store.calls(touches.flatMap((t) => (t.channel === "call" && t.externalId ? [t.externalId] : [])))).map((c) => [c.external_id, c]));
   for (const t of touches) {
@@ -193,13 +204,12 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   }
   if (brief) timeline.push({ at: new Date(brief.at), kind: "brief", title: "Brief written", detail: `with ${assistant(brief.actor)}`, from: "us" });
   // Everything of the book is read by now: the product's lines are waited for last, and only as long as their reader allows.
-  const { detail, state } = await product;
+  const { detail, state } = await feed!;
   for (const e of detail?.timeline?.filter((l) => l.kind === "email") ?? []) {
     const back = (e.marks ?? []).map((m) => `${m.label} ${day(new Date(m.at))}`).join(" · ");
     timeline.push({ at: new Date(e.at), kind: "email", title: e.title, ...(back ? { detail: back } : {}), channel: "email", from: "product" });
   }
   // The product's own signals carry a code of its own as detail: only a reason to cancel is words worth reading.
-  const records = await store.records(key);
   const account = records.find((rec) => rec.kind === "account");
   const own = new Set(account ? (JSON.parse(account.data) as FeedPerson).signals.map((s) => `${s.kind} ${s.at}`) : []);
   const signalDetail = (s: Signal) => {
@@ -227,7 +237,6 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const paid = money.plan?.lastPaid ?? null;
   const topUp = money.topUps.find((t) => t.kind === "paid") ?? null;
   const shown = (pairs: [string, string | null | false][]) => pairs.flatMap(([label, value]) => (value ? [{ label, value }] : []));
-  const reach = await readContacts(store, key, records);
   const contactView = (p: (typeof reach.points)[number]): ContactView => ({ kind: p.kind, value: p.kind === "linkedin" ? `in/${p.value}` : p.value, href: p.href, best: reach.best[p.kind] === p, whatsapp: p.whatsapp, seen: p.seen, heldBy: p.heldBy });
   const persona = id.persona && id.persona !== "none" ? id.persona.replace(/[_-]/g, " ") : null;
 
@@ -241,7 +250,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
     : reasons
       ? reasonWords(reasons, now, tz)
       : bookingWhy(vocab.why(r.why));
-  const mark = one!.extra.get(key)?.personal ?? null;
+  const mark = one.extra.get(key)?.personal ?? null;
   // The board's column, read as the board reads it (`cardsOf`): its touches since `boardSince`, their latest brief of any shape.
   const from = boardSince(now).getTime();
   const column = open ? "support" : columnOf(book, r, touches.filter((t) => t.at.getTime() >= from), history[0] ? new Date(history[0].at) : null, now);
@@ -251,7 +260,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
     timezone: tz,
     header: {
       name: nameOf(id),
-      avatar: one!.extra.get(key)?.avatar ?? null,
+      avatar: one.extra.get(key)?.avatar ?? null,
       sub: [id.role, id.company].filter(Boolean).join(" · ") || null,
       about: [vocab.stage(r.stage), [id.city, placeName("region", id.country)].filter(Boolean).join(", "), placeName("language", id.language), persona].filter((v): v is string => Boolean(v)),
       phone: reach.best.phone?.value ?? null,

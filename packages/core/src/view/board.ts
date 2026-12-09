@@ -158,17 +158,15 @@ function sumOf(amounts: readonly { currency: string; amount: number }[], per: st
 const amountOf = (c: BoardCard) => (c.proposal ? { currency: c.proposal.currency, amount: c.proposal.amount, per: c.proposal.per } : { currency: "EUR", amount: c.row.charge?.amountEur || c.row.mrrEur });
 const line = ({ row }: BoardCard): LineView => ({ key: row.key, name: nameOf(row), score: Math.round(row.score.total) });
 
-const CARDS = new WeakMap<Book, Promise<BoardCard[]>>();
+const CARDS = new WeakMap<Book, BoardCard[]>();
 /** The board's cards, once a book. It reads what was done or briefed since its own horizon (`boardSince`): an older line neither places a card nor is its last word. */
-export function cardsOf(store: Store, book: Book, now: Date): Promise<BoardCard[]> {
+export function cardsOf(book: Book, now: Date): BoardCard[] {
   const held = CARDS.get(book);
   if (held) return held;
-  const cards = (async () => {
-    const since = boardSince(now).getTime();
-    const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
-    const briefed = new Map((await store.briefs()).flatMap((b) => (Date.parse(b.at) >= since ? [[b.person, new Date(b.at)] as const] : [])));
-    return boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
-  })();
+  const since = boardSince(now).getTime();
+  const touches = new Map(book.people.facts.map((p) => [p.key, p.touches.filter((t) => t.at.getTime() >= since)]));
+  const briefed = new Map([...book.briefedAt].filter(([, at]) => at.getTime() >= since));
+  const cards = boardCards(book.rulebook, book.pipeline.rows, touches, briefed, now);
   CARDS.set(book, cards);
   return cards;
 }
@@ -180,7 +178,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
   const book = await read;
   const { rows } = book.pipeline;
   // Support is not sales: whoever has a request open is under the Support tab (`view/support.ts`), not on the board, however long it has waited.
-  const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
+  const all = cardsOf(book, now).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
   const kept = keep(all, q);
   const board = boardOf(kept);
   // "Today" and "late" are the to-do's own (`dayList`): what is past an owner's daily cap, or due another day, is later.

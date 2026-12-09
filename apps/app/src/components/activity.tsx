@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity as Pulse, Search } from "lucide-react";
 import { ACTIVITY_PAGE } from "@gtmsync/core/view/activity";
 import type { ActivityLine, ActivityQuery, ActivityView } from "@gtmsync/core/view/activity";
-import { dayWords, n } from "@gtmsync/core/view/words";
+import { count, dayWords, n } from "@gtmsync/core/view/words";
 import { safeHref } from "@gtmsync/core/web/page";
 import { Avatar } from "./ui/avatar";
 import { Segment, Segments } from "./ui/segment";
@@ -55,7 +55,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
           {[...shown, ...picked].map((w) => (
             <Segment key={w.way} href={filter({ way: a.q.way === w.way ? null : w.way })} on={a.q.way === w.way} count={w.count}><Mark way={w.way} className="size-3.5" />{markOf(w.way).name}</Segment>
           ))}
-          {a.ways.length > shown.length + picked.length && <span className="px-2 text-xs text-ink-3" title={a.ways.slice(WAYS_SHOWN).map((w) => `${markOf(w.way).name} ${w.count}`).join(", ")}>+{a.ways.length - shown.length - picked.length} tools</span>}
+          {a.ways.length > shown.length + picked.length && <span className="px-2 text-xs text-ink-3" title={a.ways.slice(WAYS_SHOWN).map((w) => `${markOf(w.way).name} ${w.count}`).join(", ")}>+{count(a.ways.length - shown.length - picked.length, "tool", "tools")}</span>}
         </nav>
         {(a.members.length > 1 || a.q.by) && (
           <Segments label="By which member">
@@ -70,7 +70,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
           {a.q.way && <input type="hidden" name="way" value={a.q.way} />}
           {a.q.by && <input type="hidden" name="by" value={a.q.by} />}
           {a.q.theirs && <input type="hidden" name="theirs" value="1" />}
-          <input name="q" type="search" defaultValue={a.q.q} placeholder="Filter by person" aria-label="Filter by a person's name, company or email" />
+          <input name="q" type="search" defaultValue={a.q.q} placeholder="Filter by person" aria-label="Filter by a person’s name, company or email" />
           <kbd aria-hidden="true">/</kbd>
         </form>
       </div>

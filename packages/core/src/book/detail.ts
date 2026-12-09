@@ -1,12 +1,12 @@
 import { ask as askBook } from "./ask.ts";
 import type { AskArgs } from "./ask.ts";
-import type { Store } from "@gtmsync/db";
+import type { RecordRow, Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { readDetail, shown } from "../connectors/feed.ts";
 
 /** A person's account in the product and the feed its detail is read from: the feed the account came from, else the workspace's only one. Null without both. */
-export async function accountFeedOf(store: Store, cfg: Config, key: string) {
-  const account = (await store.records(key)).find((r) => r.kind === "account");
+export async function accountFeedOf(store: Store, cfg: Config, key: string, records?: RecordRow[]) {
+  const account = (records ?? (await store.records(key))).find((r) => r.kind === "account");
   const feeds = cfg.sources.filter((s) => s.type === "feed" && s.location);
   const source = account ? (feeds.find((s) => s.name === account.source) ?? (feeds.length === 1 ? feeds[0] : undefined)) : undefined;
   return account && source ? { account, location: source.location!, tokenEnv: source.tokenEnv } : null;

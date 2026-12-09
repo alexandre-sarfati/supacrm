@@ -133,9 +133,9 @@ type Held = Omit<BookRow, "last"> & { t: number; top: Touch | undefined; id: { n
 
 /** Everybody (or the people of `only`) as rows. */
 async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<string>, read: Promise<Book> = readBook(store, cfg, now)) {
-  const book = await read;
+  const [book, doors] = await Promise.all([read, doorsOf(store)]);
   const people = book.people;
-  const [doors, board] = await Promise.all([doorsOf(store), cardsOf(store, book, now)]);
+  const board = cardsOf(book, now);
   // Where each person is: the board's own rule, read the board's own way (`cardsOf`); a request open is Support.
   const cards = new Map(board.filter((c) => !book.support.has(c.row.key)).map((c) => [c.row.key, c]));
   const words = vocabularyOf(cfg, book.pipeline.rows.some((r) => r.stage !== "cold"));

@@ -205,10 +205,10 @@ export async function asset(d: Db, workspaceSlug: string, path: string): Promise
 
 const LINK_MS = 15 * 60_000;
 
-/** A sign-in link's token for `email` (answered once in clear): one use, fifteen minutes, or `ms` (a Google sign-in handed between two origins of the app). */
-export async function issueLoginLink(d: Db, email: string, next: string, at = Date.now(), ms = LINK_MS): Promise<string> {
+/** A sign-in link's token for `email` (answered once in clear): one use, fifteen minutes. */
+export async function issueLoginLink(d: Db, email: string, next: string, at = Date.now()): Promise<string> {
   const token = `bl_${randomBytes(24).toString("hex")}`;
-  await d.pool.query("INSERT INTO login_link(hash,email,next,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [hashKey(token), email, next, new Date(at + ms).toISOString(), new Date(at).toISOString()]);
+  await d.pool.query("INSERT INTO login_link(hash,email,next,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [hashKey(token), email, next, new Date(at + LINK_MS).toISOString(), new Date(at).toISOString()]);
   return token;
 }
 

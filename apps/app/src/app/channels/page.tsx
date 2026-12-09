@@ -3,12 +3,12 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { channelsScreen } from "@gtmsync/core/http/channels";
 import { FILE_ROWS_MAX } from "@gtmsync/core/http/sheet";
-import { n } from "@gtmsync/core/view/words";
+import { count, momentWords, n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { AppShell, PageHead } from "@/components/shell";
 import { DoorTest } from "@/components/door-test";
 import { Tile } from "@/components/marks";
-import { fine, list, Part, Section, StatePill, when } from "@/components/settings/bits";
+import { fine, list, Part, Section, StatePill } from "@/components/settings/bits";
 import { CopyLine } from "@/components/settings/copy-line";
 import { AutoAdd } from "@/components/settings/workspace-admin";
 import { buttonVariants } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
   const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
   const now = new Date(v.at);
-  const at = (iso: string | null) => when(iso, v.workspace.timezone, now);
+  const at = (iso: string | null) => momentWords(iso, v.workspace.timezone, now);
   const address = (door: string, key: string | null) => `${origin}/in/${v.workspace.slug}/any/${door}${key ? `?key=${key}` : ""}`;
   // The header says what the rows say: the newest event any channel brought, whichever way it came.
   const lastEvent = [...v.sources.map((x) => x.lastEventAt), ...v.collected.map((x) => x.lastAt), ...v.doors.map((d) => d.lastAt)].reduce<string | null>((a, b) => (b && (!a || b > a) ? b : a), null);
@@ -80,7 +80,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           id="connected"
           title="Connected"
           about="Each tool gets one address. Every reply, booking and call then lands on the right person, matched on an exact email, number or profile, never on a name alone."
-          state={<StatePill on={live > 0 && late === 0}>{live ? `${n(live)} ${live === 1 ? "channel" : "channels"}${late ? ` · ${n(late)} late` : ""}${lastEvent ? ` · last event ${at(lastEvent)}` : ""}` : "None yet"}</StatePill>}
+          state={<StatePill on={live > 0 && late === 0}>{live ? `${count(live, "channel", "channels")}${late ? ` · ${n(late)} late` : ""}${lastEvent ? ` · last event ${at(lastEvent)}` : ""}` : "None yet"}</StatePill>}
         >
           {live === 0 && <p className={fine}>Nothing plugged in yet. <a href="#add" className="link">Pick a tool below</a>: each takes one paste. Your assistant logs what you tell it without any: <Link href="/settings#setup" className="link">connect it</Link>.</p>}
           {v.sources.length + v.collected.length > 0 && (
@@ -147,7 +147,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                 </Part>
 
                 {(d.handshake === "zoom" || d.signature === "standard-webhooks") && v.member && (
-                  <Part title="The tool's own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
+                  <Part title="The tool’s own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
                     <form action={saveVendorSecret} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                       <input type="hidden" name="name" value={d.name} />
                       <label className={label}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : "whsec_…"} /></label>
@@ -194,14 +194,14 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                 </Part>
 
                 {v.member && (
-                  <Part title="Mapping" about={<>Where the payload says who, when and what. Don&apos;t write it by hand: once an event is in, ask your assistant to &ldquo;map the {d.name} channel&rdquo;. <a href={`${REPO}/blob/main/docs/channels/README.md#a-mapping`} target="_blank" rel="noreferrer" className="underline">How a mapping is written</a></>}>
+                  <Part title="Mapping" about={<>Where the payload says who, when and what. Don’t write it by hand: once an event is in, ask your assistant to &ldquo;map the {d.name} channel&rdquo;. <a href={`${REPO}/blob/main/docs/channels/README.md#a-mapping`} target="_blank" rel="noreferrer" className="underline">How a mapping is written</a></>}>
                     <form action={saveMapping} className="space-y-2.5">
                       <input type="hidden" name="name" value={d.name} />
                       <label className="block">
                         <span className="sr-only">Mapping of {d.name}, as JSON</span>
                         <textarea name="mapping" rows={d.mapping ? Math.min(18, JSON.stringify(d.mapping, null, 2).split("\n").length + 1) : 10} spellCheck={false} required defaultValue={d.mapping ? JSON.stringify(d.mapping, null, 2) : EXAMPLE} className="block w-full rounded-lg border border-input bg-surface px-3 py-2.5 font-mono text-sm leading-relaxed text-ink" />
                       </label>
-                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><button className={small}>Save mapping</button>{!d.mapping && <span className="text-sm text-ink-3">An example: replace the paths with your payload&apos;s.</span>}</p>
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><button className={small}>Save mapping</button>{!d.mapping && <span className="text-sm text-ink-3">An example: replace the paths with your payload’s.</span>}</p>
                     </form>
                   </Part>
                 )}

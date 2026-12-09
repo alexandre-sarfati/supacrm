@@ -32,7 +32,7 @@ function Row({ l, now, tz, cur, open }: { l: SupportLineView; now: Date; tz: str
       <span className="sup-tags">
         {l.churnRisk && <span className="chip" data-warn="" title={l.churnRisk.join("; ")}>Churn risk</span>}
         <span className="chip" data-warn={l.severity === "blocked" ? "" : undefined}>{SEVERITY[l.severity] ?? l.severity}</span>
-        {l.kind && <span className="chip" data-warn={l.decide ? "" : undefined} title={l.decision ? `${l.decision.verdict} by ${l.decision.by?.name ?? "a member"}: ${l.decision.what}` : l.decide ? "A member decides before anything is planned or sent" : undefined}>{l.kind.replace("_", " ")}</span>}
+        {l.kind && <span className="chip" data-warn={l.decide ? "" : undefined} title={l.decision ? `${l.decision.verdict} by ${l.decision.by?.name ?? "a member"}: ${l.decision.what}` : l.decide ? "A member decides before anything is planned or sent" : undefined}>{l.kind.replaceAll("_", " ")}</span>}
       </span>
       <span className="ppl-owner">{l.owner && <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} size={20} labelled />}</span>
     </li>

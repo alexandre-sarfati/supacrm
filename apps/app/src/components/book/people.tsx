@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, Download, Search, Users } from "lucide-react";
 import { BOOK_PAGE, bookHref } from "@gtmsync/core/view/book";
 import type { BookQuery, BookRow, BookSort, BookView } from "@gtmsync/core/view/book";
-import { n } from "@gtmsync/core/view/words";
+import { count, n } from "@gtmsync/core/view/words";
 import { agoShort, dueWords, safeHref, whoseFilter } from "@gtmsync/core/web/page";
 import { act } from "@/app/people/actions";
 import { tidyLine, tidySub } from "@/lib/tidy";
@@ -28,9 +28,9 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
   const quote = (r.last?.quoted && r.last.quote) || null;
   const due = r.next ? dueWords(new Date(r.next.at), c.now, c.tz) : null;
   return (
-    <li className="ppl-item" data-current={c.cur === r.key ? "" : undefined} data-next={nextMove(r.column)} data-find={`${r.name} ${r.company ?? ""} ${r.email ?? ""}`.toLowerCase()}>
-      <span className="ppl-check"><RowCheck k={r.key} name={r.name} /></span>
-      <span className="ppl-who">
+    <li role="row" className="ppl-item" data-current={c.cur === r.key ? "" : undefined} data-next={nextMove(r.column)} data-find={`${r.name} ${r.company ?? ""} ${r.email ?? ""}`.toLowerCase()}>
+      <span role="cell" className="ppl-check"><RowCheck k={r.key} name={r.name} /></span>
+      <span role="rowheader" className="ppl-who">
         <Avatar name={r.name} size={24} src={r.avatar && safeHref(r.avatar)} />
         <span className="min-w-0">
           <OpenLink href={c.open(r.key)} current={c.cur === r.key} className="ppl-row">{r.name}</OpenLink>
@@ -41,16 +41,16 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
           {r.ways.length > WAYS_SHOWN && <i>+{r.ways.length - WAYS_SHOWN}</i>}
         </span>
       </span>
-      <span className="ppl-company">{r.company ? <><b>{r.company}</b>{r.role && <i>{r.role}</i>}</> : r.role ? <i>{r.role}</i> : <span className="ppl-none">—</span>}</span>
-      <span className="ppl-stage">{r.stage ? <span className="chip">{r.stage}</span> : <span className="ppl-none">—</span>}</span>
-      <span className="ppl-next" data-tone={due?.tone}>
+      <span role="cell" className="ppl-company">{r.company ? <><b>{r.company}</b>{r.role && <i>{r.role}</i>}</> : r.role ? <i>{r.role}</i> : <span className="ppl-none">—</span>}</span>
+      <span role="cell" className="ppl-stage">{r.stage ? <span className="chip">{r.stage}</span> : <span className="ppl-none">—</span>}</span>
+      <span role="cell" className="ppl-next" data-tone={due?.tone}>
         {r.next && due ? <><b>{due.text}</b><span>{r.next.first ?? r.next.channelWords}</span></> : <span className="ppl-none">No reminder</span>}
       </span>
-      <span className="ppl-last">
+      <span role="cell" className="ppl-last">
         {r.last && mark ? <><Mark way={mark} /><span data-theirs={r.last.theirs ? "" : undefined}>{quote ? <q>{tidyLine(quote)}</q> : tidyLine(r.last.act)}</span></> : <span className="ppl-none">Nothing said yet</span>}
       </span>
-      <span className="ppl-owner">{r.owner && <Avatar name={r.owner.name} src={r.owner.avatar && safeHref(r.owner.avatar)} size={20} labelled />}</span>
-      <time className="ppl-when" dateTime={r.last?.at}>{r.last ? agoShort(new Date(r.last.at), c.now, c.tz) : ""}</time>
+      <span role="cell" className="ppl-owner">{r.owner && <Avatar name={r.owner.name} src={r.owner.avatar && safeHref(r.owner.avatar)} size={20} labelled />}</span>
+      <time role="cell" className="ppl-when" dateTime={r.last?.at}>{r.last ? agoShort(new Date(r.last.at), c.now, c.tz) : ""}</time>
     </li>
   );
 }
@@ -111,14 +111,14 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
         <SavedViews here={here} filtered={filtered || q.sort !== "last" || q.flip} />
         {filtered && (
           <p className="flex flex-wrap items-center gap-x-3 px-[var(--page-x)] pb-2 text-sm text-ink-2">
-            <span>{book.found === 1 ? "1 person" : `${n(book.found)} people`}{q.q ? ` for “${q.q}”` : ""}</span>
+            <span>{count(book.found, "person", "people")}{q.q ? ` for “${q.q}”` : ""}</span>
             <Link className="link" href={bookHref({ ...q, q: "", stage: null, owner: null, next: null, way: null })} scroll={false}>Show everybody</Link>
           </p>
         )}
         {book.rows.length ? (
           <div className="ppl" role="table" aria-label="Your people">
             <div className="ppl-head" role="row">
-              <span className="ppl-check"><AllCheck /></span>
+              <span role="columnheader" className="ppl-check"><AllCheck /></span>
               <Head q={q} sort="name" className="ppl-who">Name</Head>
               <Head q={q} sort="company" className="ppl-company">Company</Head>
               <Head q={q} sort="stage" className="ppl-stage">Stage</Head>
@@ -127,7 +127,7 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
               <Head q={q} sort="owner" className="ppl-owner"><span className="sr-only">Owner</span><span aria-hidden="true">By</span></Head>
               <Head q={q} sort="last" className="ppl-when">Last</Head>
             </div>
-            <ol>{book.rows.map((r) => <Row key={r.key} r={r} c={c} />)}</ol>
+            <ol role="rowgroup">{book.rows.map((r) => <Row key={r.key} r={r} c={c} />)}</ol>
           </div>
         ) : (
           <Empty icon={Users} title={q.q ? `Nobody answers to “${q.q}”` : "Nobody here."}>

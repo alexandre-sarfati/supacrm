@@ -152,7 +152,7 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
 }
 
 /** `support`: everybody with an open support request (`rules/support.ts`), a verified customer or not: all of them off the sales board and the short list. */
-export type Book = { rulebook: Rulebook; people: People; pipeline: Pipeline; briefed: Set<string>; support: Map<string, SupportCase> };
+export type Book = { rulebook: Rulebook; people: People; pipeline: Pipeline; briefed: Set<string>; /** When each person's newest brief was written. */ briefedAt: Map<string, Date>; support: Map<string, SupportCase> };
 
 /** Everybody with an open request, and everybody who is a churn risk on the board (`rules/support.ts`). */
 export function supportOf(rulebook: Rulebook, people: People, now: Date): { cases: Map<string, SupportCase>; churn: Map<string, ChurnRisk> } {
@@ -198,7 +198,7 @@ async function rankBook(store: Store, cfg: Config, now: Date): Promise<Book> {
   // And whoever a member said is wholly personal: a friend is not worked.
   const apart = new Set([...support.keys(), ...people.facts.filter((p) => whollyPersonal(people.extra.get(p.key)?.personal)).map((p) => p.key)]);
   const closed = new Set(people.facts.filter((p) => closedOf([...p.touches, ...(people.support.get(p.key) ?? [])])).map((p) => p.key));
-  return { rulebook, people, pipeline: pipelineOf(rulebook, people.facts, briefed, now, apart, churn, closed), briefed, support };
+  return { rulebook, people, pipeline: pipelineOf(rulebook, people.facts, briefed, now, apart, churn, closed), briefed, briefedAt: new Map(briefs.map((b) => [b.person, new Date(b.at)])), support };
 }
 
 /** What the repair list reads of one person's support side (`rules/invariants.ts`). */

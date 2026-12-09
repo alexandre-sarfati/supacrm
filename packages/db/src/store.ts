@@ -306,9 +306,11 @@ export class Store {
     const str = (v: unknown) => (typeof v === "string" ? v : null);
     const me = { name: str(d.identity?.name ?? d.name), company: str(d.identity?.company ?? d.company), email: r.email, linkedin: r.linkedin };
     if (!nameKey(me.name)) return undefined;
-    const rows = await this.q<{ person: string; name: string | null; company: string | null; email: string | null; linkedin: string | null }>`SELECT person, name, company, email, linkedin FROM
-      (SELECT person, kind, first_seen_at, seq, source, source_id, email, linkedin, coalesce(data->'identity'->>'name', data->>'name') AS name, coalesce(data->'identity'->>'company', data->>'company') AS company FROM record WHERE workspace_id=${this.workspace}) x
-      WHERE lower(translate(name, ${ACCENTS[0]}, ${ACCENTS[1]}))=lower(translate(${me.name}::text, ${ACCENTS[0]}, ${ACCENTS[1]})) AND NOT (source=${r.source} AND source_id=${r.sourceId}) ORDER BY kind='account' DESC, first_seen_at, seq`;
+    // Written as the index `record_name` is (`schema.ts`), the accents as text in the statement: the name is found by the index, not by reading every record.
+    const plain = raw(`, '${ACCENTS[0]}', '${ACCENTS[1]}'))`);
+    const rows = await this.q<{ person: string; name: string | null; company: string | null; email: string | null; linkedin: string | null }>`SELECT person, email, linkedin, coalesce(data->'identity'->>'name', data->>'name') AS name, coalesce(data->'identity'->>'company', data->>'company') AS company
+      FROM record WHERE workspace_id=${this.workspace} AND lower(translate(coalesce(data->'identity'->>'name', data->>'name')${plain}=lower(translate(${me.name}::text${plain}
+      AND NOT (source=${r.source} AND source_id=${r.sourceId}) ORDER BY kind='account' DESC, first_seen_at, seq`;
     return rows.find((row) => sameHuman(me, row))?.person;
   }
 
@@ -619,13 +621,15 @@ export class Store {
   async holders(points: { kind: string; value: string }[], except: string): Promise<Map<string, string[]>> {
     const out = new Map<string, string[]>();
     if (!points.length) return out;
-    const keys = points.map((p) => `${p.kind}\n${p.value}`);
+    // Each kind is asked of its own index (the records' email, LinkedIn address and phone, a point's kind and value): never every record of the book.
+    const of = (kind: string) => points.filter((p) => p.kind === kind).map((p) => p.value);
     const rows = await this.q<{ k: string; person: string }>`SELECT DISTINCT k, person FROM (
-        SELECT 'phone' || chr(10) || phone AS k, person FROM record WHERE workspace_id=${this.workspace} AND phone IS NOT NULL
-        UNION ALL SELECT 'email' || chr(10) || email, person FROM record WHERE workspace_id=${this.workspace} AND email IS NOT NULL
-        UNION ALL SELECT 'linkedin' || chr(10) || linkedin, person FROM record WHERE workspace_id=${this.workspace} AND linkedin IS NOT NULL
-        UNION ALL SELECT kind || chr(10) || value, person FROM contact WHERE workspace_id=${this.workspace} AND confidence IN ('sure','likely')
-      ) x WHERE k = ANY(${keys}::text[]) AND person<>${except}
+        SELECT 'phone' || chr(10) || phone AS k, person FROM record WHERE workspace_id=${this.workspace} AND phone IS NOT NULL AND phone = ANY(${of("phone")}::text[])
+        UNION ALL SELECT 'email' || chr(10) || email, person FROM record WHERE workspace_id=${this.workspace} AND email = ANY(${of("email")}::text[])
+        UNION ALL SELECT 'linkedin' || chr(10) || linkedin, person FROM record WHERE workspace_id=${this.workspace} AND linkedin = ANY(${of("linkedin")}::text[])
+        UNION ALL SELECT c.kind || chr(10) || c.value, c.person FROM unnest(${points.map((p) => p.kind)}::text[], ${points.map((p) => p.value)}::text[]) AS p(kind, value)
+          JOIN contact c ON c.workspace_id=${this.workspace} AND c.kind=p.kind AND c.value=p.value WHERE c.confidence IN ('sure','likely')
+      ) x WHERE person<>${except}
       AND NOT EXISTS (SELECT 1 FROM contact w WHERE w.workspace_id=${this.workspace} AND w.person=x.person AND w.kind || chr(10) || w.value = x.k AND w.confidence='wrong')`;
     for (const r of rows) out.get(r.k)?.push(r.person) ?? out.set(r.k, [r.person]);
     return out;

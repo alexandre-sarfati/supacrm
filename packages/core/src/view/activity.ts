@@ -3,7 +3,7 @@
  * who it is about and the tool it came through. The board says where people are; this page says what happened.
  * Pure over the store's reads; a page words the dates in its reader's day.
  */
-import { loadPeople } from "../book/people.ts";
+import { readBook } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { namedBy } from "@gtmsync/rules";
@@ -47,8 +47,8 @@ export function activityQuery(params: URLSearchParams): ActivityQuery {
 export const activityView = async (...asked: Parameters<typeof activityViewOf>) => withoutIds(await activityViewOf(...asked));
 async function activityViewOf(store: Store, cfg: Config, asked: ActivityQuery, now: Date): Promise<ActivityView> {
   const q = { ...asked, by: ownerKeyOf(cfg.owners, asked.by) };
-  const people = await loadPeople(store, now);
-  const doors = await doorsOf(store);
+  // The book as the other tabs read it (kept until something is written), and the doors beside it: one wait, not two.
+  const [{ people }, doors] = await store.together(() => readBook(store, cfg, now), () => doorsOf(store));
   const named = q.q ? namedBy(q.q) : null;
   const owners = new Map<string | undefined, OwnerView | null>();
   const ownerOf = (by: string | undefined) => (owners.has(by) ? owners.get(by)! : owners.set(by, ownerView(cfg.owners, by)).get(by)!);
