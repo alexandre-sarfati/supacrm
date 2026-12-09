@@ -268,16 +268,17 @@ export function peopleOf(rows: Row[], unreadable: ReadonlySet<Row> = new Set()):
 
 const count = (n: number) => n.toLocaleString("en-US");
 const people = (n: number) => (n === 1 ? "1 person" : `${count(n)} people`);
+const rows = (n: number) => (n === 1 ? "1 row" : `${count(n)} rows`);
 
 /** What an import did, in words: one headline, then a line for each thing that happened to the rest and why. */
 export function importSaid(c: ImportCount, from?: string): { title: string; lines: string[] } {
   const lines: string[] = [];
   const are = (n: number) => (n === 1 ? "is" : "are");
-  if (c.known) lines.push(`${count(c.known)} ${c.known === 1 ? "was" : "were"} already in your book and ${c.known === 1 ? "stays as they are" : "stay as they are"}.`);
-  if (c.repeated) lines.push(`${count(c.repeated)} ${c.repeated === 1 ? "row repeats" : "rows repeat"} somebody of the same file (same email or LinkedIn profile): read as one person.`);
-  if (c.noAddress) lines.push(`${count(c.noAddress)} ${c.noAddress === 1 ? "row was" : "rows were"} left out: no email and no LinkedIn profile, so nothing to recognise them by next time.`);
-  if (c.badAddress) lines.push(`${count(c.badAddress)} ${c.badAddress === 1 ? "row was" : "rows were"} left out: the email or the LinkedIn profile written there is not one.`);
-  if (c.waiting) lines.push(`${people(c.waiting)} more ${are(c.waiting)} in the file: an import adds ${count(IMPORT_MAX)} at a time. Import the same file again for the next ones.`);
-  if (from) lines.push(from === "vCard" ? "Read as an address book (vCard)." : `Read as a ${from} export.`);
+  if (c.known) lines.push(`${people(c.known)} ${c.known === 1 ? "was" : "were"} already in your book: nothing changed for them.`);
+  if (c.repeated) lines.push(`${rows(c.repeated)} ${c.repeated === 1 ? "was" : "were"} the same person twice (same email or LinkedIn): kept once.`);
+  if (c.noAddress) lines.push(`${rows(c.noAddress)} had no email or LinkedIn, so ${c.noAddress === 1 ? "it was" : "they were"} left out.`);
+  if (c.badAddress) lines.push(`${rows(c.badAddress)} had an email or LinkedIn that is not valid, so ${c.badAddress === 1 ? "it was" : "they were"} left out.`);
+  if (c.waiting) lines.push(`${people(c.waiting)} more ${are(c.waiting)} in the file: one import adds ${count(IMPORT_MAX)}. Import the same file again for the next ones.`);
+  if (from) lines.push(from === "vCard" ? "Read as a vCard address book." : `Read as a ${from} export.`);
   return { title: c.added ? `${people(c.added)} added` : c.known || c.repeated ? "Nobody new in that file" : "Nobody was added", lines };
 }

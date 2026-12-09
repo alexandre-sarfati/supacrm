@@ -15,6 +15,8 @@ import { account, NOW } from "./connectors/book.ts";
 // The product over HTTP, on a workspace made from the example instance (instances/example/): the keys, the views, the
 // page, the photos, the tools, and an assistant signing a member in by itself (OAuth 2.1, PKCE, registration).
 process.env.SECRETS_KEY = "test";
+// What a laptop's `.env` may set and these tests read as unset: the public address, the mail relay, open sign-up.
+for (const k of Object.keys(process.env)) if (["PUBLIC_URL", "MAIL_URL", "MAIL_SECRET"].includes(k) || k.endsWith("_SIGNUP")) delete process.env[k];
 const AT = "https://book.example.com";
 const INSTANCE = join(import.meta.dirname, "..", "..", "..", "instances", "example");
 

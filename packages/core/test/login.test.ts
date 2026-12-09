@@ -15,6 +15,8 @@ import { handle } from "../src/http/app.ts";
 // consent page that sends a signed-out browser through Google and back. Google is played by a key of our own: the
 // page asks Google with a nonce, Google's library posts back a token signed with one of Google's published keys.
 process.env.SECRETS_KEY = "test";
+// What a laptop's `.env` may set and these tests read as unset: the public address, the mail relay, open sign-up.
+for (const k of Object.keys(process.env)) if (["PUBLIC_URL", "MAIL_URL", "MAIL_SECRET"].includes(k) || k.endsWith("_SIGNUP")) delete process.env[k];
 process.env.GOOGLE_CLIENT_ID = "client-1.apps.googleusercontent.com";
 const AT = "https://book.example.com";
 const [SESSION, NONCE, SIGNUP] = [`${PRODUCT.name}_session`, `${PRODUCT.name}_google`, `${PRODUCT.name.toUpperCase()}_SIGNUP`];

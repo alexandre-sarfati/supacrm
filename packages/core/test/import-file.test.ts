@@ -125,16 +125,16 @@ describe("a file of people, as it comes", () => {
     assert.deepEqual(importSaid({ added: 212, known: 3, repeated: 1, noAddress: 12, badAddress: 1, waiting: 0 }, "LinkedIn"), {
       title: "212 people added",
       lines: [
-        "3 were already in your book and stay as they are.",
-        "1 row repeats somebody of the same file (same email or LinkedIn profile): read as one person.",
-        "12 rows were left out: no email and no LinkedIn profile, so nothing to recognise them by next time.",
-        "1 row was left out: the email or the LinkedIn profile written there is not one.",
+        "3 people were already in your book: nothing changed for them.",
+        "1 row was the same person twice (same email or LinkedIn): kept once.",
+        "12 rows had no email or LinkedIn, so they were left out.",
+        "1 row had an email or LinkedIn that is not valid, so it was left out.",
         "Read as a LinkedIn export.",
       ],
     });
     assert.deepEqual(importSaid({ added: 1, known: 0, repeated: 0, noAddress: 0, badAddress: 0, waiting: 0 }), { title: "1 person added", lines: [] });
-    assert.deepEqual(importSaid({ added: 0, known: 1, repeated: 0, noAddress: 0, badAddress: 0, waiting: 0 }, "vCard"), { title: "Nobody new in that file", lines: ["1 was already in your book and stays as they are.", "Read as an address book (vCard)."] });
+    assert.deepEqual(importSaid({ added: 0, known: 1, repeated: 0, noAddress: 0, badAddress: 0, waiting: 0 }, "vCard"), { title: "Nobody new in that file", lines: ["1 person was already in your book: nothing changed for them.", "Read as a vCard address book."] });
     assert.equal(importSaid({ added: 0, known: 0, repeated: 0, noAddress: 2, badAddress: 0, waiting: 0 }).title, "Nobody was added");
-    assert.match(importSaid({ added: IMPORT_MAX, known: 0, repeated: 0, noAddress: 0, badAddress: 0, waiting: 1 }).lines[0]!, /^1 person more is in the file: an import adds 1,000 at a time\./);
+    assert.match(importSaid({ added: IMPORT_MAX, known: 0, repeated: 0, noAddress: 0, badAddress: 0, waiting: 1 }).lines[0]!, /^1 person more is in the file: one import adds 1,000\./);
   });
 });

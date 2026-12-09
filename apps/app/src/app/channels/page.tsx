@@ -14,6 +14,9 @@ import { AutoAdd } from "@/components/settings/workspace-admin";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Submit } from "@/components/ui/submit";
+import { welcomeScreen } from "@gtmsync/core/http/welcome";
+import { importedOf } from "@/lib/import-said";
+import { ImportResult } from "@/components/import-result";
 import { paramsOf } from "@/lib/params";
 import { connect, importFile, saveMapping, saveVendorSecret } from "./actions";
 
@@ -46,7 +49,12 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const s = await channelsScreen((await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   const v = s.channels;
-  const said = paramsOf(await searchParams).get("said");
+  const q = paramsOf(await searchParams);
+  const said = q.get("said");
+  // What the last import did, and whether this member's assistant already calls the book (for its next step).
+  const imported = importedOf(q);
+  const mine = imported ? await welcomeScreen((await cookies()).toString()) : null;
+  const connected = Boolean(mine && "welcome" in mine && mine.welcome.mcpAt);
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
   const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
@@ -262,6 +270,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
         </Section>
 
         <Section id="import" title="Import a file" about="Drop a file as it comes: your LinkedIn connections, Google or Apple contacts (CSV or .vcf), an export from HubSpot, Pipedrive, Salesforce, Attio or Apollo, or any sheet. Somebody you already have stays untouched, and nobody gets a message.">
+          {imported && <ImportResult r={imported} connected={connected} />}
           {v.member ? (
             <form action={importFile} className="space-y-3">
               <input type="file" name="file" accept=".csv,.tsv,.txt,.vcf,text/csv,text/vcard,text/x-vcard,text/plain" aria-label="The file" className="block w-full text-sm text-ink-2 file:mr-3 file:h-9 pointer-coarse:file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-input file:bg-surface file:px-3.5 file:text-sm file:font-semibold file:text-ink" />

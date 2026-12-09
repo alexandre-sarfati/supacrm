@@ -13,6 +13,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Submit } from "@/components/ui/submit";
 import { paramsOf } from "@/lib/params";
+import { importedOf } from "@/lib/import-said";
+import { ImportResult } from "@/components/import-result";
 import { setupLine } from "@/lib/setup";
 import { WaitForAssistant } from "./wait";
 import { addPerson, importCsv } from "./actions";
@@ -56,8 +58,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const q = paramsOf(await searchParams);
   const said = q.get("said");
   // What the last import did: its headline, then a line for each thing that happened to the rest.
-  const imported = q.get("imported");
-  const why = q.getAll("why");
+  const imported = importedOf(q);
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
   const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
@@ -102,21 +103,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
 
         <Step id="add" n={2} done={v.people > 0} state={v.people === 1 ? "1 person" : `${v.people} people`} title="Bring your people" about="Your assistant adds whoever you mention. Or add one here, or drop your LinkedIn connections, your contacts or another CRM’s export. Nobody gets a message.">
           {said && <p role="status" className="rounded-md bg-wash px-4 py-3 text-sm text-ink">{said}</p>}
-          {imported && (
-            <div id="import" role="status" className="scroll-mt-20 rounded-md bg-wash px-4 py-3 text-sm text-ink">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span className="font-semibold">{imported}.</span>
-                {v.people > 0 && <Link href="/people" className="link">See them in People</Link>}
-              </p>
-              {why.length > 0 && <ul className="mt-1.5 space-y-1 text-ink-2">{why.map((w) => <li key={w}>{w}</li>)}</ul>}
-              {v.people > 0 && (
-                <p className="mt-2.5 border-t border-line pt-2.5 text-ink">
-                  <span className="font-semibold">Next: </span>
-                  {connected ? <>ask your assistant “Who needs me today?”, or tell it about somebody on this list you just talked to.</> : <><a href="#connect" className="link">connect your assistant</a> (step 1), then ask it “Who needs me today?”</>}
-                </p>
-              )}
-            </div>
-          )}
+          {imported && <ImportResult r={imported} connected={connected} />}
           <form action={addPerson} className="grid gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-3 sm:p-5">
             <label className={label}>Name<input name="name" required maxLength={120} autoComplete="off" className={input} placeholder="Jane Doe" /></label>
             <label className={label}>Email or LinkedIn<input name="contact" required maxLength={300} autoComplete="off" className={input} placeholder="jane@example.com" /></label>
