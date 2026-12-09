@@ -12,6 +12,11 @@
 .pg-h1 { margin: 20px 0 0; font-size: clamp(2.5rem, 5.4vw, 4.25rem); line-height: round(1.04em, 1px); }
 .pg-h1-sm { font-size: clamp(2.25rem, 4.4vw, 3.5rem); }
 .pg-h1 em:not([data-inline]) { display: block; }
+/* The H1's stand-in until Fraunces lands: Georgia sized so each line breaks where Fraunces will break it, on every page
+   at every width (its italic a shade wider than the home's stand-in), so nothing moves when the font swaps in. */
+@font-face { font-family: "Fraunces Fallback H1"; src: local("Georgia"); font-style: normal; size-adjust: 104%; ascent-override: 94.04%; descent-override: 24.52%; line-gap-override: 0%; }
+@font-face { font-family: "Fraunces Fallback H1"; src: local("Georgia Italic"), local("Georgia-Italic"); font-style: italic; size-adjust: 96%; ascent-override: 101.88%; descent-override: 26.56%; line-gap-override: 0%; }
+.headline.pg-h1 { --fraunces-fallback: "Fraunces Fallback H1"; }
 .pg-lead { margin: 20px 0 0; max-width: 36rem; font-size: var(--t-lead); line-height: var(--lh-lead); color: var(--color-ink-2); }
 .pg-updated { margin: 16px 0 0; color: var(--color-ink-3); font-family: var(--font-mono); font-size: var(--t-small); line-height: var(--lh-small); color: var(--color-ink-3); }
 .pg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 32px; }

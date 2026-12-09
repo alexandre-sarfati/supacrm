@@ -27,6 +27,7 @@ const KEYS: [string, string][] = [
   ["J  K", "Next and previous person"],
   ["H  L", "Previous and next stage on the board"],
   ["Enter", "Open the person"],
+  ["M", "Move the person open or focused to a stage"],
   ["←  →", "Previous and next person, in the panel"],
   ["Esc", "Close the panel or this box"],
   ["G then P E A S C T", "Pipeline, People, Activity, Support, Channels, Settings"],

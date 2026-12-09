@@ -5,7 +5,7 @@ import { MAPPED } from "@/lib/channels";
 import { HaloCycle } from "@/components/home/halo-cycle";
 import { HaloPerson } from "@/components/home/halo-person";
 import { HaloRest } from "@/components/home/halo-rest";
-import { CAST, CORNERS, HERO_CAST, LENA_FILLED, ringOf, type CastId } from "@/lib/channel-cast";
+import { CAST, HERO_CAST, LENA_FILLED, ringOf, type CastId } from "@/lib/channel-cast";
 
 // THE HOME'S PICTURES, each drawn from the ring (components/brand/ring.tsx). Every person is invented (lib/people.ts),
 // and each lives on a different stack (components/home/cast.ts).
@@ -14,20 +14,12 @@ const MAYA = CAST.maya;
 // The tools that plug in by webhook, on the orbit around the ring.
 const ORBIT = MAPPED.filter((_, i) => i % 3 !== 2).slice(0, 12);
 
-// THE PICTURE'S CANVAS, in units (`--u`, app/globals.css: the column's width over 660, capped): the big ring in the
-// middle (halo-person.tsx), the orbit around it, a person in three corners and your AI in the fourth, all inside 660 by 640.
-const CORNER_AT: readonly (readonly [number, number, number])[] = [
-  [86, 86, 96],
-  [574, 84, 80],
-  [572, 556, 100],
-];
-
-/** THE HERO: one person after the other wears their ring, a tile on each segment saying what came in, the tools that plug in turning around, others in the corners, and your AI reading whoever is in the middle. */
+/** THE HERO: one person after the other wears their ring, a tile on each segment saying what came in, the tools that plug in around it, and your AI reading whoever is in the middle. Drawn on a canvas of 660 by 640 units (`--u`, app/globals.css). */
 export function Halo() {
   const who = HERO_CAST.map((p) => `${p.name}, ${p.role} at ${p.org}, on ${p.ring.map(([id]) => markOf(id).name).join(", ")}`).join("; ");
   return (
     <HaloCycle className="halo-wrap" every={10000}>
-      <div className="halo" role="img" aria-label={`One person at a time in the middle of a ring, each part of the ring a channel they are reached on: ${who}. Around the ring, the marks of other tools that plug in, and other people, each in their own ring. In a corner, your AI, wearing the ring of the person in the middle: it reads them.`}>
+      <div className="halo" role="img" aria-label={`One person at a time in the middle of a ring, each part of the ring a channel they are reached on: ${who}. Around the ring, the marks of other tools that plug in. In a corner, your AI, wearing the ring of the person in the middle: it reads them.`}>
         <div className="halo-orbit">
           {ORBIT.map((c, i) => (
             <span key={c.id} className="halo-orbit-slot" style={{ "--a": `${(i * 360) / ORBIT.length}deg` } as CSSProperties}>
@@ -35,9 +27,6 @@ export function Halo() {
             </span>
           ))}
         </div>
-        {CORNERS.map(([id, channels], k) => (
-          <Ringed key={id} who={id} size={CORNER_AT[k]![2]} channels={channels} className="halo-side" style={{ "--cx": CORNER_AT[k]![0], "--cy0": CORNER_AT[k]![1], "--sz": CORNER_AT[k]![2], "--k": k } as CSSProperties} />
-        ))}
         <HaloPerson p={HERO_CAST[0]} pi={0} />
         <HaloRest />
       </div>
@@ -58,7 +47,7 @@ function Id({ id, text, className = "" }: { id: string; text: string; className?
   );
 }
 
-// Maya's ids: one person, four ways in. The Instagram handle is the one the story's message comes from (.s2).
+// Maya's ids: one person, three ways in. The Instagram handle is the one the story's message comes from: lit.
 const MAYA_IDS = [
   ["instagram", "@harbor.studio"],
   ["gmail", "maya@harbor.studio"],
@@ -78,7 +67,7 @@ function PersonHead({ size = 56 }: { size?: number }) {
       </div>
       <ul className="ids" aria-label="Her ids">
         {MAYA_IDS.map(([id, text]) => (
-          <Id key={id} id={id} text={text} className={id === "instagram" ? "s2" : ""} />
+          <Id key={id} id={id} text={text} className={id === "instagram" ? "id-lit" : ""} />
         ))}
       </ul>
     </>
@@ -86,7 +75,7 @@ function PersonHead({ size = 56 }: { size?: number }) {
 }
 
 const TOUCHES = [
-  ["instagram", "Sent you a DM on Instagram", "Today 9:12", "s2"],
+  ["instagram", "Sent you a DM on Instagram", "Today 9:12", ""],
   ["stripe", "Paid invoice #204 on Stripe", "Yesterday", ""],
   ["shopify", "Ordered 40 mugs on Shopify", "2 Dec", "sp-wide"],
   ["gmail", "Replied to your quote", "26 Nov", "sp-wide"],
@@ -96,7 +85,7 @@ const TOUCHES = [
 export function StoryPicture() {
   return (
     <div className="sp" role="img" aria-label={`An Instagram message comes in from @harbor.studio. supacrm knows that handle is ${MAYA.name}'s and adds the message to her history, with her Stripe invoice, her Shopify order and her emails. Asked for a brief, the assistant answers from that history.`}>
-      <p className="sp-in s1" aria-hidden="true">
+      <p className="sp-in" aria-hidden="true">
         <Tile id="instagram" size={36} />
         <span>
           <b>New Instagram DM</b>
@@ -115,7 +104,7 @@ export function StoryPicture() {
           ))}
         </ul>
       </div>
-      <div className="sp-chat s3" aria-hidden="true">
+      <div className="sp-chat" aria-hidden="true">
         <p className="ask-q">Brief me on Maya before my 3pm.</p>
         <p className="sp-a">She DMed this morning: 40 more mugs by March? Invoice #204 is paid. Nobody answered her yet.</p>
       </div>
@@ -155,8 +144,8 @@ export function ByItself() {
       <div className="filled" aria-hidden="true">
         <Ringed who={LENA.who} size={132} channels={ringOf(LENA)} />
         <ul>
-          {FILLED.map(([id, text], i) => (
-            <li key={id} data-arrive="" style={{ "--arrive": i * 3 } as CSSProperties}>
+          {FILLED.map(([id, text]) => (
+            <li key={id}>
               <Mark id={id} />
               <span>{text}</span>
               <em>from {markOf(id).name}</em>
@@ -197,11 +186,11 @@ const ROWS: readonly (readonly [CastId, string, string, string])[] = [
 export function Book() {
   return (
     <ul className="book" aria-label="A few people, one row each: who they are, where you talk, and the last thing that happened">
-      {ROWS.map(([id, ch, what, when], i) => {
+      {ROWS.map(([id, ch, what, when]) => {
         const p = CAST[id];
         const ring = ringOf(p);
         return (
-          <li key={id} data-arrive="" style={{ "--arrive": i } as CSSProperties}>
+          <li key={id}>
             <Ringed who={p.who} size={52} channels={ring} />
             <span className="book-who">
               <b>{p.name}</b>

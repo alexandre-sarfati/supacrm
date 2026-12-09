@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { BesideSheet, OpenProvider } from "@/components/open";
-import { PersonSheet } from "@/components/person";
+import { BesideSheet, OpenProvider } from "@/components/book/open";
+import { PersonSheet } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { Support } from "@/components/support";
 import { besideSheet } from "@/components/ui/sheet";
@@ -18,7 +18,7 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
   const s = await screen("support", paramsOf(await searchParams), (await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   if (s.tab !== "support") return null;
-  const { support, person, p } = s;
+  const { support, person, p, me } = s;
   const open = [...support.decide, ...support.list, ...support.unverified];
   const onUs = open.filter((l) => l.waitingOn === "us").length;
   const to = (key: string | null) => (key ? `/support?p=${encodeURIComponent(key)}` : "/support");
@@ -37,7 +37,7 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
           </PageHead>
           <Support support={support} cur={p} open={(key) => to(key)} setup={support.nobody ? await setupLineHere() : ""} />
         </BesideSheet>
-        <PersonSheet p={p} person={person} order={open.map((l) => l.key)} to={to} />
+        <PersonSheet p={p} person={person} order={open.map((l) => l.key)} to={to} me={me} />
       </OpenProvider>
     </AppShell>
   );

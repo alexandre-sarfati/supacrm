@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
 import { migrateOnDeploy } from "../src/migrate-on-deploy.ts";
 import { closeDb, migrate, openDb, stepsRan } from "../src/pool.ts";
-import { STEPS } from "../src/schema.ts";
+import { BOOK_TABLES, STEPS } from "../src/schema.ts";
+import { createWorkspace } from "../src/accounts.ts";
+import { Store } from "../src/store.ts";
 import { testDb } from "../src/testing.ts";
 
 describe("the schema at a deploy", () => {
@@ -33,5 +35,19 @@ describe("the schema at a deploy", () => {
       // The cluster's one reader role took the scratch database's password: back to the tests' own.
       await migrate(base);
     }
+  });
+});
+
+describe("the books' revision", () => {
+  it("moves at every write to any table a book is read from, whoever writes it", async () => {
+    const d = await testDb();
+    const { rows } = await d.pool.query<{ t: string }>(
+      "SELECT event_object_table AS t FROM information_schema.triggers WHERE trigger_name = 'book_changed' GROUP BY event_object_table",
+    );
+    assert.deepEqual(rows.map((r) => r.t).sort(), [...BOOK_TABLES].sort(), "a new book table needs its trigger, in a step of its own");
+    const store = new Store(d, await createWorkspace(d, { slug: `t-${randomBytes(6).toString("hex")}`, name: "rev", config: {}, members: [] }));
+    const before = await store.revision();
+    await d.pool.query("UPDATE touch SET note = note WHERE false");
+    assert.ok((await store.revision()) > before, "even a statement that changes no row: a writer outside the store too");
   });
 });

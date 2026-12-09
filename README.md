@@ -76,6 +76,12 @@ Two tools: `supacrm_ask` reads (one person and everything said with them, who wr
 `supacrm_log` appends about one person (`signal`, `facts`, `brief`, `done`, `correct`, `next` (a reminder you set),
 `support`), signed and idempotent. Ask your assistant: *"who is Maya, and what did she say last?"*
 
+Try it before you install: the [Glama listing](https://glama.ai/mcp/servers/alexandre-sarfati/supacrm) runs the
+server on the invented demo workspace, so you can browse both tools, read their quality score and call them in the
+[MCP Inspector](https://glama.ai/mcp/inspector).
+
+[![supacrm MCP server](https://glama.ai/mcp/servers/alexandre-sarfati/supacrm/badges/card.svg)](https://glama.ai/mcp/servers/alexandre-sarfati/supacrm)
+
 Optional, on your own machine: the kit (`kit/README.md`, installed with `kit/install.sh`, `kit/INSTALL.md`) is an
 example of what your assistant can do with the book. It collects your mailbox and WhatsApp locally and writes a brief
 before you talk to someone, in your assistant's chat. A reply goes out from your own mailbox only when you say so.

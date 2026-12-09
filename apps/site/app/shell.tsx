@@ -34,9 +34,13 @@ const hanken = localFont({
   style: "normal",
   variable: "--font-hanken",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["Hanken Fallback Neue", "Hanken Fallback Arial"],
   declarations: [{ prop: "unicode-range", value: "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD" }],
 });
-const dmMono = DM_Mono({ subsets: ["latin"], weight: "400", variable: "--font-dm-mono", display: "swap" });
+// DM Mono's every glyph is 0.6em wide, like Courier New's and a phone's monospace: drawn by them until it lands, a line
+// of code wraps exactly where DM Mono will wrap it, so nothing moves when it swaps in (next/font's Arial stand-in did).
+const dmMono = DM_Mono({ subsets: ["latin"], weight: "400", variable: "--font-dm-mono", display: "swap", adjustFontFallback: false, fallback: ["Courier New", "monospace"] });
 
 // THE DOCUMENT every page is drawn in: the root layout's, and the 404's (app/global-not-found.tsx), which Next draws
 // without the layout so that no page carries the 404 in its own payload.

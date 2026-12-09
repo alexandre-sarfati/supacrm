@@ -4,101 +4,57 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { motionWelcome } from "@/lib/motion";
 
 /**
- * THE BOARD MOVES BY ITSELF (components/home/board.tsx draws it, final state, on the server). Each mover is drawn
- * twice, where it was (`data-at="from"`, hidden) and where it is (`data-at="to"`); a step says what came in
- * (`[data-event]`), then swaps the pair and glides every card from where it stood to where it stands. Only while the
- * board is on screen, never for a reader who asked for less motion or a crawler: they read the final state.
+ * THE BOARD MOVES BY ITSELF, ONCE (components/home/board.tsx draws it, final state, on the server). Out of view, the
+ * three people who will move wait as empty slots (`data-armed`); when the board comes into view each event is said,
+ * then its person glides in from the column on the left, the stage they left, and lands. Only transform and opacity
+ * move, in a slot that was always there: nothing around it shifts. A board already on screen when the page wakes, a
+ * reader who asked for less motion or a crawler reads the final state.
  */
-const WAIT = { start: 1400, said: 900, moved: 2600, hold: 5200, dip: 320 } as const;
+const WAIT = { start: 500, said: 900, next: 1700 } as const;
 
-export function BoardMotion({ steps, children, className = "" }: { steps: number; children: ReactNode; className?: string }) {
+export function BoardMotion({ children, className = "" }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const root = ref.current;
     if (!root || !motionWelcome() || !("animate" in root)) return;
-    const cards = () => [...root.querySelectorAll<HTMLElement>(".kb-card:not([hidden]), .kb-more")];
-    const pair = (m: number, at: string) => root.querySelector<HTMLElement>(`.kb-card[data-m="${m}"][data-at="${at}"]`)!;
-    // A column's count and sum, read from the people standing in it.
-    const count = () =>
-      root.querySelectorAll<HTMLElement>(".kb-col").forEach((col) => {
-        const inIt = [...col.querySelectorAll<HTMLElement>(".kb-card:not([hidden])")];
-        const sum = inIt.reduce((a, c) => a + Number(c.dataset.eur ?? 0), Number(col.dataset.extraEur ?? 0));
-        col.querySelector("[data-count]")!.textContent = String(inIt.length + Number(col.dataset.extra ?? 0));
-        col.querySelector("[data-sum]")!.textContent = sum ? `€${sum.toLocaleString("en-US")}` : "";
-      });
+    const r = root.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) return;
+    const movers = [...root.querySelectorAll<HTMLElement>(".kb-card[data-m]")].sort((a, b) => Number(a.dataset.m) - Number(b.dataset.m));
     const say = (m: number | null) => root.querySelectorAll<HTMLElement>("[data-event]").forEach((e) => e.toggleAttribute("data-on", Number(e.dataset.event) === m));
-    const place = (m: number, moved: boolean) => {
-      pair(m, "from").hidden = moved;
-      pair(m, "to").hidden = !moved;
+    root.setAttribute("data-armed", "");
+    say(null);
+
+    const timers: number[] = [];
+    const land = (card: HTMLElement) => {
+      const col = card.closest(".kb-col")!;
+      const was = col.previousElementSibling!.getBoundingClientRect(), now = col.getBoundingClientRect();
+      const dx = was.left - now.left, dy = was.top - now.top;
+      card.setAttribute("data-landed", "");
+      card.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)`, opacity: 0 },
+          { transform: `translate(${dx * 0.4}px, ${dy * 0.4 - 10}px) rotate(-1.5deg) scale(1.03)`, opacity: 1, offset: 0.45 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 900, easing: "cubic-bezier(.3,.7,.2,1)" },
+      );
     };
-
-    let timer = 0;
-    let seen = false;
-    let step = -1; // -1: about to start over; 0..steps-1: the step to play next
-    const later = (ms: number, fn: () => void) => (timer = window.setTimeout(fn, ms));
-
-    const move = (m: number) => {
-      const from = pair(m, "from").getBoundingClientRect();
-      const before = new Map(cards().map((c) => [c, c.getBoundingClientRect()]));
-      place(m, true);
-      count();
-      const to = pair(m, "to");
-      for (const c of cards()) {
-        const was = c === to ? from : before.get(c);
-        if (!was) continue;
-        const now = c.getBoundingClientRect();
-        const dx = was.left - now.left, dy = was.top - now.top;
-        if (!dx && !dy) continue;
-        if (c === to) {
-          c.animate(
-            [
-              { transform: `translate(${dx}px, ${dy}px)`, zIndex: 3 },
-              { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 14}px) rotate(-2.5deg) scale(1.04)`, boxShadow: "0 0 0 1.5px var(--color-rule), 0 30px 50px -20px rgb(20 19 17 / 45%)", zIndex: 3 },
-              { transform: "none", zIndex: 3 },
-            ],
-            { duration: 900, easing: "cubic-bezier(.3,.7,.2,1)" },
-          );
-          c.setAttribute("data-landed", "");
-        } else c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 500, easing: "cubic-bezier(.2,.8,.2,1)" });
-      }
-    };
-
-    const run = () => {
-      if (!seen) return;
-      if (step < 0) {
-        root.setAttribute("data-dip", "");
-        later(WAIT.dip, () => {
-          for (let m = 0; m < steps; m++) place(m, false);
-          root.querySelectorAll("[data-landed]").forEach((c) => c.removeAttribute("data-landed"));
-          count();
-          say(null);
-          root.removeAttribute("data-dip");
-          step = 0;
-          later(WAIT.start, run);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        movers.forEach((card, m) => {
+          const at = WAIT.start + m * (WAIT.said + WAIT.next);
+          timers.push(window.setTimeout(() => say(m), at), window.setTimeout(() => land(card), at + WAIT.said));
         });
-        return;
-      }
-      const m = step;
-      say(m);
-      later(WAIT.said, () => {
-        move(m);
-        step = m + 1 < steps ? m + 1 : -1;
-        later(step < 0 ? WAIT.hold : WAIT.moved, run);
-      });
-    };
-
-    const io = new IntersectionObserver((entries) => {
-      const now = entries.at(-1)!.isIntersecting;
-      if (now === seen) return;
-      seen = now;
-      window.clearTimeout(timer);
-      if (seen) later(600, run);
-    }, { threshold: 0.35 });
+      },
+      { threshold: 0.35 },
+    );
     io.observe(root);
     return () => {
       io.disconnect();
-      window.clearTimeout(timer);
+      timers.forEach(window.clearTimeout);
     };
-  }, [steps]);
+  }, []);
   return <div ref={ref} className={className}>{children}</div>;
 }

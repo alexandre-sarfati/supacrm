@@ -205,4 +205,11 @@ DROP TABLE episode;
 DELETE FROM meta WHERE key IN ('holdout_salt', 'installed_at');
 UPDATE workspace SET config = (config::jsonb - 'holdout')::json WHERE config::jsonb -> 'holdout' IS NOT NULL;
 `,
+  // THE BOOKS' REVISION (9 Dec): every statement that writes a book table moves one number (`Store.revision`), from a
+  // trigger, so no writer can forget it: a book read once is read again only when something was written since.
+  `
+CREATE SEQUENCE book_rev;
+CREATE FUNCTION book_changed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('book_rev'); RETURN NULL; END $$;
+${["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "contact", "call", "history"].map((t) => `CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON ${t} FOR EACH STATEMENT EXECUTE FUNCTION book_changed();`).join("\n")}
+`,
 ];

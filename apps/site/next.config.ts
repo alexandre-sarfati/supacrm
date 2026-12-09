@@ -10,6 +10,8 @@ import type { NextConfig } from "next";
 //   Both leave the page's own share card (/<page>/opengraph-image) alone.
 // - devIndicators false: a screen shot in dev is the page and nothing else.
 // - globalNotFound: the 404 is app/global-not-found.tsx, drawn outside the root layout, so no page carries it.
+// - public/'s pictures and mark sheets keep their address across deploys: a browser keeps them an hour, then serves
+//   its copy while it checks for a new one, instead of asking again on every page.
 // - typescript: types are checked by `pnpm check` at the root, once, for every package.
 const root = path.join(__dirname, "../../");
 const nextConfig: NextConfig = {
@@ -24,13 +26,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/_next/static/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+      { source: "/:dir(brand|agents)/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=604800" }] },
+      { source: "/:sheet(channels|logos).svg", headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=604800" }] },
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
     ];

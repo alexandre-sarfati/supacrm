@@ -7,7 +7,7 @@ import { safeHref } from "@gtmsync/core/web/page";
 import { Avatar } from "./ui/avatar";
 import { Segment, Segments } from "./ui/segment";
 import { Mark, lineMark, markOf } from "./marks";
-import { OpenLink } from "./open";
+import { OpenLink } from "./book/open";
 import { tidyLine, tidySub } from "@/lib/tidy";
 import { Empty, FirstRun } from "./shell";
 

@@ -1,20 +1,23 @@
-import { ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Globe, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Globe, Sparkles, X } from "lucide-react";
 import type { ContactView, PersonView, TimelineLine } from "@gtmsync/core/view/person";
 import { agoShort, safeHref, STORY_VISIBLE, waitingWords } from "@gtmsync/core/web/page";
 import { dayWords, deadlineWords, firstSentence } from "@gtmsync/core/view/words";
+import { act } from "@/app/people/actions";
+import { MOVE_CHOICES, nextMove } from "@/lib/moves";
 import { cn } from "@/lib/utils";
-import { Avatar } from "./ui/avatar";
-import { Badge } from "./ui/badge";
-import { buttonVariants } from "./ui/button";
-import { Label } from "./ui/card";
-import { Sheet } from "./ui/sheet";
-import { Mark, Tile, lineMark, markOf } from "./marks";
-import { CopyButton } from "./copy";
+import { Avatar } from "../ui/avatar";
+import { Badge } from "../ui/badge";
+import { buttonVariants } from "../ui/button";
+import { Label } from "../ui/card";
+import { Sheet } from "../ui/sheet";
+import { Mark, Tile, lineMark, markOf } from "../marks";
+import { CopyButton } from "../copy";
 import { OpenLink, PanelKeys, SheetSlot } from "./open";
 import { StoryFilter } from "./story-filter";
-import { PersonMenu } from "./forget";
+import { PersonMenu } from "./person-menu";
+import { MovePerson } from "./move";
 
-const more = "text-[13.5px] text-ink-2 hover:text-ink [&[open]>summary]:mb-3";
+const more = "text-sm text-ink-2 hover:text-ink [&[open]>summary]:mb-3";
 
 /** Where a way to reach them was seen: what a member or their assistant wrote is stored under `founder`, said "added by hand". */
 const sourceWords = (source: string) => (source === "founder" ? "added by hand" : source);
@@ -24,7 +27,7 @@ function Block({ label, note, children }: { label: string; note?: string; childr
     <section className="border-t border-line px-5 py-4">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <Label>{label}</Label>
-        {note && <span className="text-[13px] text-ink-3">{note}</span>}
+        {note && <span className="text-sm text-ink-3">{note}</span>}
       </div>
       {children}
     </section>
@@ -35,7 +38,7 @@ function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <dl className="divide-y divide-row overflow-hidden rounded-lg border border-row bg-surface">
       {rows.map(([k, v], i) => (
-        <div key={`${k}-${i}`} className="flex items-baseline justify-between gap-4 px-3 py-1.5 text-[13px]">
+        <div key={`${k}-${i}`} className="flex items-baseline justify-between gap-4 px-3 py-1.5 text-sm">
           <dt className="shrink-0 text-ink-2">{k.slice(0, 1).toUpperCase() + k.slice(1)}</dt>
           <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{v}</dd>
         </div>
@@ -44,7 +47,7 @@ function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-const muted = (text: string) => <p className="text-[13.5px] leading-5 text-ink-3">{text}</p>;
+const muted = (text: string) => <p className="text-sm text-ink-3">{text}</p>;
 
 /** The mark a line wears: its tool when known, else its channel, else what kind of line it is. */
 const markOfLine = (l: TimelineLine) => lineMark(l.tool, l.channel ?? (l.kind === "touch" ? "chat" : l.kind === "brief" ? "brief" : l.kind === "signal" ? "signal" : "product"));
@@ -89,16 +92,16 @@ function Story({ rows, day }: { rows: Row[]; day: (iso: string) => string }) {
                   <Head l={l} />
                   <ChevronDown aria-hidden="true" className="story-chev" />
                 </summary>
-                {l.note && <p className="mt-2 rounded-xl bg-wash px-4 py-3 text-[13px] leading-[21px] whitespace-pre-wrap text-ink-2">{l.note}</p>}
+                {l.note && <p className="mt-2 rounded-lg bg-wash px-4 py-3 text-sm whitespace-pre-wrap text-ink-2">{l.note}</p>}
                 {l.evidence?.recording && (
-                  <a href={l.evidence.recording} target="_blank" rel="noreferrer" className="link mt-2 inline-flex min-h-8 pointer-coarse:min-h-11 items-center text-[13px]">
+                  <a href={l.evidence.recording} target="_blank" rel="noreferrer" className="link mt-2 inline-flex min-h-8 pointer-coarse:min-h-11 items-center text-sm">
                     Recording
                   </a>
                 )}
                 {l.evidence?.transcript && (
                   <details className="mt-2">
-                    <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center text-[13px] text-ink-3 hover:text-ink">Transcript</summary>
-                    <p className="mt-2 max-h-80 overflow-y-auto rounded-xl bg-wash px-4 py-3 text-[13px] whitespace-pre-wrap text-ink-2">{l.evidence.transcript}</p>
+                    <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center text-sm text-ink-3 hover:text-ink">Transcript</summary>
+                    <p className="mt-2 max-h-80 overflow-y-auto rounded-lg bg-wash px-4 py-3 text-sm whitespace-pre-wrap text-ink-2">{l.evidence.transcript}</p>
                   </details>
                 )}
               </details>
@@ -191,7 +194,7 @@ function Ids({ points, day, suggested = false }: { points: ContactView[]; day: (
             <Mark way={c.whatsapp && c.kind === "phone" ? "whatsapp" : KIND_WAY[c.kind]} />
             <span className="min-w-0">
               <span className="block truncate">{c.href ? c.value.replace(/^https?:\/\/(www\.)?/, "") : `WhatsApp id ${c.value}`}{c.whatsapp && c.kind !== "whatsapp" ? " · WhatsApp" : ""}</span>
-              {(from || lit || c.heldBy.length > 0) && <span className="block truncate font-sans text-[13px] leading-4 opacity-70">{[lit ? "used first" : "", from, c.heldBy.length > 0 ? `also on ${c.heldBy.length === 1 ? "another person" : `${c.heldBy.length} others`}` : ""].filter(Boolean).join(" · ")}</span>}
+              {(from || lit || c.heldBy.length > 0) && <span className="block truncate font-sans text-sm leading-4 opacity-70">{[lit ? "used first" : "", from, c.heldBy.length > 0 ? `also on ${c.heldBy.length === 1 ? "another person" : `${c.heldBy.length} others`}` : ""].filter(Boolean).join(" · ")}</span>}
             </span>
           </>
         );
@@ -236,50 +239,83 @@ function Panel({ p }: { p: PersonView }) {
     ...(p.readsProduct ? p.score.parts : []).map((x): [string, React.ReactNode] => [x.label, <span key={x.label} className="font-mono">{x.points > 0 ? `+${x.points}` : String(x.points)}</span>]),
     ...(s ? s.proofs.map((x): [string, React.ReactNode] => { const [k, ...v] = x.split(": "); return [`${k} proof`, v.join(": ")]; }) : []),
   ];
+  const tone = p.next && (p.next.late ? "late" : due!.short === "today" ? "today" : undefined);
   return (
     <>
-      <div className="px-5 pt-1 pb-4">
-        <div className="flex items-center gap-3.5">
-          <Avatar name={h.name} size={52} src={h.avatar && safeHref(h.avatar)} />
+      <div className="px-5 pt-1 pb-3">
+        <div className="flex items-center gap-3">
+          <Avatar name={h.name} size={44} src={h.avatar && safeHref(h.avatar)} />
           <div className="min-w-0">
-            <h2 className="text-[18px] leading-6 font-semibold tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{h.name}</h2>
-            {h.sub && <p className="text-[13.5px] leading-5 text-ink-2">{h.sub}</p>}
+            <h2 className="text-xl font-semibold tracking-[-0.01em] text-ink [overflow-wrap:anywhere]">{h.name}</h2>
+            {h.sub && <p className="text-sm text-ink-2">{h.sub}</p>}
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {h.about[0] && <Badge>{h.about[0]}</Badge>}
-          {s?.churnRisk && <Badge title={s.churnRisk.join("; ")}>Churn risk</Badge>}
-          {s && (s.inLane ? <Badge>In support</Badge> : !s.verified ? <Badge title={s.proofs.join("; ")}>Customer unverified</Badge> : null)}
-          {p.personal && <Badge title="Nothing is read, written or planned from it. Take it back from the menu.">{p.personal.whole ? "Personal" : `${p.personal.channels.join(", ")}: personal`}</Badge>}
-          {last && <span className="ml-1 text-[12.5px] text-ink-3">Last talked {agoShort(new Date(last.at), now, tz)}</span>}
+        {(p.stage || h.about[0] || s || p.personal) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {p.stage && <Badge tone="outline">{p.stage.title}</Badge>}
+            {h.about[0] && <Badge>{h.about[0]}</Badge>}
+            {s?.churnRisk && <Badge title={s.churnRisk.join("; ")}>Churn risk</Badge>}
+            {s && (s.inLane ? <Badge>In support</Badge> : !s.verified ? <Badge title={s.proofs.join("; ")}>Customer unverified</Badge> : null)}
+            {p.personal && <Badge title="Nothing is read, written or planned from it. Take it back from the menu.">{p.personal.whole ? "Personal" : `${p.personal.channels.join(", ")}: personal`}</Badge>}
+          </div>
+        )}
+        {p.personal && <p className="mt-2 text-xs text-ink-3">{p.personal.whole ? "Personal, not business" : `${p.personal.channels.join(", ")} with them is personal`}: said by {p.personal.by?.name.split(/\s+/)[0] ?? "a member"} {day(p.personal.at)}. Off {p.personal.whole ? "the board and the to-do" : "their story"}; nothing is read from it.</p>}
+      </div>
+
+      {/* WHERE YOU ARE, in one look: the last thing said, the reminder, why now. */}
+      <dl className="now">
+        <div>
+          <dt>Last</dt>
+          <dd>{last ? <><Tile way={markOfLine(last)} size={20} /><Head l={last} /><time dateTime={last.at}>{agoShort(new Date(last.at), now, tz)}</time></> : <span className="text-ink-3">Nothing yet. Every call, email and message becomes one dated line in their story.</span>}</dd>
         </div>
-        {p.personal && <p className="mt-2 text-[12.5px] leading-[18px] text-ink-3">{p.personal.whole ? "Personal, not business" : `${p.personal.channels.join(", ")} with them is personal`}: said by {p.personal.by?.name.split(/\s+/)[0] ?? "a member"} {day(p.personal.at)}. Off {p.personal.whole ? "the board and the to-do" : "their story"}; nothing is read from it.</p>}
-        <p className="ask-line">
-          <Sparkles aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">Ask your AI:</span> &ldquo;{ask}&rdquo;</span>
-          <CopyButton text={ask} />
-        </p>
-        <div className="mt-3">
+        <div data-tone={tone}>
+          <dt>Next</dt>
+          <dd>
+            {p.next ? (
+              <>
+                <Tile way={p.next.channel} size={20} />
+                <span className="block min-w-0">
+                  <span className="block"><b className="now-due">{due!.text.replace(/^./, (ch) => ch.toUpperCase())}</b><span className="text-ink-3"> · {p.next.channelWords}</span></span>
+                  {p.next.note && <span className="block whitespace-pre-wrap text-ink">{p.next.note}</span>}
+                </span>
+                {p.next.owner ? <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} size={20} labelled /> : <span />}
+              </>
+            ) : <span className="text-ink-3">No reminder. Tell your assistant what to remind you of.</span>}
+          </dd>
+        </div>
+        <div>
+          <dt>Why</dt>
+          <dd><span>{p.score.why}{deadline && <span className={deadline.late ? "text-rule-ink" : "text-ink-3"}> · {deadline.text}</span>}</span></dd>
+        </div>
+      </dl>
+
+      <div className="px-5 pt-4 pb-4">
+        <div>
           {ids.length > 0 ? <Ids points={shownIds} day={day} /> : muted("No email, number or profile yet. Your assistant adds each one the moment it sees it.")}
           {foldedIds.length > 0 && (
             <details className={cn(more, "mt-2")}>
-              <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center text-[13px]">{foldedIds.length === 1 ? "1 more id" : `${foldedIds.length} more ids`}, for your tools</summary>
+              <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center text-sm">{foldedIds.length === 1 ? "1 more id" : `${foldedIds.length} more ids`}, for your tools</summary>
               <Ids points={foldedIds} day={day} />
             </details>
           )}
           {p.contact.suggestions.length > 0 && (
             <div className="mt-4">
-              <p className="mb-2 text-[13px] text-ink-2">Suggested, not used until you say yes:</p>
+              <p className="mb-2 text-sm text-ink-2">Suggested, not used until you say yes:</p>
               <Ids points={p.contact.suggestions} day={day} suggested />
             </div>
           )}
           {(h.site || p.links.length > 0) && (
-            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {h.site && !ids.some((c) => c.kind === "site") && <a className="link inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5" href={`https://${h.site}`} target="_blank" rel="noreferrer"><Globe aria-hidden="true" className="size-3.5" />{h.site}</a>}
               {p.links.map((l) => <a key={l.href} className="link inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5" href={safeHref(l.href)}><ExternalLink aria-hidden="true" className="size-3.5" />{l.label}</a>)}
             </p>
           )}
         </div>
+        <p className="ask-line">
+          <Sparkles aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">Ask your AI:</span> &ldquo;{ask}&rdquo;</span>
+          <CopyButton text={ask} />
+        </p>
       </div>
 
       {(p.proposal || p.money.length > 0 || p.usage.length > 0) && (
@@ -293,48 +329,29 @@ function Panel({ p }: { p: PersonView }) {
         </Block>
       )}
 
-      <Block label="Reminder">
-        {p.next ? (
-          <div className={cn("reminder", p.next.late && "is-late")}>
-            <div className="flex items-center gap-2 text-[13px]">
-              <Bell aria-hidden="true" className="size-3.5" />
-              <Tile way={p.next.channel} size={20} />
-              <span className="font-medium text-ink">{p.next.channelWords}</span>
-              <span className={p.next.late ? "font-medium text-rule-ink" : "text-ink"}>{due!.text.replace(/^./, (ch) => ch.toUpperCase())}</span>
-              {p.next.owner && <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} size={24} className="ml-auto" labelled />}
-            </div>
-            {p.next.note && <p className="mt-1.5 text-[13.5px] leading-5 whitespace-pre-wrap text-ink">{p.next.note}</p>}
-          </div>
-        ) : muted("No reminder. Tell your assistant what to remind you of.")}
-      </Block>
-
-      <Block label="Why now">
-        <p className="text-[13.5px] leading-5 text-ink">
-          {p.score.why}
-          {deadline && <span className={deadline.late ? "text-rule-ink" : "text-ink-3"}> · {deadline.text}</span>}
-        </p>
-      </Block>
-
-      <Block label="The story" note={p.timeline.length ? (p.timeline.length === 1 ? "1 line" : `${p.timeline.length} lines`) : undefined}>
-        {p.timeline.length > 0 && <StoryFilter ways={storyWays} theirs={p.timeline.filter((l) => l.said).length} />}
-        {p.timeline.length ? <Stories lines={p.timeline} day={day} /> : muted("Nothing yet. Every call, email and message becomes one dated line here.")}
-        {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-[13px] text-ink-2">The product&apos;s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
-        {p.product === "kept" && <p className="mt-3 text-[13px] text-ink-3">The product&apos;s own lines are the last ones read: its feed is slow to answer.</p>}
-      </Block>
+      {/* No story yet: the Last line above says so, and no empty frame is drawn. */}
+      {(p.timeline.length > 0 || p.product === "unread" || p.product === "kept") && (
+        <Block label="The story" note={p.timeline.length === 1 ? "1 line" : `${p.timeline.length} lines`}>
+          {p.timeline.length > 0 && <StoryFilter ways={storyWays} theirs={p.timeline.filter((l) => l.said).length} />}
+          {p.timeline.length > 0 && <Stories lines={p.timeline} day={day} />}
+          {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-sm text-ink-2">The product&apos;s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
+          {p.product === "kept" && <p className="mt-3 text-sm text-ink-3">The product&apos;s own lines are the last ones read: its feed is slow to answer.</p>}
+        </Block>
+      )}
 
       {s && (r || s.churnRisk || s.lines.length > 0) && (
         <Block label="Support request">
           {r ? (
             <>
-              <p className="text-[13.5px] font-semibold text-ink">{r.asked}</p>
-              <p className="mt-1 text-[13px] text-ink-2">
+              <p className="text-sm font-semibold text-ink">{r.asked}</p>
+              <p className="mt-1 text-sm text-ink-2">
                 <span className={r.late ? "font-medium text-rule-ink" : undefined}>{waitingWords(r)}</span> · {r.severity}{r.kind ? ` · ${r.kind.replace("_", " ")}` : ""} · {r.channelWords} · since {day(r.since)}
               </p>
-              {r.decide && <p className="mt-2 text-[13px] font-medium text-rule-ink">Needs your decision: nothing is planned or sent before a member decides.</p>}
-              {r.decision && <p className="mt-2 text-[13px] text-ink-2">Decided ({r.decision.verdict}) by {r.decision.by?.name ?? "a member"} on {day(r.decision.at)}: {r.decision.what}</p>}
+              {r.decide && <p className="mt-2 text-sm font-medium text-rule-ink">Needs your decision: nothing is planned or sent before a member decides.</p>}
+              {r.decision && <p className="mt-2 text-sm text-ink-2">Decided ({r.decision.verdict}) by {r.decision.by?.name ?? "a member"} on {day(r.decision.at)}: {r.decision.what}</p>}
             </>
           ) : muted("No open request.")}
-          {s.churnRisk && s.churnRisk.length > 0 && <p className="mt-2 text-[13px] text-ink-2">Churn risk: {s.churnRisk.join("; ")}</p>}
+          {s.churnRisk && s.churnRisk.length > 0 && <p className="mt-2 text-sm text-ink-2">Churn risk: {s.churnRisk.join("; ")}</p>}
           {s.lines.length > 0 && (
             <details className={cn(more, "mt-3")}>
               <summary className="inline-flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center">{s.lines.length === 1 ? "1 line" : `${s.lines.length} lines`} of this request</summary>
@@ -348,18 +365,18 @@ function Panel({ p }: { p: PersonView }) {
         {p.brief ? (
           <div className="space-y-4">
             {p.brief.say.map((b) => (
-              <div key={b.id} className="rounded-2xl border border-row bg-surface">
-                <div className="flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold text-ink">
+              <div key={b.id} className="rounded-lg border border-row bg-surface">
+                <div className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-ink">
                   <span className="flex-1">{b.title}</span>
                   <CopyButton text={b.text} />
                 </div>
-                <p className="border-t border-row px-4 py-3 text-[13.5px] leading-5 whitespace-pre-wrap text-ink">{b.text}</p>
+                <p className="border-t border-row px-4 py-3 text-sm whitespace-pre-wrap text-ink">{b.text}</p>
               </div>
             ))}
             {p.brief.rest.map((b) => (
               <div key={b.id}>
-                <h4 className="text-[13px] font-semibold text-ink">{b.title}</h4>
-                <p className="mt-1 text-[13.5px] leading-5 whitespace-pre-wrap text-ink-2">{b.text}</p>
+                <h4 className="text-sm font-semibold text-ink">{b.title}</h4>
+                <p className="mt-1 text-sm whitespace-pre-wrap text-ink-2">{b.text}</p>
               </div>
             ))}
           </div>
@@ -384,8 +401,8 @@ function Skeleton() {
         <div className={cn(bar, "h-8 w-3/5 rounded-lg")} />
         <div className={cn(bar, "h-4 w-2/5")} />
         <div className="flex gap-2 pt-2"><div className={cn(bar, "h-8 w-28 rounded-full")} /><div className={cn(bar, "h-8 w-24 rounded-full")} /></div>
-        <div className={cn(bar, "mt-6 h-20 w-full rounded-xl")} />
-        <div className={cn(bar, "h-40 w-full rounded-xl")} />
+        <div className={cn(bar, "mt-6 h-20 w-full rounded-lg")} />
+        <div className={cn(bar, "h-40 w-full rounded-lg")} />
       </div>
       <span className="sr-only">Loading…</span>
     </Sheet>
@@ -396,7 +413,7 @@ function Skeleton() {
  * The side panel of either tab. `p` is the key asked for (any key the person ever had), `order` the people of the tab
  * top to bottom, left to right: the panel's previous and next; `to(key)` the tab's address with that person open.
  */
-export function PersonSheet({ p, person, order, to }: { p: string | null; person: PersonView | null; order: string[]; to: (key: string | null) => string }) {
+export function PersonSheet({ p, person, order, to, me }: { p: string | null; person: PersonView | null; order: string[]; to: (key: string | null) => string; /** The member looking, who may move them; null on a read key. */ me: string | null }) {
   const cur = person?.key ?? p;
   const at = cur ? order.indexOf(cur) : -1;
   const prev = at > 0 ? to(order[at - 1]!) : null;
@@ -414,13 +431,15 @@ export function PersonSheet({ p, person, order, to }: { p: string | null; person
             <>
               {step(prev, "Previous (←)", ChevronLeft, "←")}
               {step(next, "Next (→)", ChevronRight, "→")}
-              <span className="ml-1 font-mono text-[13px] text-ink-3 tabular-nums">{at + 1} / {order.length}</span>
+              <span className="ml-1 font-mono text-sm text-ink-3 tabular-nums">{at + 1} / {order.length}</span>
             </>
           )}
-          {person ? <PersonMenu person={person.key} name={person.header.name} close={close} personal={person.personal ? (person.personal.whole ? "all" : person.personal.ids[0]!) : null} /> : <span className="ml-auto" />}
+          <span className="ml-auto" />
+          {person && me && <MovePerson act={act} k={person.key} first={person.header.name.split(" ")[0]!} moves={MOVE_CHOICES} to={nextMove(person.stage?.column)} />}
+          {person ? <PersonMenu person={person.key} name={person.header.name} close={close} personal={person.personal ? (person.personal.whole ? "all" : person.personal.ids[0]!) : null} /> : null}
           <OpenLink href={close} className={icon} label="Close (Esc)"><X aria-hidden="true" /></OpenLink>
         </div>
-        {person ? <Panel p={person} /> : <div className="px-5 py-4"><h2 className="text-[18px] leading-6 font-semibold text-ink">Nobody here</h2><p className="mt-1 text-[13.5px] text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}
+        {person ? <Panel p={person} /> : <div className="px-5 py-4"><h2 className="text-xl font-semibold text-ink">Nobody here</h2><p className="mt-1 text-sm text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}
       </Sheet>
     </SheetSlot>
   );

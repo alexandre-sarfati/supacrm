@@ -790,3 +790,15 @@ describe("who decides and what was quoted", () => {
     assert.ok(!one.unknown.includes("stance"));
   });
 });
+
+describe("the book read once", () => {
+  it("is read again only once something was written, whoever wrote it", async () => {
+    const { store, write } = await book();
+    const first = await readBook(store, cfg, NOW);
+    assert.equal(await readBook(store, cfg, NOW), first, "nothing written: the same book");
+    await write({ lead: { id: "r-1", email: "rev@acme.fr" }, signal: { source: "map", kind: "public_post", at: "2026-12-01T08:00:00Z" } });
+    const second = await readBook(store, cfg, NOW);
+    assert.notEqual(second, first);
+    assert.equal(second.people.facts.length, first.people.facts.length + 1);
+  });
+});

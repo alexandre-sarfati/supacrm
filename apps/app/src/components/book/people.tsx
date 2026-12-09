@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Download, Search, Users } from "lucide-react";
-import { MOVES } from "@gtmsync/core/http/people";
 import { BOOK_PAGE, bookHref } from "@gtmsync/core/view/book";
 import type { BookQuery, BookRow, BookSort, BookView } from "@gtmsync/core/view/book";
 import { n } from "@gtmsync/core/view/words";
 import { agoShort, dueWords, safeHref, whoseFilter } from "@gtmsync/core/web/page";
 import { act } from "@/app/people/actions";
 import { tidyLine, tidySub } from "@/lib/tidy";
-import { STAGE_DOT } from "./board";
 import { OpenLink } from "./open";
 import { AllCheck, BulkBar, RowCheck, SavedViews, SelectProvider } from "./people-select";
-import { Mark, Tile, lineMark } from "./marks";
-import { Empty, FirstRun } from "./shell";
-import { Avatar } from "./ui/avatar";
-import { Segment, Segments } from "./ui/segment";
+import { Mark, Tile, lineMark } from "../marks";
+import { Empty, FirstRun } from "../shell";
+import { Avatar } from "../ui/avatar";
+import { Segment, Segments } from "../ui/segment";
+import { FindInput } from "./find";
+import { QuickMove } from "./move";
+import { MOVE_CHOICES, nextMove } from "@/lib/moves";
 
 /** The ways a row shows as marks; the rest are counted. */
 const WAYS_SHOWN = 3;
@@ -27,7 +28,7 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
   const quote = (r.last?.quoted && r.last.quote) || null;
   const due = r.next ? dueWords(new Date(r.next.at), c.now, c.tz) : null;
   return (
-    <li className="ppl-item" data-current={c.cur === r.key ? "" : undefined}>
+    <li className="ppl-item" data-current={c.cur === r.key ? "" : undefined} data-next={nextMove(r.column)} data-find={`${r.name} ${r.company ?? ""} ${r.email ?? ""}`.toLowerCase()}>
       <span className="ppl-check"><RowCheck k={r.key} name={r.name} /></span>
       <span className="ppl-who">
         <Avatar name={r.name} size={24} src={r.avatar && safeHref(r.avatar)} />
@@ -41,7 +42,7 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
         </span>
       </span>
       <span className="ppl-company">{r.company ? <><b>{r.company}</b>{r.role && <i>{r.role}</i>}</> : r.role ? <i>{r.role}</i> : <span className="ppl-none">—</span>}</span>
-      <span className="ppl-stage">{r.stage ? <span className="chip"><i style={{ "--dot": STAGE_DOT[r.column ?? ""] } as React.CSSProperties} />{r.stage}</span> : <span className="ppl-none">—</span>}</span>
+      <span className="ppl-stage">{r.stage ? <span className="chip">{r.stage}</span> : <span className="ppl-none">—</span>}</span>
       <span className="ppl-next" data-tone={due?.tone}>
         {r.next && due ? <><b>{due.text}</b><span>{r.next.first ?? r.next.channelWords}</span></> : <span className="ppl-none">No reminder</span>}
       </span>
@@ -103,14 +104,13 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
             {q.next && <input type="hidden" name="next" value={q.next} />}
             {q.sort !== "last" && <input type="hidden" name="sort" value={q.sort} />}
             {q.flip && <input type="hidden" name="dir" value="flip" />}
-            <input name="q" type="search" defaultValue={q.q} placeholder="Find anybody" aria-label="Find anybody by name, company or email" />
-            <kbd aria-hidden="true">/</kbd>
+            <FindInput defaultValue={q.q} />
           </form>
           <a href={csv} download className="tool-btn" title="Everybody this list holds, as a file a spreadsheet opens"><Download aria-hidden="true" /><span>Export</span></a>
         </div>
         <SavedViews here={here} filtered={filtered || q.sort !== "last" || q.flip} />
         {filtered && (
-          <p className="flex flex-wrap items-center gap-x-3 px-[var(--page-x)] pb-2 text-[13px] text-ink-2">
+          <p className="flex flex-wrap items-center gap-x-3 px-[var(--page-x)] pb-2 text-sm text-ink-2">
             <span>{book.found === 1 ? "1 person" : `${n(book.found)} people`}{q.q ? ` for “${q.q}”` : ""}</span>
             <Link className="link" href={bookHref({ ...q, q: "", stage: null, owner: null, next: null, way: null })} scroll={false}>Show everybody</Link>
           </p>
@@ -135,13 +135,14 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
           </Empty>
         )}
         {book.found > book.rows.length && (
-          <p className="mt-[var(--s-3)] flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[var(--page-x)] text-[13px] text-ink-3">
+          <p className="mt-[var(--s-3)] flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[var(--page-x)] text-sm text-ink-3">
             <Link className="link font-medium text-ink" href={bookHref(q, { shown: book.rows.length + BOOK_PAGE })} scroll={false}>Show {n(Math.min(BOOK_PAGE, book.found - book.rows.length))} more</Link>
             <span>{n(book.found - book.rows.length)} not shown. <a className="link" href={csv} download>The file holds everybody.</a></span>
           </p>
         )}
       </div>
-      <BulkBar act={act} me={me} csv={csv} members={book.members.map((m) => ({ key: m.key, name: m.name }))} moves={Object.entries(MOVES).map(([id, m]) => ({ id, title: m.title, says: m.says }))} />
+      {me && <QuickMove act={act} moves={MOVE_CHOICES} root=".ppl" />}
+      <BulkBar act={act} me={me} csv={csv} members={book.members.map((m) => ({ key: m.key, name: m.name }))} moves={MOVE_CHOICES} />
     </SelectProvider>
   );
 }

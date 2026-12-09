@@ -11,8 +11,8 @@ import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { rulebookFor } from "../config.ts";
 import type { FeedPerson } from "@gtmsync/rules/feed";
-import { BRIEF_BLOCK_IDS, BRIEF_BLOCK_TITLES, customerProofOf, isCurrentBrief, needsDecision, nextActionOf, openProposalOf, proposalAmount, proposalOf, rank, signalDef } from "@gtmsync/rules";
-import type { BriefBlockId, Channel, Kind, Severity, Signal, Verdict } from "@gtmsync/rules";
+import { BRIEF_BLOCK_IDS, BRIEF_BLOCK_TITLES, boardSince, columnOf, customerProofOf, isCurrentBrief, needsDecision, nextActionOf, openProposalOf, proposalAmount, proposalOf, rank, signalDef } from "@gtmsync/rules";
+import type { BoardColumn, BriefBlockId, Channel, Kind, Severity, Signal, Verdict } from "@gtmsync/rules";
 import { nameOf, nextView, ownerView } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { pushedFrom } from "../connectors/any.ts";
@@ -63,6 +63,8 @@ export type PersonView = {
   timezone: string;
   header: { name: string; /** Their photo, when the book keeps one. */ avatar: string | null; sub: string | null; about: string[]; /** The best phone, E.164 (`contact`). */ phone: string | null; country: string | null; email: string | null; linkedinUrl: string | null; site: string | null };
   /** What a member said is personal with them (`book/people.ts`): the channels in words, or the whole person; who said so and when. Null when nothing is. */
+  /** Where the board has them (the board's own rule, `columnOf`; `support` while a request of theirs is open) and its name there; null when they are on no column. */
+  stage: { column: BoardColumn | "support"; title: string } | null;
   personal: { whole: boolean; /** The channels as the book names them (`all` for the whole person). */ ids: string[]; channels: string[]; by: OwnerView | null; at: string } | null;
   /** The workspace reads a product: the page shows the priority and what it is made of. */
   readsProduct: boolean;
@@ -160,7 +162,8 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   // A brief of an older shape is read as no brief, in the timeline too.
   // A brief written before something was said personal may quote it: it is no longer shown.
   const since = one!.extra.get(key)?.personal?.at ?? "";
-  const briefs = (await store.briefHistory(key)).filter((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
+  const history = await store.briefHistory(key);
+  const briefs = history.filter((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
   const brief = briefs[0];
   const blocks = brief ? blocksOf(JSON.parse(brief.blocks)) : [];
   const said = (b: BlockView) => b.id === "opener" || b.id === "message";
@@ -239,6 +242,9 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
       ? reasonWords(reasons, now, tz)
       : bookingWhy(vocab.why(r.why));
   const mark = one!.extra.get(key)?.personal ?? null;
+  // The board's column, read as the board reads it (`cardsOf`): its touches since `boardSince`, their latest brief of any shape.
+  const from = boardSince(now).getTime();
+  const column = open ? "support" : columnOf(book, r, touches.filter((t) => t.at.getTime() >= from), history[0] ? new Date(history[0].at) : null, now);
   return {
     key,
     at: now.toISOString(),
@@ -254,6 +260,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
       linkedinUrl: reach.best.linkedin?.href ?? id.linkedinUrl,
       site: reach.best.site?.value ?? (id.companySite?.replace(/^https?:\/\//, "").replace(/\/$/, "") || null),
     },
+    stage: column && { column, title: column === "support" ? "Support" : vocabularyOf(cfg, r.stage !== "cold").columns[column].title },
     personal: mark ? { whole: whollyPersonal(mark), ids: mark.channels, channels: mark.channels.map((c) => CHANNEL_WORDS[c as Channel] ?? c), by: ownerView(cfg.owners, mark.by), at: mark.at } : null,
     contact: { points: reach.points.map(contactView), suggestions: reach.suggestions.map(contactView) },
     readsProduct: vocab.product,

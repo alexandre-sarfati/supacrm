@@ -32,6 +32,7 @@ const OFF_THE_BOOK = /pg_|set_config|current_setting|_to_xml|ts_stat|ts_rewrite|
 export type RecordRow = { source: string; source_id: string; person: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; account_ref: string | null; data: string; first_seen_at: string; updated_at: string; read_at: string };
 type SignalRow = { seq: number; person: string; kind: string; source: string; at: string; count: number | null; detail: string | null; external_id: string; amount: string | null; currency: string | null };
 export type TouchRow = { seq: number; key: string; person: string; play: string; channel: string; outcome: string; note: string | null; owner: string; actor: string; by: string; at: string; written_at: string | null; external_id: string | null; supersedes: number | null; removed: number; logged_at: string };
+export type StoryRow = Pick<TouchRow, "seq" | "person" | "play" | "channel" | "outcome" | "note" | "owner" | "by" | "at" | "written_at" | "external_id">;
 type BriefRow = { seq: number; person: string; blocks: string; actor: string; by: string; model: string | null; at: string };
 /** The accented Latin letters a name is compared without, and what each one reads as. */
 const ACCENTS = ["àáâãäåçèéêëìíîïñòóôõöùúûüýÿÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ", "aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY"] as const;
@@ -92,6 +93,7 @@ const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && "
 const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at, read_at");
 const BRIEF = raw("seq, person, blocks::text AS blocks, actor, by, model, at");
 const TOUCH = raw("seq, key, person, play, channel, outcome, note, owner, actor, by, at, written_at, external_id, supersedes, removed, logged_at");
+const STORY = raw("seq, person, play, channel, outcome, note, owner, by, at, written_at, external_id");
 /** `json` and `jsonb` cells of the assistant's SELECT come as the text the source wrote, to be fenced whole. */
 const AS_TEXT = { getTypeParser: (oid: number, format?: string) => (oid === 114 || oid === 3802 ? (v: string) => v : pg.types.getTypeParser(oid, format as "text")) } as pg.CustomTypesConfig;
 
@@ -169,6 +171,20 @@ export class Store {
       this.client = undefined;
       c.release();
     }
+  }
+
+  /** Inside `tx`: what this store reads there is its own transaction's, not the book as everyone else sees it. */
+  get inTx(): boolean {
+    return this.client !== undefined;
+  }
+
+  /**
+   * The books' revision: a number every statement that writes a table a book is read from moves (`book_changed`, a trigger:
+   * no writer can forget it). One for every workspace; it moves before the write commits, so a book read at that moment
+   * may be one write behind until the next revision.
+   */
+  async revision(): Promise<number> {
+    return (await this.q<{ n: number }>`SELECT last_value AS n FROM book_rev`)[0]!.n;
   }
 
   // ---- people
@@ -480,7 +496,14 @@ export class Store {
    * list built from these with a stable sort keeps it, so oldest-first lists read them as they were logged.
    */
   async touches(person?: string): Promise<TouchRow[]> {
-    return this.q<TouchRow>`SELECT ${TOUCH} FROM touch t WHERE workspace_id=${this.workspace} AND removed=0 AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes=t.seq)
+    return this.standing<TouchRow>(TOUCH, person);
+  }
+  /** The same lines as the book reads them: what each says, not how it was written (its key, its actor, what it replaced). */
+  async story(person?: string): Promise<StoryRow[]> {
+    return this.standing<StoryRow>(STORY, person);
+  }
+  private standing<T>(columns: ReturnType<typeof raw>, person: string | undefined): Promise<T[]> {
+    return this.q<T>`SELECT ${columns} FROM touch t WHERE workspace_id=${this.workspace} AND removed=0 AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes=t.seq)
       AND (${person ?? null}::text IS NULL OR person=${person ?? null})
       ORDER BY at DESC, seq DESC`;
   }

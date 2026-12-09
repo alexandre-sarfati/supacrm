@@ -4,9 +4,9 @@ import { screen } from "@gtmsync/core/http/app";
 import { boardOrder, href } from "@gtmsync/core/web/page";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { Board } from "@/components/board";
-import { BesideSheet, BookKeys, OpenProvider } from "@/components/open";
-import { PersonSheet } from "@/components/person";
+import { Board } from "@/components/book/board";
+import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
+import { PersonSheet } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
@@ -42,9 +42,9 @@ export default async function Pipeline({ searchParams }: { searchParams: Params 
               </>
             )}
           </PageHead>
-          <Board board={board} q={q} me={me} setup={k.everybody === 0 ? await setupLineHere() : ""} c={{ now, tz: board.timezone, cur: q.p, open: (key) => to(key), rows, product: board.product, first: board.columns[0]?.title ?? "" }} />
+          <Board board={board} q={q} me={me} setup={k.everybody === 0 ? await setupLineHere() : ""} c={{ now, tz: board.timezone, cur: q.p, open: (key) => to(key), rows, first: board.columns[0]?.title ?? "" }} />
         </BesideSheet>
-        <PersonSheet p={q.p} person={person} order={order} to={to} />
+        <PersonSheet p={q.p} person={person} order={order} to={to} me={me} />
       </OpenProvider>
     </AppShell>
   );

@@ -65,7 +65,7 @@ export function isOverdue(next: Pick<Touch, "at">, now: Date, timeZone: string):
  *   to contact  due today, planned or briefed, nothing done yet
  * A paying row's deadline is its scheduled cancel (`priority.ts`): none means no cancel.
  */
-function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
+export function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
   const since = now.getTime() - BOARD_DAYS * 86_400_000;
   const recent = touches.filter((t) => t.outcome !== "skipped" && t.outcome !== "let_be" && t.outcome !== "planned" && t.at.getTime() >= since);
   const last = recent[0];

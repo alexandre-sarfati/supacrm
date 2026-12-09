@@ -166,8 +166,8 @@ type Screen =
   | { redirect: string }
   | { tab: "pipeline"; board: BoardView; /** What the list knows of each person on the board, by key: a card's ring, logos and last line. */ rows: Record<string, BookRow>; person: PersonView | null; q: PageQuery; me: string | null }
   | { tab: "people"; book: BookView; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
-  | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null }
-  | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null };
+  | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null; me: string | null }
+  | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null; me: string | null };
 export async function screen(tab: "pipeline" | "people" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
   const rest = new URLSearchParams(params);
   const token = rest.get("token");
@@ -180,11 +180,11 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
   const person = p ? readPerson(c, p, now) : null;
   if (tab === "activity") {
     const [activity, open] = await Promise.all([readActivity(c, activityQuery(params), now), person]);
-    return { tab, activity, person: open, p };
+    return { tab, activity, person: open, p, me: c.who.member };
   }
   if (tab === "support") {
     const [support, open] = await Promise.all([readSupport(c, now), person]);
-    return { tab, support, person: open, p };
+    return { tab, support, person: open, p, me: c.who.member };
   }
   if (tab === "people") {
     const [book, open] = await Promise.all([readBookList(c, bookQuery(params), now), person]);
@@ -216,7 +216,9 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
   return null;
 }
 
-async function mcp(c: Ctx, req: Request): Promise<Response> {
+/** `since`: when the request came in. The answer says where its time went (`server-timing`: sign-in, the gate, the tool). */
+async function mcp(c: Ctx, req: Request, since: number): Promise<Response> {
+  const signed = Date.now();
   // The workspace's secrets are read while the counters are: an allowed call waits for one round trip, not two.
   const [mine, ours, env] = await Promise.all([allowed("mcp", `${c.who.workspace}:${c.who.member}`, TOOL_CALLS), allowed("mcp", c.who.workspace, WORKSPACE_CALLS), c.env()]);
   if (!mine || !ours) return json({ jsonrpc: "2.0", error: { code: -32029, message: `more than ${mine ? `${WORKSPACE_CALLS} calls a minute for the workspace` : `${TOOL_CALLS} calls a minute`}: wait a minute` }, id: null }, 429, { ...CORS, "retry-after": String(61 - new Date().getSeconds()) });
@@ -226,7 +228,9 @@ async function mcp(c: Ctx, req: Request): Promise<Response> {
   const [, first] = await Promise.all([buildServer(c.store, c.cfg, c.who.member!, () => new Date(), env).connect(transport), seenOnMcp(c.d, c.store.workspace, c.who.member!)]);
   const sent = await req.text();
   if (first) measure("first_mcp_call", { client: mcpClientOf(sent) });
+  const gated = Date.now();
   const res = await transport.handleRequest(new Request(req.url, { method: "POST", headers: req.headers, body: sent }));
+  res.headers.set("server-timing", `auth;dur=${signed - since}, gate;dur=${gated - signed}, tool;dur=${Date.now() - gated}`);
   // A write changes the book: what Redis kept of it is stale from now. A read costs one counter more; simpler than asking each tool.
   if (sent.includes(`"${PRODUCT.tool.log}"`)) await touched(c.store.workspace);
   for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
@@ -502,7 +506,7 @@ export async function handle(req: Request, d: Db = db()): Promise<Response> {
       return key ? new Response(null, { status: 303, headers: { location: personPath(key) } }) : lost(old);
     }
 
-    if (path === "/mcp") return await mcp(c, req);
+    if (path === "/mcp") return await mcp(c, req, now.getTime());
     if (get && path === "/health") return json(await health(c.store, c.cfg, now, await c.env()));
     if (get) return (await views(c, url, now)) ?? (browser ? lost() : json({ error: "not_found" }, 404));
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST" } });

@@ -6,7 +6,7 @@ import { churnRiskOf, closedOf, customerProofOf, emailKindOf, isSupport, pipelin
 import type { Channel, Identity, Outcome, PersonFacts, Pipeline, Rulebook, ChurnRisk, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { MERGE_PLAY } from "@gtmsync/db";
 import { properCompany, properName } from "./identity.ts";
-import type { RecordRow, Store, TouchRow } from "@gtmsync/db";
+import type { RecordRow, Store, StoryRow } from "@gtmsync/db";
 
 /** A signal older than this is history: the rules do not read it. */
 export const SIGNAL_DAYS = 90;
@@ -30,7 +30,7 @@ const NO_ACCOUNT: Omit<PersonFacts, "key" | "identity" | "signals" | "touches"> 
 /** Who a line the collector read is written by (`touch.by`), beside `agent` and `human`. */
 export const COLLECTOR = "collector";
 
-export const touchOf = (t: TouchRow): Touch => ({
+export const touchOf = (t: StoryRow): Touch => ({
   id: String(t.seq),
   playId: t.play,
   channel: t.channel as Channel,
@@ -93,7 +93,7 @@ function group<T extends { person: string }>(rows: T[]): Map<string, T[]> {
  */
 export async function loadPeople(store: Store, now: Date, only?: string): Promise<People> {
   const since = new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString();
-  const [recordRows, signalRows, lines, factRows] = await store.together(() => store.records(only), () => store.signals(since, only), () => store.touches(only), () => store.facts(only));
+  const [recordRows, signalRows, lines, factRows] = await store.together(() => store.records(only), () => store.signals(since, only), () => store.story(only), () => store.facts(only));
   const records = group(recordRows);
   const signals = group(signalRows);
   const touches = group(lines.filter((t) => t.play !== MERGE_PLAY));
@@ -169,8 +169,26 @@ export function supportOf(rulebook: Rulebook, people: People, now: Date): { case
   return { cases, churn };
 }
 
-/** The whole book read and ranked at one instant. */
+/**
+ * The book read last, per database and workspace, with the revision and the minute it was read at: a page or a call
+ * that comes while nothing was written reads no table and ranks nobody again (`Store.revision`). A transaction reads its own.
+ */
+const KEPT = new WeakMap<object, Map<string, { at: string; book: Promise<Book> }>>();
+
+/** The whole book read and ranked at one instant (within the minute, when nothing was written since it was read). */
 export async function readBook(store: Store, cfg: Config, now: Date): Promise<Book> {
+  if (store.inTx) return rankBook(store, cfg, now);
+  const at = `${await store.revision()}:${Math.floor(now.getTime() / 60_000)}:${JSON.stringify(cfg)}`;
+  const kept = KEPT.get(store.db) ?? KEPT.set(store.db, new Map()).get(store.db)!;
+  const held = kept.get(store.workspace);
+  if (held?.at === at) return held.book;
+  const book = rankBook(store, cfg, now);
+  kept.set(store.workspace, { at, book });
+  book.catch(() => kept.get(store.workspace)?.book === book && kept.delete(store.workspace));
+  return book;
+}
+
+async function rankBook(store: Store, cfg: Config, now: Date): Promise<Book> {
   const rulebook = rulebookFor(cfg);
   const [people, briefs] = await store.together(() => loadPeople(store, now), () => store.briefs());
   const briefed = new Set(briefs.map((b) => b.person));

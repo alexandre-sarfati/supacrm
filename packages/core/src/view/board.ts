@@ -2,12 +2,12 @@
  * THE BOARD AS A PAGE DRAWS IT (docs/architecture.md, "The views and the pages"): everything computed, every word chosen, the filters applied. A page
  * (the product's own, or a customer's admin) lays it out and words the dates ("2 days ago") in its reader's day.
  */
-import { dayList } from "../book/ask.ts";
-import { readBook, supportSideOf, whollyPersonal } from "../book/people.ts";
+import { brokenOf, dayList } from "../book/ask.ts";
+import { readBook, whollyPersonal } from "../book/people.ts";
 import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
-import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, PLAIN_BROKEN, boardCards, boardOf, boardSince, brokenInvariants, isEnd, isOverdue, namedBy, proposalAmount } from "@gtmsync/rules";
+import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, isEnd, isOverdue, namedBy, proposalAmount } from "@gtmsync/rules";
 import type { BoardCard, BoardColumn, BoardTouch, Channel, Entrance, Invariant, PipelineRow } from "@gtmsync/rules";
 import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel, withoutIds } from "./words.ts";
 
@@ -179,7 +179,6 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
   const book = await read;
   const { rows } = book.pipeline;
-  const everyTouch = new Map(book.people.facts.map((p) => [p.key, p.touches]));
   // Support is not sales: whoever has a request open is under the Support tab (`view/support.ts`), not on the board, however long it has waited.
   const all = (await cardsOf(store, book, now)).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
   const kept = keep(all, q);
@@ -224,7 +223,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     const shown = col.shown.map(({ row, last, accepted }): EndLineView => ({ key: row.key, name: nameOf(row), stage: row.stage === "churned" || row.stage === "trial_ended" ? words.stage(row.stage) : null, last: last ? done(last) : null, amount: accepted ? proposalAmount(accepted) : row.mrrEur > 0 ? eur(row.mrrEur) : null }));
     return { title: words.columns[id].title, count: col.count, sum: sumWords(col.shown.map((c) => (c.accepted ? { currency: c.accepted.currency, amount: c.accepted.amount, per: c.accepted.per } : { currency: "EUR", amount: c.row.mrrEur }))), shown, rest: col.rest.map(line) };
   };
-  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows, touchesOf: (key) => everyTouch.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), follow: new Set(Object.keys(cfg.follow ?? {})), support: supportSideOf(book, now), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenOf(book, cfg, now);
   const owning = new Set(all.map((c) => c.owner));
   const found = (row: PipelineRow): FoundView => ({ key: row.key, name: nameOf(row), detail: [row.company, words.why(row.why)].filter(Boolean).join(" · ") });
 

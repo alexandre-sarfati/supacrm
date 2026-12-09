@@ -4,9 +4,9 @@ import { screen } from "@gtmsync/core/http/app";
 import { bookHref } from "@gtmsync/core/view/book";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { People as List } from "@/components/people";
-import { BesideSheet, BookKeys, OpenProvider } from "@/components/open";
-import { PersonSheet } from "@/components/person";
+import { People as List } from "@/components/book/people";
+import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
+import { PersonSheet } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
@@ -35,7 +35,7 @@ export default async function People({ searchParams }: { searchParams: Params })
           </PageHead>
           <List book={book} me={me} setup={book.total === 0 ? await setupLineHere() : ""} c={{ now, tz: book.timezone, cur: p, open: (key) => to(key) }} />
         </BesideSheet>
-        <PersonSheet p={p} person={person} order={order} to={to} />
+        <PersonSheet p={p} person={person} order={order} to={to} me={me} />
       </OpenProvider>
     </AppShell>
   );

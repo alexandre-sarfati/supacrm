@@ -13,7 +13,7 @@ import type { BoardView } from "../src/view/board.ts";
 import { personView } from "../src/view/person.ts";
 import { supportView } from "../src/view/support.ts";
 import { nameOf } from "../src/view/board.ts";
-import { firstSentence, gistOf, textWithoutIds, voiceOf, waitedWords, withoutChannel } from "../src/view/words.ts";
+import { firstSentence, gistOf, textWithoutIds, voiceOf, withoutIds, waitedWords, withoutChannel } from "../src/view/words.ts";
 import { agoShort, boardOrder, dueWords, headOf, href, plannedWords, waitingWords, whoseFilter } from "../src/web/page.ts";
 import { productLines } from "../src/http/app.ts";
 import type { Store } from "@gtmsync/db";
@@ -111,6 +111,7 @@ describe("a line as a page says it", () => {
     assert.equal(textWithoutIds("Duplicate lead: this is Ada Lark, u:cmab12cd34ef56gh78ij. Nothing sent."), "Duplicate lead: this is Ada Lark. Nothing sent.");
     assert.equal(textWithoutIds("Owner's decision is LET_BE: nothing is owed (let_be, owner 3 Dec)"), "Owner's decision is let be: nothing is owed (let be, owner 3 Dec)");
     assert.equal(textWithoutIds("to_contact"), "to_contact", "a value alone is left as it is");
+    assert.deepEqual(withoutIds({ key: "u:cmab12cd34ef56gh78ij", why: "Lead u:cmab12cd34ef56gh78ij" }), { key: "u:cmab12cd34ef56gh78ij", why: "Lead" }, "a person's key survives: a page opens them by it");
     assert.equal(textWithoutIds("Write to ada_lark@mail.example at https://x.example/a_b today"), "Write to ada_lark@mail.example at https://x.example/a_b today");
   });
 });

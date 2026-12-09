@@ -12,7 +12,9 @@
      a popover, a table's frame). rounded-full only on a true circle.
    - Heights: 28 a compact control (segments, chips you press), 32 a control (buttons, fields, tabs), 44 under a
      finger. Spacing is Tailwind's 4px grid; --s-* names the steps between blocks.
-   - Elevation: raise (a card on the page), pop (a menu, a dialog). */
+   - Elevation: raise (a card on the page), pop (a menu, a dialog).
+   globals.css holds the shared parts (shell, toolbar, chips, menus), app/styles/*.css one area each; `pnpm check`
+   (scripts/check-design.ts) refuses an arbitrary size or radius and a hex colour anywhere else. */
 @theme static {
   --text-*: initial;
   --text-xs: 12px;

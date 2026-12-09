@@ -61,9 +61,14 @@ export type AskArgs = { person?: string; sql?: string; lane?: "later" | "support
  * THE DAY'S LIST, one rule for the to-do and the board's "today" and "late": everybody on the list (`focus`), but a
  * followed member's people; a reminder groups them by the team's day (`config.timezone`): before it overdue, on it
  * due today, after it later. A day holds what its owner can do: past their cap (`config.dailyCap`), what is due
- * waits as later, the longest due first. `asker` owns the rows with nothing planned.
+ * waits as later, the longest due first. `asker` owns the rows with nothing planned. Worked out once a book and asker.
  */
+const DAYS = new WeakMap<Book, Map<string, ReturnType<typeof dayListOf>>>();
 export function dayList(book: Book, cfg: Config, now: Date, asker: string) {
+  const mine = DAYS.get(book) ?? DAYS.set(book, new Map()).get(book)!;
+  return mine.get(asker) ?? mine.set(asker, dayListOf(book, cfg, now, asker)).get(asker)!;
+}
+function dayListOf(book: Book, cfg: Config, now: Date, asker: string) {
   const today = localDay(now, cfg.timezone);
   const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
   const follow = new Set(Object.keys(cfg.follow ?? {}));
@@ -90,6 +95,17 @@ export function dayList(book: Book, cfg: Config, now: Date, asker: string) {
   }
   people.sort((a, b) => Number(a.group === 3) - Number(b.group === 3));
   return { touchesOf, follow, people, over };
+}
+
+const BROKEN = new WeakMap<Book, ReturnType<typeof brokenInvariants>>();
+/** Everything broken in the book now (`rules/invariants.ts`), as the to-do, the repair list and the board say it: worked out once a book. */
+export function brokenOf(book: Book, cfg: Config, now: Date) {
+  const held = BROKEN.get(book);
+  if (held) return held;
+  const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
+  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  BROKEN.set(book, broken);
+  return broken;
 }
 
 /** Everybody on the to-do, in its order, each in its group, and how to say a row. */
@@ -153,7 +169,7 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
       return deal ? [{ r, deal, next: nextActionOf(mine) }] : [];
     })
     .sort((a, b) => b.deal.silentDays - a.deal.silentDays);
-  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow, now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenOf(book, cfg, now);
   // SUPPORT IS NOT SALES: whoever has a request open is off the list and its counts, under a key of their own.
   // Without a ranking of its own a workspace does not tell customers apart: every open request is in the lane.
   const lane = supportLane(book.support.values()).filter((c) => c.proof.verified || !cfg.ranks);
@@ -384,9 +400,7 @@ async function askSupport(store: Store, cfg: Config, now: Date) {
 
 /** THE REPAIR LIST, whole: everything broken in the book now (`rules/invariants.ts`), by invariant. The to-do shows its first items only. */
 async function askRepair(store: Store, cfg: Config, now: Date) {
-  const book = await readBook(store, cfg, now);
-  const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
-  const broken = brokenInvariants({ apart: (key) => book.people.extra.get(key)?.apart ?? [], rows: book.pipeline.rows, touchesOf: (key) => touchesOf.get(key) ?? [], briefed: book.briefed, owners: new Set(cfg.owners.map((o) => o.key)), support: supportSideOf(book, now), follow: new Set(Object.keys(cfg.follow ?? {})), now, timeZone: cfg.timezone }).filter((b) => cfg.ranks || PLAIN_BROKEN.has(b.invariant));
+  const broken = brokenOf(await readBook(store, cfg, now), cfg, now);
   const counts: Record<string, number> = {};
   for (const b of broken) counts[b.invariant] = (counts[b.invariant] ?? 0) + 1;
   return { note: FENCE_NOTE, today: dayOf(now), count: broken.length, counts, items: broken.map((b) => ({ ...b, who: fence(b.who), title: INVARIANT_WORDS[b.invariant], link: personUrl(cfg.boardUrl, b.key) })) };

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../components/brand/motion.css";
 
 /* THE DESIGN SYSTEM: supacrm's brand.
 
@@ -115,6 +116,9 @@
 @media (min-width: 768px) { :root { --section-y: 64px; } }
 @media (min-width: 1024px) { :root { --section-y: 80px; } }
 .band-y { padding-block: var(--section-y); }
+/* A COLOURED BAND (the dark ones, the wash) is a slab: from a tablet up it stands 12px in from the window's edges with
+   round corners, so the page turns from paper to ink and back softly; on a phone it runs edge to edge. */
+@media (min-width: 768px) { .slab { margin-inline: 12px; border-radius: 32px; overflow: hidden; } .slab + .slab { margin-top: 12px; } }
 .band-y2 { padding-block: calc(2 * var(--section-y)); }
 [id] { scroll-margin-top: calc(var(--bar-h) + 16px); }
 
@@ -141,6 +145,13 @@ main :is(h1, h2, h3) { text-wrap: balance; }
 .hero-title { font-weight: 400; letter-spacing: -0.03em; }
 .hero-title em, .hero-title span, .say em { font-family: var(--font-fraunces-italic), var(--fraunces-fallback), Georgia, serif; font-style: italic; color: var(--color-rule-ink); }
 
+/* HANKEN'S FALLBACK (app/shell.tsx), drawn until Hanken lands on a slow first visit: Helvetica Neue on a Mac or an
+   iPhone, Arial elsewhere, each sized so a paragraph breaks on Hanken's lines (Hanken's words are 99% of Helvetica
+   Neue's, 101% of Arial's), with Hanken's ascent and descent (1.0 and 0.303 of its em). */
+@font-face { font-family: "Hanken Fallback Neue"; src: local("Helvetica Neue"), local("HelveticaNeue"); font-weight: 400; size-adjust: 99%; ascent-override: 101.01%; descent-override: 30.61%; line-gap-override: 0%; }
+@font-face { font-family: "Hanken Fallback Neue"; src: local("Helvetica Neue Medium"), local("HelveticaNeue-Medium"); font-weight: 600; size-adjust: 99%; ascent-override: 101.01%; descent-override: 30.61%; line-gap-override: 0%; }
+@font-face { font-family: "Hanken Fallback Arial"; src: local("Arial"), local("ArialMT"); font-weight: 400; size-adjust: 101%; ascent-override: 99.01%; descent-override: 30%; line-gap-override: 0%; }
+@font-face { font-family: "Hanken Fallback Arial"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600; size-adjust: 101%; ascent-override: 99.01%; descent-override: 30%; line-gap-override: 0%; }
 
 /* FRAUNCES' FALLBACK (app/layout.tsx, app/page.tsx), drawn until Fraunces lands on a slow first visit: Georgia sized so
    a headline breaks on Fraunces' lines and the swap moves nothing, with Fraunces'
@@ -306,10 +317,6 @@ svg { shape-rendering: geometricPrecision; }
 .swap > * { grid-area: 1 / 1; transition: opacity 150ms; }
 .swap > [aria-hidden="true"] { opacity: 0; }
 
-/* THE DARK BAND (app/page.tsx, "Your assistant reads it"): white headline, its phrase in the light red. */
-.dark .headline { color: var(--color-action-content); }
-.dark em { font-family: var(--font-fraunces-italic), var(--fraunces-fallback), Georgia, serif; font-style: italic; color: #f08a5d; }
-
 /* ───────────── THE RING: the brand's one idea (components/brand) ─────────────
    A person is a portrait in a disc. The channels they are reached on are the segments of the ring they wear, each in
    its channel's colour. A channel's mark rides a white tile. */
@@ -355,14 +362,14 @@ svg { shape-rendering: geometricPrecision; }
 @media (min-width: 1024px) and (max-width: 1279px) { .hero-copy .lp-line code { white-space: normal; overflow-wrap: anywhere; } }
 
 /* THE HERO'S PICTURE (components/home/pictures.tsx Halo): one person after the other in the middle, their ring, a tile
-   on each segment, the tools that plug in turning around, other people in three corners, your AI in the fourth. It is
-   drawn on a canvas of 660 by 640 units, `--u` a unit: the column's width over 660, capped, so the whole picture
-   always fits its column and never reaches the text or the line beside or above it (the corners' breathing
-   included). Under it, the name. EACH PERSON FILLS THEIR RING when they come in (`[data-on]`, halo-cycle.tsx): a dot
-   flies in, the tile lands, its segment draws, a chip says what came in; then the channels ring in turn (`--turn`).
-   Still, whole and the first person only with less motion asked; nothing runs out of sight (`data-paused`). */
+   on each segment, the tools that plug in around them, your AI in a corner. It is drawn on a canvas of 660 by 640
+   units, `--u` a unit: the column's width over 660, capped, so the whole picture always fits its column and never
+   reaches the text or the line beside or above it. Under it, the name. ONE MOTION, CALM: each person fills their ring
+   when they come in (`[data-on]`, halo-cycle.tsx): face, segments, tiles fade and land; then the channels ring in turn
+   (`--turn`), a tile lifting while its bubble says what came in. Only opacity and transform move. Still, whole and the
+   first person only with less motion asked; nothing runs out of sight (`data-paused`). */
 .halo-wrap { container-type: inline-size; min-width: 0; width: 100%; }
-.halo { --u: min(.86px, calc(100cqi / 660)); --cy: calc(320 * var(--u)); --step: .85s; --fill: .14s; --turn: 2.6s; position: relative; width: calc(660 * var(--u)); height: calc(640 * var(--u) + 60px); margin: 0 auto; }
+.halo { --u: min(.86px, calc(100cqi / 660)); --cy: calc(320 * var(--u)); --step: .85s; --fill: .14s; --turn: 3.2s; position: relative; width: calc(660 * var(--u)); height: calc(640 * var(--u) + 60px); margin: 0 auto; }
 .halo-person { --intro: calc(var(--n) * var(--step) + 1.2s); position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
 .halo-person[data-on] { opacity: 1; }
 .halo-big { position: absolute; left: 50%; top: var(--cy); translate: -50% -50%; z-index: 1; width: calc(340 * var(--u)) !important; height: calc(340 * var(--u)) !important; }
@@ -370,17 +377,13 @@ svg { shape-rendering: geometricPrecision; }
 .halo-big .av { width: 76%; height: 76%; box-shadow: 0 40px 80px -30px rgb(20 19 17 / 50%); }
 .halo-big::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(22 * var(--u)) solid rgb(20 19 17 / 5%); }
 .halo-glow { position: absolute; left: 50%; top: var(--cy); width: calc(640 * var(--u)); height: calc(640 * var(--u)); translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 16%, transparent), transparent); pointer-events: none; }
-.halo-tile, .halo-dot { position: absolute; left: calc(50% + var(--x) * var(--u)); top: calc(var(--cy) + var(--y) * var(--u)); translate: -50% -50%; z-index: 2; }
-.halo-tile { --s: max(28px, calc(50 * var(--u))) !important; border-radius: 28%; }
-.halo-tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid currentColor; opacity: 0; pointer-events: none; }
-.halo-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: 0; box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 22%, transparent); }
-/* The corners: a position and a size in units (`--cx`, `--cy0`, `--sz`). */
-.halo-side { position: absolute; left: calc(var(--cx) * var(--u)); top: calc(var(--cy0) * var(--u)); translate: -50% -50%; }
-.halo-side.ringed, .halo-side .agent { width: calc(var(--sz) * var(--u)) !important; height: calc(var(--sz) * var(--u)) !important; }
+.halo-tile { position: absolute; left: calc(50% + var(--x) * var(--u)); top: calc(var(--cy) + var(--y) * var(--u)); translate: -50% -50%; z-index: 2; --s: max(28px, calc(50 * var(--u))) !important; border-radius: 28%; }
+/* Your AI, in the lower left corner: a position and a size in units (`--cx`, `--cy0`, `--sz`). */
+.halo-side { position: absolute; left: calc(var(--cx) * var(--u)); top: calc(var(--cy0) * var(--u)); translate: -50% calc(var(--sz) * var(--u) / -2); }
+.halo-side .agent { width: calc(var(--sz) * var(--u)) !important; height: calc(var(--sz) * var(--u)) !important; }
 .halo-side .rg { width: 100%; height: 100%; }
-.halo-side .av, .halo-side .agent-core { width: 76%; height: 76%; }
-.halo-agent { translate: -50% calc(var(--sz) * var(--u) / -2); }
-/* The orbit: the tools that plug in by webhook, turning slowly around the ring, each mark kept upright. */
+.halo-side .agent-core { width: 76%; height: 76%; }
+/* The orbit: the tools that plug in by webhook, still, on a dashed circle round the ring. */
 .halo-orbit { position: absolute; left: 50%; top: var(--cy); width: 0; height: 0; }
 .halo-orbit::before, .halo-orbit::after { content: ""; position: absolute; left: 0; top: 0; translate: -50% -50%; border-radius: 50%; border: 1.5px dashed rgb(20 19 17 / 13%); width: calc(520 * var(--u)); height: calc(520 * var(--u)); }
 .halo-orbit::after { width: calc(636 * var(--u)); height: calc(636 * var(--u)); border-style: solid; border-color: rgb(20 19 17 / 5%); }
@@ -398,67 +401,39 @@ svg { shape-rendering: geometricPrecision; }
 .halo-name { position: absolute; left: 0; right: 0; top: calc(640 * var(--u) + 6px); z-index: 3; display: grid; justify-items: center; text-align: center; }
 .halo-name b { font: 400 24px/1.2 var(--font-fraunces), "Fraunces Fallback", Georgia, serif; letter-spacing: -.02em; }
 .halo-name span { font-size: var(--t-small); line-height: var(--lh-small); color: var(--color-ink-2); }
-/* which of the four the ring is on: the active one a short bar, the others dots */
-/* YOUR AI FETCHING: a thin line from its disc to the person, running toward the AI while a bubble is up. Drawn from
-   the agent's centre (`--ax`, `--ay`, the same numbers as its `.halo-side` place) to the big ring's edge. */
-.halo-fetch { --ax: calc(90 * var(--u)); --ay: calc(552 * var(--u)); --dx: calc(330 * var(--u) - var(--ax)); --dy: calc(var(--cy) - var(--ay));
-  position: absolute; left: var(--ax); top: var(--ay); z-index: 1; height: 2px; margin-top: -1px; transform-origin: 0 50%;
-  width: calc(hypot(var(--dx), var(--dy)) - 236 * var(--u)); rotate: atan2(var(--dy), var(--dx)); translate: calc(58 * var(--u)) 0;
-  background: repeating-linear-gradient(90deg, var(--color-ink) 0 6px, transparent 6px 11px); border-radius: 2px; opacity: 0; }
+/* which of the four the ring is on: the active dot in ink, the others faint */
 .halo-pager { display: flex; gap: 6px; margin-top: 10px; }
-.halo-pager i { width: 6px; height: 6px; border-radius: 99px; background: var(--color-line); transition: width .4s, background .4s; }
-.halo-pager i[data-on] { width: 18px; background: var(--color-ink); }
+.halo-pager i { width: 6px; height: 6px; border-radius: 99px; background: var(--color-ink); opacity: .18; }
+.halo-pager i[data-on] { opacity: 1; }
 /* ON A PHONE THE PICTURE IS ONE IDEA: one person, the ring of the channels they are reached on, and what each channel
-   said, one bubble at a time. The orbit, the people in the corners, your AI and its line are a wide screen's. The
-   box is the bubble's row, the ring and the name's two lines: the same height whoever is in it. */
+   said, one bubble at a time. The orbit and your AI are a wide screen's. The box is the bubble's row, the ring and the
+   name's two lines: the same height whoever is in it. */
 @media (max-width: 759px) {
-  .halo { --u: .62px; --cy: calc(170 * var(--u) + 64px); width: 100%; height: calc(340 * var(--u) + 150px); }
-  .halo-orbit, .halo > .halo-side, .halo .halo-agent, .halo-fetch, .halo-dot, .halo-tile::after { display: none; }
-  .halo .halo-glow { width: calc(520 * var(--u)); height: calc(520 * var(--u)); animation: none; }
-  .halo-tile { --s: 36px !important; }
+  .halo { --u: .56px; --cy: calc(170 * var(--u) + 56px); width: 100%; height: calc(340 * var(--u) + 132px); }
+  .halo-orbit, .halo .halo-side { display: none; }
+  .halo .halo-glow { width: calc(520 * var(--u)); height: calc(520 * var(--u)); }
+  .halo-tile { --s: 34px !important; }
   .halo-tag { top: 0; max-width: 100%; box-sizing: border-box; padding: 4px 11px 4px 8px; }
   .halo-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .halo-name { top: calc(var(--cy) + 170 * var(--u) + 26px); }
+  .halo-name { top: calc(var(--cy) + 170 * var(--u) + 22px); }
   .halo-name b { font-size: 20px; }
   .halo-pager { margin-top: 8px; }
-  .halo-wrap { margin-top: 16px; }
+  .halo-wrap { margin-top: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-on] .halo-big .rg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: seg-draw .6s cubic-bezier(.3,.7,.2,1) forwards, seg-ring calc(var(--turn) * var(--n)) ease-in-out infinite; animation-delay: calc(var(--i) * var(--fill) + .45s), calc(var(--i) * var(--turn) + var(--intro)); }
+  [data-on] .halo-big .rg path { animation: fade-in .6s ease-out backwards; animation-delay: calc(var(--i) * var(--fill) + .45s); }
   [data-on] .halo-big .av { animation: face-in .7s cubic-bezier(.2,.8,.2,1) backwards; }
-  [data-on] .halo-dot { animation: dot-in .5s cubic-bezier(.5,0,.3,1) backwards, dot-turn calc(var(--turn) * var(--n)) linear infinite; animation-delay: calc(var(--i) * var(--fill) + .1s), calc(var(--i) * var(--turn) + var(--intro) - .45s); }
-  [data-on] .halo-tile { animation: tile-land .5s cubic-bezier(.2,1.4,.4,1) backwards, tile-ring calc(var(--turn) * var(--n)) ease-in-out infinite; animation-delay: calc(var(--i) * var(--fill) + .4s), calc(var(--i) * var(--turn) + var(--intro)); }
-  [data-on] .halo-tile::after { animation: tile-wave calc(var(--turn) * var(--n)) ease-out infinite; animation-delay: calc(var(--i) * var(--turn) + var(--intro)); }
+  [data-on] .halo-tile { animation: tile-land .5s cubic-bezier(.2,1.3,.4,1) backwards, tile-ring calc(var(--turn) * var(--n)) ease-in-out infinite; animation-delay: calc(var(--i) * var(--fill) + .4s), calc(var(--i) * var(--turn) + var(--intro)); }
   [data-on] .halo-tag { animation: tag-pop var(--step) ease-out, tag-say calc(var(--turn) * var(--n)) ease-in-out infinite; animation-delay: calc(var(--i) * var(--step) + .75s), calc(var(--i) * var(--turn) + var(--intro)); }
   [data-on] .halo-name { animation: name-in .7s ease-out .2s backwards; }
-  [data-on] .halo-fetch { animation: fetch-on var(--turn) ease-in-out var(--intro) infinite, fetch-flow .6s linear infinite; }
-  .halo > .halo-side { animation: side-in .8s cubic-bezier(.2,1.2,.4,1) backwards, side-breathe 6s ease-in-out infinite alternate; animation-delay: calc(var(--k) * 180ms + 500ms), calc(var(--k) * -1.7s); }
-  .halo-side .rg { animation: orbit 90s linear infinite; }
-  .halo-orbit-slot { animation: side-in .6s ease-out backwards; animation-delay: 4s; }
-  .halo-orbit { animation: orbit 160s linear infinite; }
-  .halo-orbit-slot .tile { animation: orbit 160s linear infinite reverse; }
-  .halo-glow { animation: glow-breathe 7s ease-in-out infinite alternate; }
   [data-paused] *, [data-paused] *::before, [data-paused] *::after { animation-play-state: paused !important; }
 }
 /* With less motion asked, nothing rings: the first channel's words stay said. */
 @media (prefers-reduced-motion: reduce) { .halo-tag[data-first] { opacity: 1; } }
-@keyframes orbit { to { rotate: 360deg; } }
-@keyframes fetch-on { 0%, 100% { opacity: 0; } 6%, 38% { opacity: .8; } }
-@keyframes fetch-flow { to { background-position-x: -11px; } }
-@keyframes seg-draw { to { stroke-dashoffset: 0; } }
-@keyframes seg-ring { 0%, 10%, 100% { filter: none; } 3% { filter: brightness(1.3); } }
-@keyframes face-in { from { opacity: 0; scale: .86; } }
 @keyframes name-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes dot-in { 0% { opacity: 0; transform: translate(calc(var(--x) * var(--u) * 1.1), calc(var(--y) * var(--u) * 1.1)) scale(.5); } 25% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: none; } }
-@keyframes dot-turn { 0% { opacity: 0; transform: translate(calc(var(--x) * var(--u) * 1.1), calc(var(--y) * var(--u) * 1.1)) scale(.5); } .8% { opacity: 1; } 2.6% { opacity: 1; } 3%, 100% { opacity: 0; transform: none; } }
-@keyframes tile-land { from { opacity: 0; scale: .4; } }
-@keyframes tile-ring { 0%, 9%, 100% { scale: 1; } 2.5% { scale: 1.22; } 5% { scale: 1.1; } }
-@keyframes tile-wave { 0% { opacity: .55; scale: 1; } 9%, 100% { opacity: 0; scale: 2.1; } }
-@keyframes tag-pop { 0%, 100% { opacity: 0; transform: translateY(6px) scale(.96); } 18%, 82% { opacity: 1; transform: none; } }
-@keyframes tag-say { 0%, 100% { opacity: 0; transform: translateY(6px) scale(.96); } 2.5%, 14% { opacity: 1; transform: none; } 16.5% { opacity: 0; transform: translateY(-4px); } }
-@keyframes side-in { from { opacity: 0; scale: .6; } }
-@keyframes side-breathe { from { transform: translateY(-5px) scale(.97); } to { transform: translateY(5px) scale(1.04); } }
-@keyframes glow-breathe { from { opacity: .6; scale: .94; } to { opacity: 1; scale: 1.04; } }
+@keyframes tile-ring { 0%, 12%, 100% { translate: -50% -50%; } 4% { translate: -50% calc(-50% - 6px); } }
+@keyframes tag-pop { 0%, 100% { opacity: 0; transform: translateY(6px); } 18%, 82% { opacity: 1; transform: none; } }
+@keyframes tag-say { 0%, 100% { opacity: 0; transform: translateY(6px); } 3%, 15% { opacity: 1; transform: none; } 18% { opacity: 0; transform: translateY(-4px); } }
 
 /* THE BOOK (pictures.tsx Book): a few rows of the CRM, one person each, wearing their ring. */
 .book { margin: 0; padding: 8px; list-style: none; border-radius: 24px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 6%), 0 40px 80px -50px rgb(20 19 17 / 50%); }
@@ -482,7 +457,8 @@ svg { shape-rendering: geometricPrecision; }
 
 /* THE PIPELINE BOARD (components/home/board.tsx): the app's board as a picture, its stages and its tile, from 700px.
    Every column has one height (`--kb-col`) whatever stands in it: its tiles, then the rest of it one line each, cut
-   where the room ends. So a person moving leaves the page still. A phone reads the three moves instead (`.kbp`). */
+   where the room ends. The three who move keep their slot the whole time: out of view it waits empty, dashed
+   (`data-armed`, board-motion.tsx), so a person landing moves nothing else. A phone reads the three moves instead (`.kbp`). */
 .kb { display: none; --kb-col: 400px; --kb-gap: 8px; border-radius: 24px; background: var(--color-wash); box-shadow: inset 0 0 0 1px rgb(20 19 17 / 6%); padding: 12px; }
 @media (min-width: 700px) { .kb { display: block; } }
 .kb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 44px; padding: 2px 6px 10px; }
@@ -497,8 +473,7 @@ svg { shape-rendering: geometricPrecision; }
 .kb-events > span[data-on] { opacity: 1; transform: none; }
 .kb-events .tile { box-shadow: none; background: var(--color-wash); }
 .kb-events em { font-style: normal; color: var(--color-rule-ink); }
-.kb-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; transition: opacity .3s ease; }
-.kb[data-dip] .kb-cols { opacity: .35; }
+.kb-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
 .kb-col { display: flex; flex-direction: column; min-width: 0; height: var(--kb-col); }
 .kb-col ul { margin: 0; padding: 0; list-style: none; }
 .kb-head { flex: none; box-sizing: border-box; height: 30px; display: flex; align-items: center; gap: 7px; margin: 0; padding: 0 4px 8px; font-size: var(--t-small); line-height: var(--lh-small); font-weight: 600; color: var(--color-ink); white-space: nowrap; }
@@ -507,8 +482,9 @@ svg { shape-rendering: geometricPrecision; }
 .kb-head output { margin-left: auto; font-weight: 500; font-size: 12px; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .kb-tiles { flex: none; display: grid; align-content: start; gap: var(--kb-gap); }
 .kb-card { position: relative; display: grid; gap: 7px; box-sizing: border-box; min-width: 0; padding: 10px; border-radius: 14px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 6%), 0 10px 20px -16px rgb(20 19 17 / 40%); }
-.kb-card[hidden] { display: none; }
 .kb-card[data-landed] { box-shadow: 0 0 0 1.5px var(--color-rule), 0 14px 26px -16px rgb(212 71 15 / 55%); }
+.kb[data-armed] .kb-card[data-m]:not([data-landed]) { background: transparent; box-shadow: inset 0 0 0 1.5px rgb(20 19 17 / 14%); }
+.kb[data-armed] .kb-card[data-m]:not([data-landed]) > * { opacity: 0; }
 .kb-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .kb-who > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
 .kb-who b { font-weight: 600; font-size: 14px; line-height: 18px; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -571,32 +547,26 @@ svg { shape-rendering: geometricPrecision; }
   .vs-new:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px rgb(20 19 17 / 8%), 0 36px 60px -36px rgb(20 19 17 / 50%); }
 }
 
-/* THE STORY ON SCROLL (components/home/story.tsx): from 900px the picture sticks beside its three steps while they
-   scroll past, and shows the step being read: `data-step` (0, 1, 2), set by script only there; without it everything
-   is drawn, the last step. On a phone the picture stands whole above its three steps and nothing moves. */
-.story { display: grid; gap: 0; }
-.story-stage { padding-bottom: 16px; }
+/* THE STORY (components/home/story.tsx): the picture and its three steps, still. From 900px side by side, the steps
+   centred on the picture, a hairline between them; on a phone the picture stands above them. */
+.story { display: grid; gap: 24px; }
 .story-steps { margin: 0; padding: 0; list-style: none; }
-.story-steps li { position: relative; padding: 14px 0 14px 52px; }
+.story-steps li { position: relative; padding: 16px 0 16px 56px; }
+.story-steps li + li { border-top: 1px solid var(--color-line); }
 .story-steps li:last-child { padding-bottom: 0; }
-.story-n { transition: background-color .3s, color .3s; }
-.story-t { transition: color .3s; font-size: clamp(1.625rem, 2.9vw, 2.5rem); line-height: 1.08; letter-spacing: -0.015em; }
-.story[data-step] .story-steps li:not([data-on]) .story-t { color: var(--color-ink-2); }
-.story[data-step] .story-steps li:not([data-on]) .story-n { background: var(--color-wash); color: var(--color-ink-2); box-shadow: inset 0 0 0 1px var(--color-line); }
-.story-n { position: absolute; left: 0; top: 12px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-action); color: var(--color-action-content); font-weight: 600; }
+.story-t { font-size: clamp(1.625rem, 2.6vw, 2.25rem); line-height: 1.1; letter-spacing: -0.015em; }
+.story-n { position: absolute; left: 0; top: 16px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--color-action); color: var(--color-action-content); font: 500 var(--t-small)/1 var(--font-mono); }
 @media (min-width: 900px) {
-  .story { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: start; }
-  .story-stage { position: sticky; z-index: 2; order: 2; top: calc(var(--bar-h) + max(24px, (100vh - var(--bar-h) - 640px) / 2)); padding: 0; }
-  .story-steps li { min-height: 44vh; display: flex; flex-direction: column; justify-content: center; padding: 18px 0 18px 60px; }
-  .story-steps li:last-child { min-height: 52vh; padding-bottom: 18px; }
-  .story-n { top: calc(50% - 54px); }
-  /* The first step starts level with her card's name, not in the middle of an empty screen beside it. */
-  .story-steps li:first-child { justify-content: flex-start; padding-top: 108px; }
-  .story-steps li:first-child .story-n { top: 112px; }
+  .story { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: center; }
+  .story-stage { order: 2; }
+  .story-steps li { padding: 28px 0 28px 60px; }
+  .story-steps li:first-child { padding-top: 0; }
+  .story-steps li:first-child .story-n { top: 0; }
+  .story-n { top: 30px; }
 }
 
-/* The story's picture (pictures.tsx StoryPicture): the message coming in (.s1), the person it lands on (.s2 is what
-   the message adds: a line of her history, her number lit), the assistant's answer (.s3). */
+/* The story's picture (pictures.tsx StoryPicture): the message coming in, the person it lands on (the handle it
+   matched lit, `.id-lit`), the assistant's answer. */
 .sp { display: grid; gap: 10px; padding: 16px; border-radius: 24px; background: var(--color-wash); }
 .sp-in { display: flex; align-items: center; gap: 10px; justify-self: start; margin: 0; padding: 6px 16px 6px 6px; border-radius: 16px; background: var(--color-surface); font-size: var(--t-small); line-height: 1.3; box-shadow: 0 12px 26px -16px rgb(20 19 17 / 50%); }
 .sp-in b { display: block; font-weight: 600; }
@@ -607,7 +577,8 @@ svg { shape-rendering: geometricPrecision; }
 .sp-who b { display: block; font-weight: 600; font-size: var(--t-lead); line-height: 1.2; }
 .sp-who span span { font-size: var(--t-small); color: var(--color-ink-2); }
 .ids { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
-.id { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--color-wash); border: 1px solid transparent; font: 12.5px/1.4 var(--font-mono); color: var(--color-ink-2); transition: background-color .4s, border-color .4s, color .4s; }
+.id { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; background: var(--color-wash); border: 1px solid transparent; font: 12.5px/1.4 var(--font-mono); color: var(--color-ink-2); }
+.id-lit { background: var(--color-rule-soft); border-color: var(--color-rule); color: var(--color-rule-ink); }
 .id svg { width: 14px; height: 14px; fill: currentColor; }
 .touches { margin: 10px 0 0; padding: 0; list-style: none; }
 .touches li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-line); font-size: var(--t-small); }
@@ -618,19 +589,9 @@ svg { shape-rendering: geometricPrecision; }
 .sp-chat { display: grid; gap: 8px; }
 .sp-chat .ask-q { justify-self: end; }
 .sp-a { justify-self: start; margin: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--color-surface); font-size: var(--t-small); line-height: 1.5; box-shadow: 0 12px 26px -16px rgb(20 19 17 / 50%); max-width: 26rem; }
-.sp .s1, .sp .s2, .sp .s3 { transition: opacity .45s ease, transform .45s cubic-bezier(.2,.8,.2,1), background-color .45s, border-color .45s, color .45s; }
-/* THE PICTURE MOVES WITH THE STEPS ONLY BESIDE THEM (from 900px, where it stays on screen while they scroll): what the
-   message adds, her newest line and the answer, fades in where its room was kept, so the picture has one size at
-   every step and nothing under or beside it moves. On a phone the picture sits above the steps, whole. */
-@media (min-width: 900px) {
-  .story:not([data-step="0"]) .sp .id.s2 { background: var(--color-rule-soft); border-color: var(--color-rule); color: var(--color-rule-ink); }
-  .story[data-step="0"] .sp .touches li.s2 { opacity: 0; transform: translateY(-8px); }
-  .story[data-step="0"] .sp .s3, .story[data-step="1"] .sp .s3 { opacity: 0; transform: translateY(8px); }
-  .story[data-step="1"] .sp .s1, .story[data-step="2"] .sp .s1 { opacity: .45; }
-}
 @media (min-width: 900px) { .sp { padding: 28px; gap: 14px; border-radius: 28px; } .sp-card { padding: 18px; } .touches li { padding: 10px 0; } }
 
-/* THE DARK BAND ("You ask"): white headline, its phrase in the light red. */
+/* THE DARK BANDS (#memory, #ask): white headline, its phrase in the light red. */
 .dark .headline { color: var(--color-action-content); }
 .dark em { font-family: var(--font-fraunces-italic), var(--fraunces-fallback), Georgia, serif; font-style: italic; color: #f4a37e; }
 
@@ -670,15 +631,22 @@ svg { shape-rendering: geometricPrecision; }
 .memory-notes b { font-weight: 600; font-size: var(--t-body); color: var(--color-action-content); }
 @media (min-width: 900px) { .memory-notes { display: grid; grid-template-columns: repeat(2, max-content); margin-top: 48px; gap: 14px; } .memory-notes li { padding: 10px 24px 10px 10px; } .memory-notes span { font-size: var(--t-body); } .memory-notes b { font-size: 1.125rem; } }
 @media (max-width: 520px) { .memory-notes { display: grid; } .memory-notes li { padding-right: 16px; } }
+/* From 1200px the four notes stand in a column right of the line, level with its last words. */
+@media (min-width: 1200px) {
+  .memory-grid { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 64px; align-items: end; }
+  .memory-grid > :not(.memory-notes) { grid-column: 1; }
+  .memory-grid .t-mega { font-size: min(7.4vw, 6.75rem); }
+  .memory-notes { grid-column: 2; grid-row: 1 / span 2; grid-template-columns: max-content; margin: 0; }
+}
 
-/* THE WALL (components/home/logo-wall.tsx, app/page.tsx #channels): a full-width wash band; three rows of tools drift
-   past the person in the middle, fading as they reach her ring. Without motion the rows stand still. */
+/* THE WALL (components/home/logo-wall.tsx, app/page.tsx #channels): a wash slab; three still rows of tools, centred and
+   offset like bricks, fading at the edges and around the person in the middle. */
 .band-wash { background: var(--color-wash); }
 .wall { position: relative; margin: 44px 0 36px; }
 .wall-rows { display: grid; gap: 12px; mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
-.wall-row { overflow: hidden; padding: 4px 0; }
-.wall-track { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; }
-.wall-track li { flex: none; margin-right: 12px; }
+.wall-row { display: flex; justify-content: center; gap: 12px; margin: 0; padding: 4px 0; list-style: none; overflow: hidden; }
+.wall-row li { flex: none; }
+.wall-row:nth-child(2) { translate: 64px 0; }
 .wall-chip { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px; border-radius: 999px; background: var(--color-surface); box-shadow: 0 0 0 1px rgb(20 19 17 / 7%), 0 12px 24px -18px rgb(20 19 17 / 40%); font-size: 17px; font-weight: 600; color: var(--color-ink); white-space: nowrap; transition: box-shadow .2s, color .2s; }
 .wall-chip svg { flex: none; width: 22px; height: 22px; fill: currentColor; color: var(--color-ink); transition: color .2s; }
 .wall-chip:hover, .wall-chip:focus-visible { box-shadow: 0 0 0 2px var(--c), 0 16px 28px -18px rgb(20 19 17 / 50%); }
@@ -689,34 +657,17 @@ svg { shape-rendering: geometricPrecision; }
 @media (max-width: 700px) {
   .wall { display: flex; flex-direction: column-reverse; gap: 20px; margin: 28px 0; }
   .wall-rows { gap: 8px; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-  .wall-track li { margin-right: 8px; }
+  .wall-row { gap: 8px; }
+  .wall-row:nth-child(2) { translate: 40px 0; }
   .wall-chip { height: 48px; padding: 0 16px; gap: 8px; font-size: 15px; }
   .wall-chip svg { width: 18px; height: 18px; }
   .wall-me { position: static; translate: none; align-self: center; width: auto; height: auto; background: none; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .wall-track { animation: wall-drift var(--wall-t, 80s) linear infinite; }
-  .wall-row:nth-child(2) .wall-track { --wall-t: 96s; animation-direction: reverse; }
-  .wall-row:nth-child(3) .wall-track { --wall-t: 70s; }
-  .wall-row:hover .wall-track, .wall-row:focus-within .wall-track { animation-play-state: paused; }
-}
-/* Without motion the rows stand still as one wall that wraps, the person above it, the loop's copies gone. */
-@media (prefers-reduced-motion: reduce) {
-  .wall { display: flex; flex-direction: column-reverse; align-items: center; gap: 28px; }
-  .wall-me { position: static; translate: none; width: auto; height: auto; background: none; }
-  .wall-rows { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; mask-image: none; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
-  .wall-row, .wall-track { display: contents; }
-  .wall-track li { margin: 0; }
-  .wall-track li[aria-hidden] { display: none; }
-}
-/* A keyboard on a chip stands the wall still the same way: a chip drifting past the edge can't be read. */
+/* A keyboard on a chip opens the rows into one wrapped wall, the person above it: a chip past the edge can't be read. */
 .wall:has(.wall-chip:focus-visible) { display: flex; flex-direction: column-reverse; align-items: center; gap: 28px; }
 .wall:has(.wall-chip:focus-visible) .wall-me { position: static; translate: none; width: auto; height: auto; background: none; }
 .wall:has(.wall-chip:focus-visible) .wall-rows { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; mask-image: none; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
-.wall:has(.wall-chip:focus-visible) :is(.wall-row, .wall-track) { display: contents; animation: none; }
-.wall:has(.wall-chip:focus-visible) .wall-track li { margin: 0; }
-.wall:has(.wall-chip:focus-visible) .wall-track li[aria-hidden] { display: none; }
-@keyframes wall-drift { to { translate: -50% 0; } }
+.wall:has(.wall-chip:focus-visible) .wall-row { display: contents; }
 
 /* A CLASSIC CRM AND THIS ONE, side by side (app/page.tsx #compare). */
 .vs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -734,7 +685,9 @@ svg { shape-rendering: geometricPrecision; }
 .form { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border-radius: 16px; background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-line); }
 .form p { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 10px; margin: 0; font-size: var(--t-small); }
 .form p b { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--color-line); font: 13px/1.4 var(--font-mono); color: var(--color-ink); }
-.form p:nth-child(n+3) b { background: var(--color-wash); }
+/* The fields nobody fills are struck out in the accent: the classic CRM's empty half, at a glance. */
+.form p:nth-child(n+3) span { color: var(--color-ink-3); text-decoration: line-through 1.5px var(--color-rule); }
+.form p:nth-child(n+3) b { border-style: dashed; background: linear-gradient(var(--color-rule), var(--color-rule)) center / calc(100% - 20px) 2px no-repeat, var(--color-wash); }
 .form p[data-typing] b { border-color: var(--color-ink-3); }
 .form p[data-typing] b::after { content: ""; width: 1.5px; height: 16px; margin-left: 1px; background: var(--color-ink); }
 .form i { justify-self: end; margin-top: 4px; padding: 7px 14px; border-radius: 8px; background: var(--color-row); font-style: normal; font-size: var(--t-small); font-weight: 600; color: var(--color-ink-2); }

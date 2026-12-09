@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mark } from "./marks";
+import { Mark } from "../marks";
 
 /**
  * The story by tool: a chip per way they were talked to, with its count; one press keeps that tool's lines, a second

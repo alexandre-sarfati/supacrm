@@ -4,7 +4,7 @@ import { agoShort, plannedWords, safeHref } from "@gtmsync/core/web/page";
 import { n } from "@gtmsync/core/view/words";
 import { Avatar } from "./ui/avatar";
 import { Mark } from "./marks";
-import { OpenLink } from "./open";
+import { OpenLink } from "./book/open";
 import { Empty, FirstRun } from "./shell";
 
 /** A severity as a person says it. */

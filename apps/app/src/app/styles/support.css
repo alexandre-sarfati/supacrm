@@ -1,0 +1,24 @@
+/* SUPPORT: the same table, a request a row. */
+.sup-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 8px; padding: 0 var(--page-x); font-size: var(--text-sm); font-weight: 600; color: var(--color-ink); }
+.sup-title span { font-weight: 400; color: var(--color-ink-3); }
+.sup .ppl-head, .sup .ppl-item { --ppl: minmax(0, 1fr) auto; padding-inline: 16px; }
+.sup .ppl-head { display: none; }
+.sup-item { row-gap: 4px; padding-block: 12px; }
+.sup-who { min-width: 0; }
+.sup-ask { display: flex; align-items: flex-start; gap: 8px; min-width: 0; grid-column: 1 / -1; }
+.sup-ask .mark { width: 14px; height: 14px; margin-top: 2px; flex: none; color: var(--color-ink-3) !important; filter: grayscale(1); }
+.sup-item:hover .sup-ask .mark { color: unset !important; filter: none; }
+.sup-asked { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
+.sup-on { grid-column: 1; color: var(--color-ink-3); } .sup-on[data-ours] { font-weight: 500; color: var(--color-ink); } .sup-on i, .sup-age i { font-style: normal; font-weight: 400; color: var(--color-ink-3); }
+.sup-wait { grid-column: 2; grid-row: 1; align-self: start; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink-2); }
+.sup-wait { overflow: hidden; text-overflow: ellipsis; }
+.sup-wait[data-late] { font-weight: 500; color: var(--color-rule-ink); } .sup-wait[data-quiet] { color: var(--color-ink-3); }
+.sup-age { grid-column: 2; font-size: var(--text-xs); text-align: right; white-space: nowrap; color: var(--color-ink-3); }
+.sup-tags { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
+.sup .ppl-owner { display: none; }
+@container (min-width: 720px) {
+  .sup .ppl-head, .sup .ppl-item { --ppl: minmax(0, 1fr) minmax(0, 2.1fr) 76px 112px 72px minmax(0, 1fr) 24px; }
+  .sup .ppl-head { display: grid; } .sup-wait { text-align: left; } .sup .ppl-head > .ppl-owner, .sup .ppl-owner { display: flex; }
+  .sup-item { padding-block: 8px; }
+  .sup-on i, .sup-age i { display: none; } .sup-age { text-align: left; font-size: var(--text-sm); }
+}

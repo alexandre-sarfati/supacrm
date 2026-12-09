@@ -1,0 +1,29 @@
+/* THE SETTINGS PAGES (Settings, Channels): the sections' names down the left, one calm column beside them. */
+.prefs { display: grid; gap: 0 var(--s-7); padding: 0 var(--page-x) var(--s-9); }
+.prefs-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--page-x)) 6px; padding: 0 var(--page-x); }
+.prefs-nav a { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); white-space: nowrap; }
+.prefs-nav a:hover { background: var(--color-hover); color: var(--color-ink); }
+.prefs-nav i { font-style: normal; font-size: var(--text-xs); font-weight: 500; color: var(--color-rule-ink); font-variant-numeric: tabular-nums; }
+.prefs-body { min-width: 0; max-width: 760px; }
+.prefs-said, .door-arrived { padding: 8px 12px; border-radius: var(--radius-md); background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-line), inset 2px 0 0 var(--color-rule); font-size: var(--text-sm); line-height: var(--text-sm--line-height); color: var(--color-ink); }
+.prefs-said { margin-bottom: var(--s-4); }
+.prefs-section { scroll-margin-top: calc(var(--top) + 16px); border-top: 1px solid var(--color-line); padding: var(--s-5) 0; }
+.prefs-body > .prefs-section:first-of-type { border-top: 0; padding-top: 4px; }
+.prefs .tile { background: none !important; box-shadow: none !important; }
+.prefs li:not(:hover) > * .tile .mark, .prefs article:not(:hover) h3 .tile .mark { color: var(--color-ink-3) !important; filter: grayscale(1); }
+.prefs :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { font-size: var(--text-sm); }
+@media (pointer: coarse) { .prefs :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { font-size: var(--text-lg); } .prefs-nav a { height: 36px; } }
+@media (min-width: 1000px) {
+  .prefs { grid-template-columns: 168px minmax(0, 1fr); }
+  .prefs-nav { position: sticky; top: calc(var(--top) + 12px); align-self: start; flex-direction: column; margin: 0 0 0 -8px; padding: 0; overflow: visible; }
+  .prefs-nav a { height: 32px; }
+}
+
+.door-live { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); }
+.door-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-rule); animation: door-pulse 1.4s ease-in-out infinite; }
+@keyframes door-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(from var(--color-rule) r g b / 45%); } 60% { box-shadow: 0 0 0 7px rgb(from var(--color-rule) r g b / 0%); } }
+@media (prefers-reduced-motion: reduce) { .door-live i { animation: none; } }
+.door-arrived { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.door-arrived svg { width: 14px; height: 14px; margin-top: 3px; flex: none; color: var(--color-rule-ink); }
+.door-arrived b { font-weight: 600; }
+.door-test details code { display: block; max-height: 76px; overflow: auto; }

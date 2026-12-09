@@ -5,7 +5,6 @@ import { PLACES, SiteFooter } from "@/components/landing/site-footer";
 import { StructuredData } from "@/components/landing/structured-data";
 import { Mark } from "@/components/landing/wordmark";
 import { SetupPanel } from "@/components/home/setup";
-import { ScrollReveal } from "@/components/home/scroll-reveal";
 import { Story } from "@/components/home/story";
 import { Ask, type AskItem } from "@/components/home/ask";
 import { CalFrame } from "@/components/home/cal";
@@ -222,8 +221,8 @@ export default function Home() {
         <StructuredData faq={FAQ.items} />
         <Hero />
 
-        <section id="memory" aria-labelledby="memory-title" className="dark memory">
-          <Container>
+        <section id="memory" aria-labelledby="memory-title" className="dark memory slab">
+          <Container className="memory-grid">
             <h2 id="memory-title" className="headline m-0 t-mega">
               {MEMORY.title} <em className="block">{MEMORY.accent}</em>
             </h2>
@@ -260,15 +259,15 @@ export default function Home() {
 
         <section id="book" data-section="feature" className={BAND}>
           <Container>
-            <div className="mx-auto max-w-[52rem] text-center">
-              <h2 className="headline hero-title m-0 t-h2x">
-                {BOOK.title} <em className="block">{BOOK.accent}</em>
-              </h2>
-              <p className="mx-auto m-0 mt-5 max-w-[34rem] t-lead text-ink-2">{BOOK.line}</p>
-            </div>
-            <ScrollReveal className="mx-auto mt-10 max-w-[900px] md:mt-14">
+            <div className="mx-auto grid max-w-[900px] items-center gap-10 md:gap-14 xl:max-w-none xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:gap-16">
+              <div className="text-center xl:order-2 xl:text-left">
+                <h2 className="headline hero-title m-0 t-h2x">
+                  {BOOK.title} <em className="block">{BOOK.accent}</em>
+                </h2>
+                <p className="mx-auto m-0 mt-5 max-w-[34rem] t-lead text-ink-2 xl:mx-0">{BOOK.line}</p>
+              </div>
               <Book />
-            </ScrollReveal>
+            </div>
           </Container>
         </section>
 
@@ -280,13 +279,13 @@ export default function Home() {
               </h2>
               <p className="mx-auto m-0 mt-5 max-w-[32rem] text-balance t-lead text-ink-2">{PIPE.line}</p>
             </div>
-            <ScrollReveal className="mx-auto mt-8 max-w-[1280px] md:mt-10">
+            <div className="mx-auto mt-8 max-w-[1280px] md:mt-10">
               <Board />
-            </ScrollReveal>
+            </div>
           </Container>
         </section>
 
-        <section id="ask" data-section="feature" className="dark band-y2 bg-action text-action-content">
+        <section id="ask" data-section="feature" className="dark slab band-y2 bg-action text-action-content">
           <Container>
             <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
               <div>
@@ -302,7 +301,7 @@ export default function Home() {
           </Container>
         </section>
 
-        <section id="channels" data-section="feature" className="band-wash overflow-hidden band-y2">
+        <section id="channels" data-section="feature" className="band-wash slab overflow-hidden band-y2">
           <Container>
             <div className="mx-auto max-w-[52rem] text-center">
               <h2 className="headline hero-title m-0 t-h2x">
@@ -324,7 +323,7 @@ export default function Home() {
           <Container>
             <h2 className="headline m-0 text-center t-h2x">{VS.title}</h2>
             <p className="mx-auto mb-0 mt-4 max-w-[44rem] text-center text-balance t-lead text-ink-2">{VS.line}</p>
-            <ScrollReveal className="vs mx-auto mt-10 max-w-[1000px]">
+            <div className="vs mx-auto mt-10 max-w-[1000px]">
               <div className="vs-old">
                 <h3>{VS.old.name}</h3>
                 <ByHand />
@@ -335,7 +334,7 @@ export default function Home() {
                 <ByItself />
                 <ul>{VS.new.items.map((t) => <li key={t}>{t}</li>)}</ul>
               </div>
-            </ScrollReveal>
+            </div>
             <p className="m-0 mt-8 text-center t-body">
               <a href={COMPARE_PAGE.page.path} className="link font-medium">{VS.more}</a>
             </p>
@@ -366,9 +365,9 @@ export default function Home() {
           </Container>
         </section>
 
-        <section id="add" data-section="close" className="band-y2 !pb-6">
+        <section id="add" data-section="close" className="band-wash slab band-y2">
           <Container>
-            <ScrollReveal className="mx-auto flex max-w-[1100px] flex-col items-center text-center">
+            <div className="mx-auto flex max-w-[1100px] flex-col items-center text-center">
               <Ringed who={CAST.tomas.who} size={88} channels={ringOf(CAST.tomas)} />
               <h2 className="headline hero-title m-0 mt-6 t-mega">
                 {CLOSE.title} <em className="block">{CLOSE.accent}</em>
@@ -377,13 +376,13 @@ export default function Home() {
               <div className="mt-8 w-full max-w-[720px]">
                 <SetupPanel />
               </div>
-            </ScrollReveal>
+            </div>
           </Container>
         </section>
 
         {/* THE FOUNDER'S CALENDAR, last, inline at every width (components/home/cal.tsx): loaded only when it comes
             near the screen; until then, and without script, its box holds a link to the booking page. */}
-        <section id="call" data-section="close" className="band-y2 !pt-6">
+        <section id="call" data-section="close" className="band-y2">
           <Container className="flex flex-col items-center">
             <div className="founder">
               {/* eslint-disable-next-line @next/next/no-img-element -- a 56px portrait, lazy, sized */}

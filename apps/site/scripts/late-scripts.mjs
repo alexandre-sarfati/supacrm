@@ -16,7 +16,7 @@ const NEXT = path.join(import.meta.dirname, "../.next");
 const ROOTS = ["server", "output"].map((d) => path.join(NEXT, d));
 const SCRIPT = /<script src="(\/_next\/static\/[^"]+\.js)"([^>]*)><\/script>/g;
 // The image preloads go too: the hero's portrait is asked for where the page draws it, a line further down.
-const PRELOAD = /<link rel="preload" as="(?:script|image)"[^>]*\/?>/g;
+const PRELOAD = /<link rel="preload"(?=[^>]* as="(?:script|image)")[^>]*\/?>/g;
 // The channel marks' sheet (public/channels.svg) waits for the first paint too: its marks are drawn the moment it lands.
 const SPRITE = /<use href="\/channels\.svg#/g;
 // What Next writes inline for React to wake the page from; nothing in it closes a script (Next escapes every `<`).

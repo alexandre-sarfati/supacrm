@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Link from "next/link";
 import { ArrowRight, Bell, Bookmark, Check, Download, UserRound, X } from "lucide-react";
 import type { PeopleAction, PeopleResult } from "@gtmsync/core/http/people";
+import type { MoveChoice } from "@/lib/moves";
+import { MoveForm } from "./move";
 
 type Picked = { on: ReadonlySet<string>; keys: readonly string[]; toggle: (key: string, range: boolean) => void; all: (on: boolean) => void };
 const Selection = createContext<Picked>({ on: new Set(), keys: [], toggle: () => {}, all: () => {} });
@@ -49,14 +51,13 @@ const day = (plus: number) => { const d = new Date(); d.setDate(d.getDate() + pl
 const HOW: [string, string][] = [["email", "Email"], ["call", "Call"], ["linkedin", "LinkedIn"], ["whatsapp", "WhatsApp"]];
 
 type Member = { key: string; name: string };
-type Move = { id: string; title: string; says: string };
 
 /**
  * WHAT TO DO WITH THE PEOPLE SELECTED: a bar at the foot of the window. Move them to a stage (one dated line each),
  * set the same reminder on all, hand their reminders to a member, or take them out as a file. A read key's browser
  * selects and exports, and is told why it changes nothing.
  */
-export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleAction) => Promise<PeopleResult>; members: Member[]; moves: Move[]; /** The member looking; null on a read key. */ me: string | null; /** The file's address for this list; the selection is added to it. */ csv: string }) {
+export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleAction) => Promise<PeopleResult>; members: Member[]; moves: MoveChoice[]; /** The member looking; null on a read key. */ me: string | null; /** The file's address for this list; the selection is added to it. */ csv: string }) {
   const { on, all } = useContext(Selection);
   const [open, setOpen] = useState<"move" | "remind" | "assign" | null>(null);
   const [said, setSaid] = useState<PeopleResult | null>(null);
@@ -89,19 +90,7 @@ export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleActio
     <div className="bulk" role="region" aria-label="Selected people">
       {open && count > 0 && (
         <div className="bulk-pop animate-rise">
-          {open === "move" && (
-            <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); run({ do: "move", keys, to: String(f.get("to")), channel: String(f.get("channel")) }); }}>
-              <p className="bulk-title">Move {count === 1 ? "1 person" : `${count} people`} to</p>
-              <div className="bulk-choices" role="radiogroup" aria-label="Stage">
-                {moves.map((m, i) => (
-                  <label key={m.id}><input type="radio" name="to" value={m.id} defaultChecked={i === 0} required /><span><b>{m.title}</b><i>{m.says}</i></span></label>
-                ))}
-              </div>
-              <label className="bulk-field">Where it happened<select name="channel" defaultValue="email">{[...HOW, ["meeting", "In a meeting"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-              <p className="bulk-fine">A stage follows from what happened: this writes one line on each person, dated now and signed by you.</p>
-              <button className="bulk-go" disabled={busy}>{busy ? "Writing\u2026" : "Move"}</button>
-            </form>
-          )}
+          {open === "move" && <MoveForm who={count === 1 ? "1 person" : `${count} people`} moves={moves} busy={busy} onMove={(to, channel) => run({ do: "move", keys, to, channel })} />}
           {open === "remind" && (
             <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); run({ do: "remind", keys, channel: String(f.get("channel")), due: String(f.get("due")), what: String(f.get("what")), owner: String(f.get("owner") ?? "") || null }); }}>
               <p className="bulk-title">Remind me about {count === 1 ? "1 person" : `${count} people`}</p>

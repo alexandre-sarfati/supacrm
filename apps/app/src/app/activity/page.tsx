@@ -6,8 +6,8 @@ import type { ActivityQuery } from "@gtmsync/core/view/activity";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { ActivityList } from "@/components/activity";
-import { BesideSheet, BookKeys, OpenProvider } from "@/components/open";
-import { PersonSheet } from "@/components/person";
+import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
+import { PersonSheet } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
@@ -35,7 +35,7 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
   const s = await screen("activity", paramsOf(await searchParams), (await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   if (s.tab !== "activity") return null;
-  const { activity: a, person, p } = s;
+  const { activity: a, person, p, me } = s;
   const to = (key: string | null) => at(a.q, key);
   return (
     <AppShell tab="activity">
@@ -48,7 +48,7 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
           </PageHead>
           <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />
         </BesideSheet>
-        <PersonSheet p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} />
+        <PersonSheet p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} me={me} />
       </OpenProvider>
     </AppShell>
   );

@@ -295,6 +295,7 @@ export const textWithoutIds = (text: string): string =>
 export function withoutIds<T>(view: T): T {
   if (typeof view === "string") return (/\d|_/.test(view) ? textWithoutIds(view) : view) as T;
   if (Array.isArray(view)) return view.map(withoutIds) as T;
-  if (view && typeof view === "object") return Object.fromEntries(Object.entries(view).map(([k, v]) => [k, withoutIds(v)])) as T;
+  // A person's key is never text, even when it is a feed's own ("u:cm…"): a page opens them by it.
+  if (view && typeof view === "object") return Object.fromEntries(Object.entries(view).map(([k, v]) => [k, k === "key" ? v : withoutIds(v)])) as T;
   return view;
 }

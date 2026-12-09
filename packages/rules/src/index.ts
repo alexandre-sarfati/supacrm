@@ -14,7 +14,7 @@ export type { Proposal } from "./deal.ts";
 export { ANSWERS, focusOf, FOCUS_COLD_PER_DAY, FOCUS_NEW_PER_DAY } from "./focus.ts";
 export { pipelineOf } from "./pipeline.ts";
 export type { Pipeline, PipelineRow } from "./pipeline.ts";
-export { BOARD_COLUMNS, ENTRANCES, boardCards, boardOf, boardSince, isEnd, isOverdue, localDay } from "./board.ts";
+export { BOARD_COLUMNS, ENTRANCES, boardCards, boardOf, boardSince, columnOf, isEnd, isOverdue, localDay } from "./board.ts";
 export type { Board, BoardCard, BoardColumn, BoardTouch, Entrance } from "./board.ts";
 export { brokenInvariants, INVARIANT_WORDS, PLAIN_BROKEN } from "./invariants.ts";
 export type { Broken, Invariant } from "./invariants.ts";

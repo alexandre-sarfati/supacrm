@@ -19,16 +19,10 @@
 .agent-says[data-blind] .agent-core circle { fill: #e6e2db; }
 .agent-says[data-blind] .agent-core path { fill: #b3ada4; }
 
-/* The agent is awake beside a wide screen's pictures; on a phone it is still, like everything around it. */
-@media (prefers-reduced-motion: no-preference) and (min-width: 700px) {
-  .agent:not([data-blind]) .agent-core path { animation: agent-spark 3.2s ease-in-out infinite; }
-  .agent:not([data-blind]) .rg { animation: orbit 40s linear infinite; }
-}
-@keyframes agent-spark { 0%, 100% { scale: 1; } 50% { scale: .8; } }
 .halo-agent { display: grid; justify-items: center; gap: 6px; z-index: 2; }
 .halo-agent b { font-size: 14px; font-weight: 600; color: var(--color-ink); }
-/* In the hero: your AI is the ink disc, awake from the start; its ring fills with the person's, segment for segment,
-   each time a new person comes in (`[data-on]`, components/home/halo-cycle.tsx). */
+/* In the hero: your AI's ring fades in with the person's, segment for segment, each time a new person comes in
+   (`[data-on]`, components/home/halo-cycle.tsx). The agent itself stays still: the ring is the hero's one motion. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-on] .halo-agent .rg path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: seg-draw .6s cubic-bezier(.3,.7,.2,1) forwards; animation-delay: calc(var(--i) * var(--fill) + .6s); }
+  [data-on] .halo-agent .rg path { animation: fade-in .6s ease-out backwards; animation-delay: calc(var(--i) * var(--fill) + .6s); }
 }
