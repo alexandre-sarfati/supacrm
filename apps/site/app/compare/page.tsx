@@ -11,7 +11,7 @@ import { CHANNELS_PAGE, COMPARE_PAGE, pageMetadata } from "@/lib/pages";
 import { GLANCE, RIVALS, type Rival } from "@/lib/rivals";
 import { PRODUCT_NAME } from "@/lib/site";
 
-// THE ONE COMPARE PAGE (owner, 2026-12-08: one page, not one per CRM): the answer, the glance (one short cell per CRM),
+// THE ONE COMPARE PAGE (owner, 2026-12-08: one page, not one per CRM): the answer, the glance (one row per CRM),
 // then one part per CRM under its own anchor (/compare#attio; the old /compare/<crm> addresses send there,
 // next.config.ts): its table row by row, when to pick which, using both, its sources and its own questions. The words
 // live in lib/pages.ts (COMPARE_PAGE) and lib/rivals.ts, so llms-full.txt carries the same ones.
@@ -152,24 +152,20 @@ export default function Compare() {
     >
       <section id="glance" className="band-y">
         <Container>
-          <Head title={hub.glanceTitle} line="One line each. Every cell is said at length in that CRM's part below." />
+          <Head title={hub.glanceTitle} line="One row each. Every cell is said at length in that CRM's part below." />
           <ScrollReveal className="cmp-glance-wrap">
             <table className="cmp-glance">
               <thead>
                 <tr>
                   <td />
-                  {GLANCE.cols.map((c, i) => (
-                    <th key={c} scope="col" data-us={i === 0 ? "" : undefined}>
-                      {i === 0 ? c : <a href={`#${PARTS[i === GLANCE.cols.length - 1 ? 0 : i]!.id}`}>{c}</a>}
-                    </th>
-                  ))}
+                  {GLANCE.cols.map((c) => <th key={c} scope="col">{c}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {GLANCE.rows.map((r) => (
-                  <tr key={r.what}>
-                    <th scope="row">{r.what}</th>
-                    {r.cells.map((c, i) => <td key={GLANCE.cols[i]} data-us={i === 0 ? "" : undefined}>{c}</td>)}
+                  <tr key={r.name}>
+                    <th scope="row" data-us={r.id ? undefined : ""}>{r.id ? <a href={`#${r.id}`}>{r.name}</a> : r.name}</th>
+                    {r.cells.map((c, i) => <td key={GLANCE.cols[i]} data-us={r.id ? undefined : ""}>{c}</td>)}
                   </tr>
                 ))}
               </tbody>

@@ -125,7 +125,7 @@ const compare = [
   "",
   `| | ${GLANCE.cols.join(" | ")} |`,
   `|---|${GLANCE.cols.map(() => "---").join("|")}|`,
-  ...GLANCE.rows.map((r) => `| ${r.what} | ${r.cells.join(" | ")} |`),
+  ...GLANCE.rows.map((r) => `| ${r.name} | ${r.cells.join(" | ")} |`),
   "",
   `### ${PRODUCT_NAME} vs a classic CRM (${SITE_URL}${COMPARE_PAGE.page.path}#classic-crm)`,
   "",

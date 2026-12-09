@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CHANNEL_PAGES, CHANNELS_HUB } from "@/lib/channel-pages";
 import { CONTACT_LABEL, LICENSE, PRODUCT_NAME, SITE_URL } from "@/lib/site";
 import { GUIDES, guideSitePage } from "@/lib/guides";
-import { RIVAL_LIST, RIVAL_NAMES } from "@/lib/rivals";
+import { RIVAL_LINE, RIVAL_LIST, RIVAL_TITLE, RIVALS } from "@/lib/rivals";
 import { PEOPLE, type PersonId } from "@/lib/people";
 
 // THE SITE'S PAGES, one record each: the address, what a results page shows (title under ~60 characters, description
@@ -179,25 +179,25 @@ export const CHANNELS_PAGE: SitePage = {
 export const COMPARE_PAGE = {
   page: {
     path: "/compare",
-    title: `${PRODUCT_NAME} vs ${RIVAL_NAMES}: AI CRMs compared`,
-    description: `How ${PRODUCT_NAME} compares with ${RIVAL_LIST} and a classic CRM, row by row: where each one wins, and when to use both. Facts read on their own pages.`,
+    title: `${PRODUCT_NAME} vs ${RIVAL_TITLE}`,
+    description: `How open-source ${PRODUCT_NAME} compares with ${RIVAL_LINE}, row by row: where each wins. Facts read on their own pages.`,
     name: `${PRODUCT_NAME} vs other CRMs`,
     published: "2026-12-07",
-    updated: "2026-12-08",
+    updated: "2026-12-09",
     card: { pill: "Compare", lines: [`${PRODUCT_NAME} vs`], accent: "the other CRMs.", alt: `${PRODUCT_NAME} vs ${RIVAL_LIST} or a classic CRM.` },
     changeFrequency: "monthly",
     priority: 0.7,
   } satisfies SitePage,
   hub: {
-    h1: `${PRODUCT_NAME} vs ${RIVAL_LIST} or a classic CRM: which one should your AI keep?`,
+    h1: `${PRODUCT_NAME} vs ${RIVAL_TITLE}: which one should your AI keep?`,
     accent: "your AI keep",
-    answer: `${RIVAL_NAMES} are full CRMs with their own app, and each now has an MCP server your AI can use. A classic CRM is a place your team opens and types into. ${PRODUCT_NAME} is the first CRM built only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick one of them for reports, custom fields and sequences. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
+    answer: `${RIVAL_LIST}: each has its own app, and each now has an MCP server your AI can use. A classic CRM is a place your team opens and types into. ${PRODUCT_NAME} is the first CRM built only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick one of them for reports, custom fields and sequences. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
     tldr: [
       "The CRMs you open still win on forecasts, custom reports, custom fields and workflow rules.",
       `${PRODUCT_NAME} listens to mail, WhatsApp, LinkedIn, calls, bookings and any webhook, and keeps every email, number and profile of a person on one row.`,
       `Any of them can run beside it: import your people once, and ${PRODUCT_NAME} never writes to the CRM you keep.`,
     ],
-    glanceTitle: "Five CRMs, at a glance",
+    glanceTitle: `${PRODUCT_NAME} and ${RIVALS.length + 1} other CRMs, at a glance`,
   },
   words: {
     h1: `${PRODUCT_NAME} vs a traditional CRM: one your AI runs, or one you type into?`,
