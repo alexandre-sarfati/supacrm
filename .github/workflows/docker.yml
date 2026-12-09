@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   image:
+    if: github.repository == 'alexandre-sarfati/supacrm'   # the public repo only, never a private copy or a fork
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
