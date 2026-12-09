@@ -1,0 +1,11 @@
+{
+  "name": "supacrm",
+  "version": "0.1.0",
+  "description": "Open-source CRM your AI assistant reads and writes over MCP. Two tools: ask and log.",
+  "mcpServers": {
+    "supacrm": {
+      "httpUrl": "https://mcp.supacrm.ai/mcp"
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}

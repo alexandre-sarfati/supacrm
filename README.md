@@ -102,6 +102,20 @@ The board is on `http://localhost:3405/login` (type the key) and the two tools o
 A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d`. Anywhere but a laptop, set your own
 `SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
 
+The same image is published on every push to main, for a Postgres 15+ you already run (each start applies the schema
+and writes the invented demo workspace again; your own workspaces are left as they are):
+
+```bash
+docker run -d -p 3405:3405 \
+  -e DATABASE_URL="$DATABASE_URL" \
+  -e SECRETS_KEY=your-own-key \
+  ghcr.io/alexandre-sarfati/supacrm
+```
+
+`DATABASE_URL` is your Postgres connection string. Make `SECRETS_KEY` once (`openssl rand -hex 32`) and keep it: it
+signs the sessions and encrypts each workspace's secrets, so every start needs the same one. A personal key:
+`docker exec <container> pnpm -s cli key demo alexandre`.
+
 On a host of your own, the same image runs from two files at the root: `render.yaml` (a Render blueprint: the app, its
 Postgres, a generated `SECRETS_KEY`, empty until you make a workspace in the service's Shell) and `railway.json`
 (Railway builds the Dockerfile and checks `/health`; add a Postgres, `DATABASE_URL`, `SECRETS_KEY` and `PORT=3405`).
@@ -206,6 +220,14 @@ minutes, a watch every 5 and the errors' letter each morning. `GET /health` says
 - **`kit/` is MIT** (`kit/LICENSE`): the part that runs on your machine beside your assistant.
 - **The name and logo** are not covered by either license (`TRADEMARK.md`): a fork takes another name.
 - The hosted app runs this code. Analytics are off by default in a self-hosted copy (`docs/analytics.md`).
+
+## Support and privacy
+
+- Support: open an issue on [GitHub](https://github.com/alexandre-sarfati/supacrm/issues), or write to
+  alexandre@docduo.com.
+- Privacy policy of the hosted app: [supacrm.ai/privacy](https://supacrm.ai/privacy). A self-hosted copy keeps
+  everything in your own Postgres.
+- Gemini CLI: `gemini extensions install https://github.com/alexandre-sarfati/supacrm` (`gemini-extension.json`).
 
 ## Contributing, security
 
