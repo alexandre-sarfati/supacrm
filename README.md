@@ -13,7 +13,7 @@ moves by itself. Invented people, the demo workspace of the quick start below.*
 | | |
 |---|---|
 | **Hosted, free** | paste `set up supacrm - https://supacrm.ai/llms.txt` in a new chat with your assistant, or sign in at https://app.supacrm.ai |
-| **Self-host** | Node, pnpm and one Postgres; [a demo workspace in about a minute](#self-host-in-a-minute) |
+| **Self-host** | Node, pnpm and one Postgres; [one `docker compose up`](#try-it-with-docker), or [from source in about a minute](#self-host-in-a-minute) |
 | **Connect** | `https://mcp.supacrm.ai/mcp` (Streamable HTTP, OAuth 2.1): [copy-paste configs](#connect-an-assistant-mcp) |
 | **License** | server and packages AGPL-3.0, the local kit MIT: [what that means](#license) |
 
@@ -86,6 +86,22 @@ Optional, on your own machine: the kit (`kit/README.md`, installed with `kit/ins
 example of what your assistant can do with the book. It collects your mailbox and WhatsApp locally and writes a brief
 before you talk to someone, in your assistant's chat. A reply goes out from your own mailbox only when you say so.
 
+## Try it with Docker
+
+One command, nothing to install but Docker: Postgres plus supacrm with an invented demo workspace (37 people, a month
+of story dated back from today).
+
+```bash
+git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
+docker compose up -d                                       # the first build takes a few minutes
+docker compose exec supacrm pnpm -s cli key demo alexandre   # a personal key, shown once
+```
+
+The board is on `http://localhost:3405/login` (type the key) and the two tools on `http://localhost:3405/mcp`
+(`Authorization: Bearer <key>`). The data lives in the named volume `book`; `docker compose down -v` removes it all.
+A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d`. Anywhere but a laptop, set your own
+`SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
+
 ## Self-host in a minute
 
 You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
@@ -93,7 +109,7 @@ You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
 pnpm install
-docker compose up -d                            # Postgres on localhost:5432 (or your own: `pnpm db:local`)
+docker compose up -d postgres                   # Postgres on localhost:5432 (or your own: `pnpm db:local`)
 cp .env.example .env                            # DATABASE_URL and SECRETS_KEY; `pnpm cli` and `pnpm dev` read it
 pnpm cli migrate
 pnpm cli workspace demo --from instances/demo   # an invented workspace, two members
@@ -111,8 +127,7 @@ who anyone is. Your own workspace: copy `instances/example/` outside the repo, f
 
 From a clean checkout with a fresh Postgres, migrate, workspace, demo and key take a few seconds; `pnpm install`
 is most of the minute. Port
-5432 already taken by another Postgres? Change the left side of `ports` in `docker-compose.yml` (`"5439:5432"`) and
-the port in `.env`.
+5432 already taken by another Postgres? `PG_PORT=5439 docker compose up -d postgres`, and the same port in `.env`.
 
 ## Architecture
 

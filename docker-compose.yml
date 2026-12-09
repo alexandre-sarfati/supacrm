@@ -1,14 +1,39 @@
-# A local Postgres for the quick start: `docker compose up -d` makes `book` (the app) and `book_test` (the tests) on
-# localhost:5432. Any Postgres 15+ does instead (`pnpm db:local` makes the two databases on one you already run).
+# `docker compose up -d` is the whole thing to try: Postgres plus supacrm with its invented demo workspace, the board on
+# http://localhost:3405 and the tools on http://localhost:3405/mcp (README, "Try it with Docker").
+# `docker compose up -d postgres` is only the database for the quick start from source: `book` (the app) and
+# `book_test` (the tests) on localhost:5432. Any Postgres 15+ does instead (`pnpm db:local` makes the two databases on
+# one you already run). Port taken? `PG_PORT=5439 docker compose up -d`.
 services:
   postgres:
     image: postgres:17
     environment:
       POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: book
-    ports: ["5432:5432"]
+    ports: ["${PG_PORT:-5432}:5432"]
     volumes:
       - book:/var/lib/postgresql/data
       - ./scripts/pg-init.sql:/docker-entrypoint-initdb.d/pg-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d book"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  supacrm:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres@postgres:5432/book
+      # Signs the sessions and encrypts each workspace's secrets. Fine to try on a laptop; anywhere else set your own
+      # (`openssl rand -hex 32`) before the first start and keep it.
+      SECRETS_KEY: ${SECRETS_KEY:-only-for-a-local-try}
+    ports: ["${PORT:-3405}:3405"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3405/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 volumes:
   book:
