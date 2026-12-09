@@ -4,7 +4,7 @@ export const FREEMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "btinternet.com", "charter.net", "chello.nl", "comcast.net", "cox.net", "duck.com", "earthlink.net", "email.cz", "free.fr", "freenet.de",
   "gmail.com", "gmx.at", "gmx.ch", "gmx.com", "gmx.de", "gmx.fr", "gmx.net", "googlemail.com", "hotmail.co.uk", "hotmail.com", "hotmail.de",
   "hotmail.es", "hotmail.fr", "hotmail.it", "icloud.com", "juno.com", "kpnmail.nl", "laposte.net", "libero.it", "live.co.uk", "live.com", "live.fr",
-  "live.nl", "mac.com", "mail.com", "mail.ru", "me.com", "msn.com", "naver.com", "neuf.fr", "nifty.com", "ntlworld.com", "numericable.fr",
+  "live.nl", "mac.com", "mail.com", "mail.ru", "mailbox.org", "me.com", "msn.com", "naver.com", "neuf.fr", "nifty.com", "ntlworld.com", "numericable.fr",
   "optonline.net", "orange.fr", "outlook.com", "outlook.de", "outlook.es", "outlook.fr", "outlook.it", "passmail.net", "pm.me",
   "privaterelay.appleid.com", "proton.me", "protonmail.com", "qq.com", "rediffmail.com", "roadrunner.com", "rogers.com", "rr.com", "sbcglobal.net",
   "sfr.fr", "shaw.ca", "sina.com", "sky.com", "skynet.be", "sympatico.ca", "t-online.de", "talktalk.net", "telefonica.net", "telenet.be",

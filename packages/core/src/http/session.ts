@@ -27,6 +27,38 @@ export function opened<T>(value: string | null | undefined, now = Date.now()): T
   return s.x > now ? s : null;
 }
 
+const first = (header: string | null) => (header ?? "").split(",")[0]!.trim();
+export const hostOf = (req: Request) => first(req.headers.get("x-forwarded-host") ?? req.headers.get("host"));
+
+/**
+ * The address the caller typed: the host and scheme the request names (a proxy's `x-forwarded-*` first). Never
+ * `req.url` alone: behind a published port or a proxy that is the address the server listens on (`localhost:3405`
+ * inside its container), which no browser and no assistant can reach.
+ */
+export function askedOrigin(req: Request): string {
+  const url = new URL(req.url);
+  const scheme = first(req.headers.get("x-forwarded-proto"));
+  try {
+    return new URL(`${scheme === "http" || scheme === "https" ? scheme : url.protocol.slice(0, -1)}://${hostOf(req) || url.host}`).origin;
+  } catch {
+    return url.origin;
+  }
+}
+
+/**
+ * Every cookie here is written `Secure`. A browser keeps such a cookie over https and on localhost only, so on a copy
+ * somebody reaches over plain http (a machine on their network, a server before its certificate) the sign-in would
+ * answer and the next page would ask for it again. There the cookies go out without it. One place: the door (`handle`).
+ */
+export function cookiesOver(req: Request, res: Response): Response {
+  const cookies = res.headers.getSetCookie();
+  if (!cookies.length || askedOrigin(req).startsWith("https:")) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("set-cookie");
+  for (const c of cookies) headers.append("set-cookie", c.replace("; Secure", ""));
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 /** `google`: the member signed in with his Google account here, a person at a browser: only such a session approves an offer (`approve.ts`). */
 export function sessionCookie(caller: Caller, now = Date.now(), google = false): string {
   return `${COOKIE}=${signed({ w: caller.workspace, m: caller.member, ...(google ? { g: 1 } : {}) }, DAYS * 86_400_000, now)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${DAYS * 86_400}`;

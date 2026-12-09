@@ -149,7 +149,7 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .find input { flex: 1; min-width: 0; height: 100%; padding: 0 32px; border: 0; border-radius: inherit; background: none; font-size: var(--text-sm); color: var(--color-ink); outline: none !important; }
 .find input::placeholder { color: var(--color-ink-3); }
 .find kbd { position: absolute; right: 6px; pointer-events: none; }
-@media (min-width: 900px) { .find { margin-left: auto; } .toolbar.wraps { flex-wrap: wrap; overflow: visible; } }
+@media (min-width: 900px) { .find { margin-left: auto; } .toolbar.wraps { flex-wrap: wrap; overflow: visible; } .toolbar.wraps > nav { flex: 0 1 auto; flex-wrap: wrap; } }
 @media (max-width: 899px) { .find { order: -1; } }
 @media (max-width: 639px) { .find { width: 200px; } }
 

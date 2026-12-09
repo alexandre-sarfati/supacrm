@@ -13,20 +13,25 @@ import { publicOrigins } from "../config.ts";
 import { googleButton } from "./google.ts";
 import { emailForm } from "./login.ts";
 import { mailOn } from "./mail.ts";
-import { sessionCookie, sessionOf } from "./session.ts";
+import { askedOrigin, hostOf, sessionCookie, sessionOf } from "./session.ts";
 import { esc, pairOf, shell } from "./pages.ts";
 
 /**
  * The origin a request is answered as: the one of `PUBLIC_URL`'s addresses it arrived on (each is its own OAuth
  * resource and issuer, so a connector added under either address keeps working), else the first; with none set, the
- * request's own.
+ * address the caller typed.
  */
 export function originOf(req: Request): string {
   const all = publicOrigins();
-  if (!all.length) return new URL(req.url).origin;
-  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0]!.trim();
+  if (!all.length) return askedOrigin(req);
+  const host = hostOf(req);
   return all.find((o) => new URL(o).host === host) ?? all[0]!;
 }
+/**
+ * The origin a MAILED link carries. A letter is read by somebody else than the caller, so its address never comes from
+ * a header the caller wrote: one of `PUBLIC_URL`'s, else the address the server itself listens on.
+ */
+export const mailedOrigin = (req: Request): string => (publicOrigins().length ? originOf(req) : new URL(req.url).origin);
 export const resourceOf = (origin: string) => `${origin}/mcp`;
 
 export const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, content-type, mcp-protocol-version" };

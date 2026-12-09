@@ -9,7 +9,7 @@ import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { BOARD_COLUMNS, localDay, namedBy } from "@gtmsync/rules";
 import type { BoardColumn, Channel, Touch } from "@gtmsync/rules";
-import { among, cardsOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
+import { among, cardsOf, companyOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { gistOf, isTheirs, lineWords, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
@@ -24,7 +24,7 @@ type People = Book["people"];
 /** Everything done with one person, sales and support alike, newest first: a plan is not a thing done. */
 export const doneOf = (people: People, f: People["facts"][number]) => [...f.touches, ...(people.support.get(f.key) ?? [])].filter((t) => t.outcome !== "planned").sort((a, b) => b.at.getTime() - a.at.getTime());
 /** Role and company, else the email of somebody who has a name. */
-export const subOf = (id: { role: string | null; company: string | null; name: string | null; email: string | null }): string | null => [id.role, id.company].filter(Boolean).join(" · ") || (id.name ? id.email : null) || null;
+export const subOf = (id: { role: string | null; company: string | null; name: string | null; email: string | null }): string | null => [id.role, companyOf(id)].filter(Boolean).join(" · ") || (nameOf(id) !== id.email ? id.email : null) || null;
 /** The workspace's doors by name: what `toolOf` reads a line's tool from. */
 export const doorsOf = async (store: Store) => new Map((await store.doors()).map((d) => [d.name, d]));
 
@@ -154,7 +154,7 @@ async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<s
       name,
       sub: subOf(id),
       email: id.email,
-      company: id.company,
+      company: companyOf(id),
       role: id.role,
       ways,
       lines: lines.length,
@@ -166,7 +166,7 @@ async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<s
       t: top?.at.getTime() ?? 0,
       top,
       id,
-      who: { name, company: id.company, email: id.email },
+      who: { name, company: companyOf(id), email: id.email },
     };
   });
   return { held, words, rowOf: ({ t: _t, top, id, who: _w, ...row }: Held): BookRow => ({ ...row, last: top ? lastOf(top, id, doors) : null }) };

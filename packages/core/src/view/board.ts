@@ -7,7 +7,7 @@ import { readBook, whollyPersonal } from "../book/people.ts";
 import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config, Owner } from "../config.ts";
-import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, isEnd, isOverdue, namedBy, proposalAmount } from "@gtmsync/rules";
+import { BOARD_COLUMNS, ENTRANCES, INVARIANT_WORDS, boardCards, boardOf, boardSince, emailKindOf, isEnd, isOverdue, namedBy, proposalAmount } from "@gtmsync/rules";
 import type { BoardCard, BoardColumn, BoardTouch, Channel, Entrance, Invariant, PipelineRow } from "@gtmsync/rules";
 import { CHANNEL_WORDS, firstSentence, isTheirs, n, reasonWords, touchWords, vocabularyOf, withoutChannel, withoutIds } from "./words.ts";
 
@@ -106,9 +106,24 @@ const keep = (cards: readonly BoardCard[], f: Filter) => cards.filter((c) => (!f
 
 /** A name as people write it: one stored in capitals ("LURME") is shown "Lurme"; two-letter runs stay as they are. */
 export const nameOf = (row: { name: string | null; email: string | null; company?: string | null; linkedinUrl?: string | null }) => {
-  const name = row.name?.includes("@") ? null : row.name;
-  return (name ? properCase(name) : null) || nameInEmail(row.email ?? row.name) || nameInLinkedin(row.linkedinUrl) || row.company || row.email || row.name || "No name";
+  return personOf(row) || row.email || companyOf(row) || row.name || "No name";
 };
+/** Somebody's own name: the one the book holds, else the one their address or their profile spells out. An address or a mailbox's word ("info", "mailbox") held as a name is none. */
+const personOf = (row: { name: string | null; email: string | null; linkedinUrl?: string | null }): string | null => {
+  const name = row.name?.includes("@") || MAILBOX.has(row.name?.trim().toLowerCase() ?? "") ? null : row.name;
+  return (name ? properCase(name) : null) || nameInEmail(row.email ?? row.name) || nameInLinkedin(row.linkedinUrl);
+};
+/**
+ * The company a row shows: the one the book holds, unless it only repeats the provider of a personal mailbox
+ * ("mailbox" for somebody@mailbox.org). Nobody's name and no company: the domain of a company's address.
+ */
+export function companyOf(row: { name: string | null; email: string | null; company?: string | null; linkedinUrl?: string | null }): string | null {
+  const host = row.email?.trim().toLowerCase().split("@")[1] ?? "";
+  const business = host !== "" && emailKindOf(row.email!) === "business";
+  const company = row.company?.trim() || null;
+  if (!company) return business && !personOf(row) ? host : null;
+  return host && !business && [host, host.split(".")[0]].includes(company.toLowerCase()) ? null : company;
+}
 /** A name a profile's address spells out ("/in/marie-dupont-4a1b2c3" is Marie Dupont); a handle in one word ("/in/mdupont") names nobody. */
 function nameInLinkedin(url: string | null | undefined): string | null {
   let slug = /linkedin\.com\/in\/([^/?#]+)/i.exec(url ?? "")?.[1] ?? "";
@@ -129,7 +144,7 @@ export function nameInEmail(email: string | null): string | null {
   if (parts.length < 2 || parts.length > 3 || !parts.every((p) => /^\p{L}{2,}$/u.test(p)) || parts.some((p) => MAILBOX.has(p.toLowerCase()))) return null;
   return parts.map((p) => p[0]!.toUpperCase() + p.slice(1).toLowerCase()).join(" ");
 }
-const MAILBOX = new Set(["hello", "contact", "info", "team", "sales", "support", "admin", "office", "mail", "no", "reply", "noreply", "billing", "hr", "jobs", "press", "the", "bonjour", "equipe"]);
+const MAILBOX = new Set(["mailbox", "hello", "contact", "info", "team", "sales", "support", "admin", "office", "mail", "no", "reply", "noreply", "billing", "hr", "jobs", "press", "the", "bonjour", "equipe"]);
 const properCase = (name: string) => name.replace(/\p{Lu}{3,}/gu, (w) => w[0] + w.slice(1).toLowerCase());
 export const ownerView = (owners: readonly Owner[], key: string | null | undefined): OwnerView | null => {
   const o = key ? owners.find((x) => x.key === key) : undefined;
@@ -198,7 +213,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     return {
       key: row.key,
       name: nameOf(row),
-      sub: row.company || row.role || (row.name ? row.email : null) || null,
+      sub: companyOf(row) || row.role || (personOf(row) ? row.email : null) || null,
       score: Math.round(row.score.total),
       amount: c.proposal ? proposalAmount(c.proposal) : money > 0 ? eur(money) : null,
       proposal: c.proposal !== null,
@@ -223,7 +238,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
   };
   const broken = brokenOf(book, cfg, now);
   const owning = new Set(all.map((c) => c.owner));
-  const found = (row: PipelineRow): FoundView => ({ key: row.key, name: nameOf(row), detail: [row.company, words.why(row.why)].filter(Boolean).join(" · ") });
+  const found = (row: PipelineRow): FoundView => ({ key: row.key, name: nameOf(row), detail: [companyOf(row), words.why(row.why)].filter(Boolean).join(" · ") });
 
   return {
     at: now.toISOString(),

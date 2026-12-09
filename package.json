@@ -7,8 +7,8 @@
     "check": "node scripts/check-design.ts && tsc --noEmit && pnpm --filter app typecheck && pnpm --filter site typecheck && pnpm --filter mcp typecheck",
     "test": "node --test --test-concurrency=4 'packages/*/test/**/*.test.ts' 'apps/mcp/test/*.test.ts' 'kit/**/*.test.*' && node kit/check-secrets.cjs && pnpm --filter site test",
     "db:local": "sh scripts/local-db.sh",
-    "cli": "node --env-file-if-exists=.env packages/core/src/cli.ts",
-    "demo": "node --env-file-if-exists=.env instances/demo/story.ts",
+    "cli": "node packages/core/src/cli.ts",
+    "demo": "node instances/demo/story.ts",
     "dev": "pnpm --filter app dev",
     "build": "pnpm --filter app build"
   },

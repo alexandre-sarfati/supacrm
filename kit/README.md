@@ -91,7 +91,7 @@ read by code, never their words: the table is `record.md`.
 | Symptom | Cause | Fix |
 |---|---|---|
 | A mailbox search returns nothing from outside senders, or `omittedContent` / `DATA_PROTECTION_POLICY` | Google's remote Gmail MCP withholds every thread with an outside sender from a client without form elicitation | use the local `gmail` server only (`mcp/gmail.cjs`); the doctor's line "gmail reads outside mail" proves it |
-| A send answers `SENT BUT NOT LOGGED` | the book did not answer | nothing: the line is in `outbox.jsonl` and leaves at the next gmail call or run; the doctor is red while a line the book refuses stays there |
+| A send answers `SENT BUT NOT LOGGED` | the book did not answer | nothing: the line is in `outbox.jsonl` and leaves at the next gmail call or run; the doctor is red while a line waits that the book did not answer for, and warns with the refusal for a line the book refuses as written (never sent again as it is: log it by hand, delete its line) |
 | A draft is refused "signature must be one of: none" | the instance json holds no `signatures` for this member (`members.<member>.signatures`) | `INSTALL.md`, step 3 |
 | REVIEW keeps naming an accountant or a supplier | they are a recipient like any other | `node review.cjs skip <address> "<why>"` |
 | The doctor says "book health" answers 404 or 405 | the book's host does not serve `GET /health` yet | a warning only: the run goes on |

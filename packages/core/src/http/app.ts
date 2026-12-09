@@ -64,7 +64,7 @@ import { challenge, CORS, json, oauth, originOf, resourceOf } from "./oauth.ts";
 import { allowed, lastGood, redis, touched } from "./redis.ts";
 import { DOOR_CALLS, ipOf, loginAt, login, localPath } from "./login.ts";
 import { BLIND, esc, shell } from "./pages.ts";
-import { embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
+import { cookiesOver, embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
 import { approve } from "./approve.ts";
 import { measure, mcpClientOf } from "./measure.ts";
 
@@ -432,7 +432,9 @@ function oldPersonRef(path: string): string | null {
   }
 }
 
-export async function handle(req: Request, d: Db = db()): Promise<Response> {
+export const handle = async (req: Request, d: Db = db()): Promise<Response> => cookiesOver(req, await answer(req, d));
+
+async function answer(req: Request, d: Db): Promise<Response> {
   try {
     const url = new URL(req.url);
     const path = url.pathname;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // THE OPERATOR'S COMMANDS, against the database `DATABASE_URL` names (a laptop's Postgres or the hosted one: the same
 // code). A workspace is named by its slug. What a founder's assistant does goes through `/mcp`, never through here.
+import "./dotenv.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { closeDb, createKey, createWorkspace, db, keys, migrate, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
 import { ask } from "./book/detail.ts";
@@ -36,6 +37,27 @@ const fail = (text: string): never => {
   process.stderr.write(`${text}\n`);
   process.exit(1);
 };
+
+// A FIRST RUN'S MISTAKES ARE ANSWERED IN ONE LINE that says what to do, never a stack: no address, nothing answering
+// there, a user or a database Postgres does not have, a command run before `migrate`. Anything else is shown whole.
+const SETUP: Record<string, string> = {
+  ECONNREFUSED: "No Postgres answers at the address DATABASE_URL names",
+  ENOTFOUND: "No Postgres answers at the address DATABASE_URL names",
+  "28000": "Postgres does not know the user DATABASE_URL names",
+  "28P01": "Postgres refused the password DATABASE_URL names",
+  "3D000": "The database DATABASE_URL names does not exist yet (`pnpm db:local` makes it)",
+  "42P01": "The tables are not there yet: run `pnpm cli migrate` first",
+};
+if (!process.env.DATABASE_URL) fail(`DATABASE_URL is not set: \`cp .env.example .env\`, then put your Postgres address in it (README, "Self-host").`);
+process.on("uncaughtException", (err) => {
+  const hint = SETUP[(err as { code?: string }).code ?? ""];
+  if (!hint) console.error(err);
+  else {
+    const at = URL.parse(process.env.DATABASE_URL ?? "");
+    process.stderr.write(`${hint}.\nDATABASE_URL is ${at ? `${at.protocol}//${at.username ? `${at.username}@` : ""}${at.host}${at.pathname}` : "not an address"} (set in \`.env\`; README, "Self-host").\n`);
+  }
+  process.exit(1);
+});
 
 const d = db();
 const slug = args[0] ?? "";

@@ -157,6 +157,15 @@ describe("one person across sources", () => {
 });
 
 describe("what was done", () => {
+  it("a line logged with no words takes them when the same outside event is read with them", async () => {
+    const { store, write, key } = await book();
+    // Logged at the send with no words, then read in the mailbox with them: one line, which now says them.
+    await write({ person: "shop:a1", done: { channel: "email", outcome: "sent", at: "2026-12-02T10:00:00Z", externalId: "gmail:blank" } });
+    const read = { channel: "email", outcome: "sent", note: 'Subject "Your export": "Here is the file"', at: "2026-12-02T10:00:00Z", externalId: "gmail:blank", collected: true } as const;
+    assert.equal((await write({ person: "shop:a1", done: read })).alreadyLogged, 1);
+    await write({ person: "shop:a1", done: read });
+    assert.deepEqual((await store.touches(await key("shop:a1"))).filter((t) => t.external_id === "gmail:blank").map((t) => [t.note, t.by]), [['Subject "Your export": "Here is the file"', "agent"]]);
+  });
   it("the same outside event, or the same thing at the same moment, is one line", async () => {
     const { store, write, key } = await book();
     const done = { channel: "email", outcome: "sent", note: "Asked what stopped them", at: "2026-12-02T09:00:00Z", externalId: "gmail:abc" } as const;
@@ -707,10 +716,12 @@ describe("what the night's assistants could not do (owner, 8 Dec)", () => {
 
   it("a wrong value inside `done` or `correct` is named by its field, one line or several", () => {
     const input = z.object(logInput);
-    const said = (args: unknown) => input.safeParse(args).error?.issues.map((i) => i.message).join(" ") ?? "";
-    assert.match(said({ done: { channel: "fax", outcome: "sent" } }), /^channel: Invalid option: expected one of "email"/);
-    assert.match(said({ done: [{ channel: "email", outcome: "sent" }, { channel: "email", outcome: "planned" }] }), /^1\.outcome: /);
-    assert.match(said({ correct: { note: "x" } }), /^line: /);
+    const said = (args: unknown) => input.safeParse(args).error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(" ") ?? "";
+    assert.match(said({ done: { channel: "fax", outcome: "sent" } }), /^done\.0\.channel: Invalid option: expected one of "email"/);
+    assert.match(said({ done: [{ channel: "email", outcome: "sent" }, { channel: "email", outcome: "planned" }] }), /^done\.1\.outcome: /);
+    assert.match(said({ correct: { note: "x" } }), /^correct\.0\.line: /);
+    assert.match(said({ done: { channel: "email", outcome: "sent", at: "soon" } }), /^done\.0\.at: a day .* or a moment/);
+    assert.equal(input.safeParse({ done: { channel: "email", outcome: "sent", at: "2026-12-09" }, signal: { kind: "wrote_to_us", at: "2026-12-09T14:00:00+01:00" } }).success, true);
   });
 });
 

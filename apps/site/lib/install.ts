@@ -1,9 +1,27 @@
-import { MCP_URL, PRODUCT_NAME, SITE_URL } from "@/lib/site";
+import { MCP_URL, PRODUCT_NAME, REPO_URL, SITE_URL } from "@/lib/site";
 
 // HOW AN ASSISTANT GETS SUPACRM. One setup line for every assistant (`SETUP_LINE`): pasted in a new chat, the assistant
 // reads llms.txt and adds supacrm itself, or tells you the two clicks only you can make. Then, per assistant, the exact
 // line to add it by hand. Read by the setup window (components/home/setup.tsx), the docs and llms.txt, so the three
 // always say the same thing. Every way signs in with OAuth: a sign-in page opens on first use, no key to paste.
+/**
+ * RUNNING IT YOURSELF: the lines of the README's "Self-host in a minute", without their comments. The README is where a
+ * stranger follows them, so a test holds the two to the same lines and each command to one that exists.
+ */
+export const SELF_HOST = [
+  `git clone ${REPO_URL} && cd ${PRODUCT_NAME}`,
+  "pnpm install",
+  "docker compose up -d postgres",
+  "cp .env.example .env",
+  "pnpm cli migrate",
+  "pnpm cli workspace demo --from instances/demo",
+  "pnpm demo",
+  "pnpm cli key demo alexandre",
+  "pnpm dev",
+].join("\n");
+/** Where a copy somebody runs serves the two tools. */
+export const SELF_HOST_MCP = "http://localhost:3405/mcp";
+
 export const SETUP_LINE = `set up ${PRODUCT_NAME} - ${SITE_URL}/llms.txt`;
 
 export type Assistant = {

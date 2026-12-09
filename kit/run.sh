@@ -120,7 +120,8 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
       node "$KIT/review.cjs" review > "$log.review" 2>&1 || echo "REVIEW failed: $(tail -1 "$log.review")" >> "$log.review"
     fi
     # 5. The session, only for what needs judgment (hourly.md): a finding a rule cannot settle, a reply to read, the
-    #    day's sweep. Nothing of the three: no session.
+    #    day's sweep. Nothing of the three: no session. It loads the run's own MCP servers only (names.cjs, sessionServers):
+    #    every other server of the founder's config adds tool schemas a model's provider may refuse, and nothing a run may call.
     local judge replied
     judge="$(node -e 'const f = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).findings ?? []; console.log(f.filter(x => x.fixBy === "steward" && x.kind !== "no_brief").length)' "$STATE/findings.json" 2>/dev/null || echo 0)"
     replied="$(grep -c '^REPLIED ' "$log.plan" 2>/dev/null)"
@@ -128,7 +129,7 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
       session=ran
       touch "$log.session-start"
       KIT_SESSION_START="$(date +%s)"
-      omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title \
+      omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title --only-mcp "$KIT_SESSION_MCP" \
         --model "$LEAD_MODEL" --hook "$KIT/guard.ts" --max-time "$RUN_TIME" \
         "Unattended run, mode: $mode. Local time ($KIT_TZ): $(TZ="$KIT_TZ" date '+%A %F %H:%M'). First run of the day: $sweep.${KIT_NOTE:+ Note for this run only: $KIT_NOTE} State folder: $STATE. The book's tools: 'ask' is $KIT_ASK and 'log' is $KIT_LOG, on the MCP server $KIT_SERVER.${KIT_CALL_SERVER:+ The call tool: 'prep' is $KIT_CALL_PREP, on the MCP server $KIT_CALL_SERVER; its calls are read from the book.} The instance file (who the founder sells to, his offers and signatures): '$INSTANCE_MD'. Your limits: this session is stopped at $RUN_TIME (omp --max-time), finished or not; five people at most and three questions to the founder at most this run; what is left waits for the next hour. Read '$KIT/SKILL.md' and '$KIT/hourly.md' in full, then do exactly what hourly.md says for this mode, and nothing else. Yours this hour: $judge finding(s) of $STATE/findings.json with fixBy steward (its summary: $log.review); $replied repl(ies), the lines starting REPLIED in $log.plan; the day's sweep: $sweep. Write no report and no file for the founder: a question for him is 'node $KIT/next.cjs --ask', a fact he should know is 'node $KIT/next.cjs --info', a broken setup is 'node $KIT/next.cjs --issue'." \
         > "$log.jsonl" 2> "$log.err"

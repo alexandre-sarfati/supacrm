@@ -130,13 +130,16 @@ async function flushOutbox(send = log) {
 /**
  * Logs to the book now; on failure the log goes to the outbox and the answer says so. The outbox is flushed first,
  * so an older log never lands after a newer one. `what` names the action for whoever reads the outbox.
+ * `keepRefused: false`: a log the book refuses in words is not kept (it would never pass as it is); the caller, who
+ * can still log it right, gets the refusal (`refused`).
  */
-async function logOrKeep(args, what, send = log) {
+async function logOrKeep(args, what, send = log, keepRefused = true) {
 	const earlier = await flushOutbox(send);
 	try {
 		const answer = await send(args);
 		return { logged: true, answer, ...(earlier.sent ? { outboxSentNow: earlier.sent } : {}), ...(earlier.left ? { outboxStillWaiting: earlier.left } : {}) };
 	} catch (e) {
+		if (e.toolError && !keepRefused) return { logged: false, refused: true, error: String(e.message).slice(0, 300) };
 		writeOutbox([...readOutbox(), { at: new Date().toISOString(), what, args, tries: 1, lastError: String(e.message).slice(0, 300), ...(e.toolError ? { refused: true } : {}) }]);
 		return { logged: false, error: String(e.message).slice(0, 300), outbox: OUTBOX() };
 	}

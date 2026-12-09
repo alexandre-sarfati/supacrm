@@ -71,7 +71,9 @@ goes through `mcp-remote`), then OMP in `~/.omp/agent/mcp.json`:
 { "mcpServers": { "supacrm": { "type": "http", "url": "https://mcp.supacrm.ai/mcp" } } }
 ```
 
-A local agent can use a personal key instead: `Authorization: Bearer bk_…` (`pnpm cli key <workspace> <member>`).
+On a copy you run yourself, an assistant signs in the same way: add `http://localhost:3405/mcp`, and the page it
+opens takes your personal key (`pnpm cli key <workspace> <member>`). A client that cannot open a page sends the key
+itself: `Authorization: Bearer bk_…`.
 Two tools: `supacrm_ask` reads (one person and everything said with them, who wrote lately, a read-only SELECT);
 `supacrm_log` appends about one person (`signal`, `facts`, `brief`, `done`, `correct`, `next` (a reminder you set),
 `support`), signed and idempotent. Ask your assistant: *"who is Maya, and what did she say last?"*
@@ -98,7 +100,7 @@ docker compose exec supacrm pnpm -s cli key demo alexandre   # a personal key, s
 ```
 
 The board is on `http://localhost:3405/login` (type the key) and the two tools on `http://localhost:3405/mcp`
-(`Authorization: Bearer <key>`). The data lives in the named volume `book`; `docker compose down -v` removes it all.
+(`Authorization: Bearer <key>`; [check it from a terminal](#check-it-from-a-terminal)). The data lives in the named volume `book`; `docker compose down -v` removes it all.
 A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d`. Anywhere but a laptop, set your own
 `SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
 
@@ -129,7 +131,7 @@ You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
 pnpm install
-docker compose up -d postgres                   # Postgres on localhost:5432 (or your own: `pnpm db:local`)
+docker compose up -d postgres                   # Postgres on localhost:5432, with the database `book`
 cp .env.example .env                            # DATABASE_URL and SECRETS_KEY; `pnpm cli` and `pnpm dev` read it
 pnpm cli migrate
 pnpm cli workspace demo --from instances/demo   # an invented workspace, two members
@@ -146,8 +148,28 @@ who anyone is. Your own workspace: copy `instances/example/` outside the repo, f
 (owners, catalogue, sources), then `pnpm cli workspace <slug> --from <that folder>`.
 
 From a clean checkout with a fresh Postgres, migrate, workspace, demo and key take a few seconds; `pnpm install`
-is most of the minute. Port
-5432 already taken by another Postgres? `PG_PORT=5439 docker compose up -d postgres`, and the same port in `.env`.
+is most of the minute.
+
+- **A Postgres of your own instead of Docker's:** skip the `docker compose` line and run `pnpm db:local` (it makes
+  the database `book`; another port is `PGPORT=5433 pnpm db:local`). It prints a `DATABASE_URL=…` line: put it in
+  `.env` in place of the one there, which names the user `postgres` of the Docker image.
+- **Port 5432 already taken:** `PG_PORT=5439 docker compose up -d postgres`, and the same port in `.env`.
+- **A command that fails** says in one line what is missing (no Postgres at that address, no such user or database,
+  `migrate` not run yet) and the `DATABASE_URL` it read.
+
+### Check it from a terminal
+
+The two tools answer plain JSON-RPC over HTTP, with the key from `pnpm cli key`. Both `accept` values are required:
+
+```bash
+KEY=bk_…   # the key you were shown
+call() { curl -s http://localhost:3405/mcp -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":$1}"; }
+call '{"name":"supacrm_ask","arguments":{"person":"Sara"}}'
+call '{"name":"supacrm_log","arguments":{"person":"Sara","done":{"channel":"call","outcome":"talked","note":"Wants a proposal"}}}'
+```
+
+The second answers `"ok":true`, and Sara's row on `/pipeline` says you called her.
 
 ## Architecture
 

@@ -23,7 +23,7 @@ import { isDisposableEmail } from "@gtmsync/rules";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { googleButton, googleSignIn, noNonce } from "./google.ts";
 import { mailOn, sendMail } from "./mail.ts";
-import { originOf } from "./oauth.ts";
+import { mailedOrigin } from "./oauth.ts";
 import { BOOK, esc, PITCH, shell } from "./pages.ts";
 import { allowed } from "./redis.ts";
 import { cookieOf, noCookie, opened, sessionCookie, signed } from "./session.ts";
@@ -273,7 +273,7 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
       const sent = await sendMail({
         to: email,
         subject: `Your ${PRODUCT.title} sign-in link`,
-        text: `Hello,\n\nHere is your sign-in link for ${PRODUCT.title}:\n\n${originOf(req)}/login/email/${token}\n\nIt works once, for the next 15 minutes.\n\nYou didn't ask for it? Ignore this email. Nobody gets in without the link.\n\n${PRODUCT.title}\nThe CRM that fills itself. Just ask your AI.\n`,
+        text: `Hello,\n\nHere is your sign-in link for ${PRODUCT.title}:\n\n${mailedOrigin(req)}/login/email/${token}\n\nIt works once, for the next 15 minutes.\n\nYou didn't ask for it? Ignore this email. Nobody gets in without the link.\n\n${PRODUCT.title}\nThe CRM that fills itself. Just ask your AI.\n`,
       });
       if (!sent) return shell("The email didn\u2019t leave", `<h1>The email <em>didn\u2019t leave.</em></h1><p>Our side, not yours. Try again in a minute${googleButton(req, next) ? ", or continue with Google" : ""}.</p><p><a class="go" href="${esc(loginAt(next))}">Try again</a></p>`, 502);
     }

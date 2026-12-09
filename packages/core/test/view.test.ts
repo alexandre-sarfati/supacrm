@@ -12,7 +12,7 @@ import { boardQuery, boardView } from "../src/view/board.ts";
 import type { BoardView } from "../src/view/board.ts";
 import { personView } from "../src/view/person.ts";
 import { supportView } from "../src/view/support.ts";
-import { nameOf } from "../src/view/board.ts";
+import { companyOf, nameOf } from "../src/view/board.ts";
 import { firstSentence, gistOf, textWithoutIds, voiceOf, withoutIds, waitedWords, withoutChannel } from "../src/view/words.ts";
 import { agoShort, boardOrder, dueWords, headOf, href, plannedWords, waitingWords, whoseFilter } from "../src/web/page.ts";
 import { productLines } from "../src/http/app.ts";
@@ -84,8 +84,46 @@ async function supportBook() {
 describe("a name nobody typed", () => {
   it("is read from what their addresses spell out, a mailbox's first, then their profile's", () => {
     assert.equal(nameOf({ name: null, email: "hello@acme.example", linkedinUrl: "https://www.linkedin.com/in/marie-dupont-4a1b2c3" }), "Marie Dupont");
-    assert.equal(nameOf({ name: null, email: "hello@acme.example", linkedinUrl: "https://www.linkedin.com/in/mdupont", company: "Acme" }), "Acme");
+    assert.equal(nameOf({ name: null, email: "hello@acme.example", linkedinUrl: "https://www.linkedin.com/in/mdupont", company: "Acme" }), "hello@acme.example");
     assert.equal(nameOf({ name: null, email: "marie.dupont@acme.example", linkedinUrl: "https://www.linkedin.com/in/md-1" }), "Marie Dupont");
+  });
+  it("is their address, never a mailbox's word or the mail provider taken for a company", () => {
+    // A signup with no name, on a personal mailbox whose provider the feed gave as the company.
+    const signup = { name: null, email: "zed@mailbox.org", company: "mailbox" };
+    assert.equal(nameOf(signup), "zed@mailbox.org");
+    assert.equal(companyOf(signup), null);
+    for (const word of ["mailbox", "info", "contact", "hello", "admin", "team", "sales", "support", "office"]) {
+      assert.equal(nameOf({ name: word, email: `${word}@atelier.example`, company: null }), `${word}@atelier.example`);
+      assert.equal(nameOf({ name: null, email: `${word}@atelier.example`, company: "Atelier Onze" }), `${word}@atelier.example`);
+    }
+    assert.equal(companyOf({ name: "info", email: "info@atelier.example", company: null }), "atelier.example", "nobody's name: the company is the address's domain");
+    assert.equal(companyOf({ name: null, email: "info@gmail.com", company: null }), null);
+    assert.equal(companyOf({ name: null, email: "zed@gmail.com", company: "Atelier Onze" }), "Atelier Onze", "a company the book holds stays");
+    assert.equal(companyOf({ name: "Zed Okoro", email: "zed@atelier.example", company: null }), null);
+  });
+});
+
+describe("a WhatsApp line", () => {
+  const said = (outcome: "sent" | "replied", note: string) => voiceOf({ channel: "whatsapp", outcome, note }, "Zed", outcome === "sent" ? "us" : "them");
+  it("reads as the message itself, whoever wrote and wherever", () => {
+    assert.deepEqual(said("sent", 'The founder wrote in the group Zed and the long-named Ours team: "bon courage"'), { act: "You wrote to Zed on WhatsApp", quote: "bon courage", quoted: true });
+    assert.deepEqual(said("sent", 'A teammate wrote in the group Zed x Ours: "On regarde"'), { act: "You wrote to Zed on WhatsApp", quote: "On regarde", quoted: true });
+    assert.deepEqual(said("replied", 'They wrote, a voice note: "Je te rappelle ce soir"'), { act: "Zed wrote on WhatsApp", quote: "Je te rappelle ce soir", quoted: true });
+    assert.deepEqual(said("replied", 'They wrote: "il a dit "non" hier"'), { act: "Zed wrote on WhatsApp", quote: 'il a dit "non" hier', quoted: true });
+    assert.equal(gistOf('The founder wrote in the group Zed x Ours: "bon courage"'), '"bon courage"');
+    // As the collector writes it now: the words first, what kind and where after.
+    assert.deepEqual(said("sent", '"bon courage" (group Zed x Ours)'), { act: "You wrote to Zed on WhatsApp", quote: "bon courage", quoted: true });
+    assert.deepEqual(said("replied", '"Je te rappelle ce soir" (voice note, group Zed x Ours, teammate)'), { act: "Zed wrote on WhatsApp", quote: "Je te rappelle ce soir", quoted: true });
+  });
+  it("a collected mail reads as its first words, else its subject, never both in one quote", () => {
+    const mail = (note: string) => voiceOf({ channel: "email", outcome: "sent", note }, "Zed", "us").quote;
+    assert.equal(mail('Subject "Your export": "Here is the file, tell me"; mailbox sam@ours.example'), "Here is the file, tell me");
+    assert.equal(mail('Subject "Your export"'), "Your export");
+  });
+  it("names a picture or a voice note with no words as a fact, and quotes nothing when nothing was said", () => {
+    assert.deepEqual(said("replied", "They wrote in the group Zed x Ours, an image"), { act: "Zed wrote on WhatsApp", quote: "An image", quoted: false });
+    assert.deepEqual(said("replied", "A voice note (group Zed x Ours)"), { act: "Zed wrote on WhatsApp", quote: "A voice note", quoted: false });
+    assert.equal(said("sent", "The founder wrote in the group Zed x Ours").quote, null);
   });
 });
 
@@ -348,6 +386,10 @@ describe("a line beside its channel's chip", () => {
     assert.equal(withoutChannel("Call back Hugo about the export", "call"), "Call back Hugo about the export");
     assert.equal(withoutChannel("WhatsApp: tell David", "email"), "WhatsApp: tell David");
     assert.equal(withoutChannel("Email:", "email"), "Email:");
+    // A sequence's own label is an assistant's bookkeeping: the reminder is what to do.
+    assert.equal(withoutChannel("Touch 2 (value): Check Zed's reply in 'Zed x Ours'; if silent, call.", "whatsapp"), "Check Zed's reply in 'Zed x Ours'; if silent, call.");
+    assert.equal(withoutChannel("Touch 3: Email: send the price", "email"), "Send the price");
+    assert.equal(withoutChannel("Touch base with Zed", "call"), "Touch base with Zed");
   });
 
   it("says a wait in hours under two working days, then in working days", () => {

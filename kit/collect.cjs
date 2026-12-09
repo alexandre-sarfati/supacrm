@@ -91,7 +91,7 @@ const words = (text, n = 12) => { const w = String(text ?? "").replace(/\s+/g, "
 const QUOTED_INLINE = /\s(?:On|Le|Am|El|Il)\s(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|lun|mar|mer|jeu|ven|sam|dim)[a-zé]*\.?,?\s\d|\d{1,2}[\s./]\S+\.?\s\d{4})[^]*$/;
 /** The first words of a mail's own text: not the history a client quotes under it, not a reader's own marks. */
 const mailWords = text => words(gmail.trimQuoted(String(text ?? "")).replace(/\[(quoted history trimmed|no text|cut:)[^\]]*\]/g, " ").replace(/\s+/g, " ").replace(QUOTED_INLINE, ""));
-/** Mail: its subject, the first words of what was written, and the campaign mailbox it went through; LinkedIn: the first words; WhatsApp: who wrote, and where. */
+/** Mail: its subject, the first words of what was written, and the campaign mailbox it went through; LinkedIn and WhatsApp: the first words. */
 function gist(channel, e) {
 	if (e.note) return e.note;
 	if (channel === "gmail" || channel === "campaigns") return [[e.subject && `Subject "${String(e.subject).replace(/\s+/g, " ").trim().slice(0, 90)}"`, mailWords(e.preview)].filter(Boolean).join(": "), e.mailbox && `mailbox ${e.mailbox}`].filter(Boolean).join("; ");
@@ -101,9 +101,9 @@ function gist(channel, e) {
 }
 
 /**
- * WhatsApp: who wrote and where, then the first 12 words of what was said, as it was said (their language, never
- * rewritten): `They wrote: "…"`. A voice note gives its transcript's first words; a picture or a file with no caption
- * is named ("They wrote, an image"). The whole text never leaves this Mac.
+ * WhatsApp: the message itself, its first 12 words as they were said (their language, never rewritten): `"…"`. Who
+ * wrote is the line's outcome, never a sentence. What kind and where follow in brackets: `"…" (voice note, group
+ * Acme x Ours)`. A picture or a file with no caption is named ("An image"). The whole text never leaves this Mac.
  */
 function whatsappGist(e) {
 	const group = /^\[group ([^\]]*?)(, teammate)?\]\s*/.exec(e.text ?? "");
@@ -111,9 +111,11 @@ function whatsappGist(e) {
 	const voice = /^\[voice note[^\]]*\]\s*/.exec(said);
 	const media = voice ? null : /^\[(image|video|document|sticker)[^\]]*\]\s*/.exec(said);
 	said = said.slice((voice ?? media)?.[0].length ?? 0);
-	const head = `${e.out ? (group?.[2] ? "A teammate wrote" : "The founder wrote") : "They wrote"}${group ? ` in the group ${group[1]}` : ""}${voice ? ", a voice note" : media ? `, ${media[1] === "image" ? "an image" : `a ${media[1]}`}` : ""}`;
 	const first = words(said);
-	return first ? `${head}: ${first}` : head;
+	const kind = voice ? "voice note" : media ? media[1] : "";
+	const tail = [first && voice && kind, group && `group ${group[1]}${group[2] ?? ""}`].filter(Boolean).join(", ");
+	const head = first || (kind && `${kind === "image" ? "An" : "A"} ${kind}`);
+	return [head, tail && `(${tail})`].filter(Boolean).join(" ");
 }
 
 // ---- a booking notice in the mailbox: a meeting on a calendar this kit does not read (another founder's)

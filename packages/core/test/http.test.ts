@@ -142,7 +142,7 @@ describe("over HTTP", () => {
     assert.equal(textWithoutIds("One follow-up in thread 1a23c6a45eb23b71 if no answer (thread 1a23c6a45eb23b71), send the draft r-110077712345 today"), "One follow-up if no answer, send the draft today");
     assert.equal(textWithoutIds("Check Gmail thread 1a23c6a2d886b46f for his answer."), "Check Gmail for his answer.");
     assert.equal(nameOf({ name: null, email: "marie.dupont@atelier.example" }), "Marie Dupont");
-    assert.equal(nameOf({ name: "hello@atelier.example", email: "hello@atelier.example", company: "Atelier Onze" }), "Atelier Onze");
+    assert.equal(nameOf({ name: "hello@atelier.example", email: "hello@atelier.example", company: "Atelier Onze" }), "hello@atelier.example");
     assert.equal(nameOf({ name: null, email: "j.smith42@atelier.example" }), "j.smith42@atelier.example");
     assert.equal(textWithoutIds("Setting up for Klose (thread 1a23c6a45eb23b71, message 1a23c6a45eb23b72)"), "Setting up for Klose");
     assert.equal(textWithoutIds("Booked a call on 7 Dec (Booked 2026-12-08 11:30 Europe/Paris with Alex (outreach, cal.com booking 8EDown3mkSTX1G7KFbofV6))"), "Booked a call on 7 Dec (Booked 8 Dec, 11:30 with Alex (outreach))");

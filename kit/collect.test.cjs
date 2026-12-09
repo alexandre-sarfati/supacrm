@@ -52,15 +52,15 @@ test("a thread of the followed member's campaign mailbox is his, a thread of thi
 	} finally { global.fetch = real; }
 });
 
-test("a WhatsApp line says who wrote, where, and the first words said, never the whole text", () => {
+test("a WhatsApp line is the first words said, then what kind and where, never who wrote nor the whole text", () => {
 	const long = "Salut Ada, est-ce que ton API peut envoyer des messages depuis mon appli à moi sans passer par la tienne";
-	assert.equal(whatsappGist({ out: false, text: long }), 'They wrote: "Salut Ada, est-ce que ton API peut envoyer des messages depuis mon…"');
-	assert.equal(whatsappGist({ out: true, text: "Oui, je te montre demain" }), 'The founder wrote: "Oui, je te montre demain"');
-	assert.equal(whatsappGist({ out: true, text: "[group Acme x Ours, teammate] On regarde" }), 'A teammate wrote in the group Acme x Ours: "On regarde"');
-	assert.equal(whatsappGist({ out: false, text: "[voice note] Je te rappelle ce soir" }), 'They wrote, a voice note: "Je te rappelle ce soir"');
-	assert.equal(whatsappGist({ out: false, text: "[voice note, not transcribed]" }), "They wrote, a voice note");
-	assert.equal(whatsappGist({ out: false, text: "[image IMG_1.jpg]" }), "They wrote, an image");
-	assert.equal(whatsappGist({ out: false, text: "" }), "They wrote");
+	assert.equal(whatsappGist({ out: false, text: long }), '"Salut Ada, est-ce que ton API peut envoyer des messages depuis mon…"');
+	assert.equal(whatsappGist({ out: true, text: "Oui, je te montre demain" }), '"Oui, je te montre demain"');
+	assert.equal(whatsappGist({ out: true, text: "[group Acme x Ours, teammate] On regarde" }), '"On regarde" (group Acme x Ours, teammate)');
+	assert.equal(whatsappGist({ out: false, text: "[voice note] Je te rappelle ce soir" }), '"Je te rappelle ce soir" (voice note)');
+	assert.equal(whatsappGist({ out: false, text: "[voice note, not transcribed]" }), "A voice note");
+	assert.equal(whatsappGist({ out: false, text: "[image IMG_1.jpg]" }), "An image");
+	assert.equal(whatsappGist({ out: false, text: "" }), "");
 });
 
 test("a mail line says its subject and the first words written, ours or theirs, without the history quoted under them", () => {

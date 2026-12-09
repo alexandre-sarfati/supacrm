@@ -104,8 +104,14 @@ function callTool() {
 	return c;
 }
 
+/** The MCP servers an unattended session loads, and no other of the assistant's config (run.sh, --only-mcp): the book,
+ *  the mailbox, WhatsApp, the calendar, the call tool. The guard (guard.ts) names the tools of each that a run may call. */
+function sessionServers() {
+	return [names.server, "gmail", "whatsapp", "calcom", ...(callTool() ? [callTool().mcp] : [])];
+}
+
 const names = {
-	name, profile, state, instance, instanceFile, member, founders, team, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
+	name, profile, state, sessionServers, instance, instanceFile, member, founders, team, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
 	/** The book's key in the assistant's MCP config: KIT_SERVER, else the public name. */
 	server: process.env.KIT_SERVER || tool,
 	ask: process.env.KIT_ASK || `${tool}_ask`,
@@ -125,6 +131,6 @@ if (require.main === module && process.argv[2] === "bearer") {
 	const i = instance(), c = callTool();
 	const out = { KIT_NAME: name, KIT_PROFILE: profile, KIT_INSTANCE: instanceFile(), KIT_SERVER: names.server, KIT_ASK: names.ask, KIT_LOG: names.log, KIT_STATE: state, KIT_TOKENS: names.tokens, KIT_LABEL: names.label,
 		KIT_TZ: process.env.KIT_TZ || i.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone, KIT_TITLE: i.title || name,
-		KIT_CALL_SERVER: c?.mcp ?? "", KIT_CALL_PREP: c?.prep ?? "" };
+		KIT_CALL_SERVER: c?.mcp ?? "", KIT_CALL_PREP: c?.prep ?? "", KIT_SESSION_MCP: sessionServers().join(",") };
 	for (const [k, v] of Object.entries(out)) console.log(`export ${k}='${String(v).replace(/'/g, "'\\''")}'`);
 }

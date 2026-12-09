@@ -1,6 +1,7 @@
 // THE DEMO'S BOOK: writes `story.json` into a workspace made from this folder (`pnpm cli workspace demo --from
 // instances/demo`), through `log` like any assistant would, every day counted back from today so the book is always
 // fresh. Run again, it changes nothing: each line carries its own id. Usage: `pnpm demo [slug]` (default `demo`).
+import "../../packages/core/src/dotenv.ts";
 import { readFileSync } from "node:fs";
 import { closeDb, db, Store, workspace } from "../../packages/db/src/index.ts";
 import { log, type LogArgs } from "../../packages/core/src/book/log.ts";

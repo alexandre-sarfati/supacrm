@@ -5,7 +5,7 @@ import { SeoPage } from "@/components/landing/seo-page";
 import { Container } from "@/components/primitives/layout";
 import { CodeBlock } from "@/components/pages/code-block";
 import { DocsToc } from "@/components/pages/docs-toc";
-import { ASSISTANTS, SETUP_LINE } from "@/lib/install";
+import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SETUP_LINE } from "@/lib/install";
 import { BEREACH_PAIRING, channelPage, channelPath, updatedLine } from "@/lib/channel-pages";
 import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, pageMetadata } from "@/lib/pages";
 import { CONTACT, CONTACT_LABEL, ISSUES_URL, LICENSE, LISTINGS, MCP_URL, REPO_PUBLIC, REPO_URL } from "@/lib/site";
@@ -19,7 +19,6 @@ export const metadata: Metadata = pageMetadata(DOCS_PAGE);
 
 const P = "pg-body";
 const A = "pg-a";
-const SELF_HOST = "pnpm install && pnpm db:local\nexport DATABASE_URL=postgres://localhost:5432/book SECRETS_KEY=$(openssl rand -hex 32)\npnpm cli migrate\npnpm cli workspace demo --from instances/demo\npnpm demo\npnpm cli key demo alexandre\npnpm dev";
 const SECTIONS = [
   { id: "paste", label: "Paste one line" },
   { id: "by-hand", label: "Add the MCP by hand" },
@@ -171,9 +170,9 @@ export default function Docs() {
 
             <section id="self-host">
               <h2 className="headline">Run it yourself</h2>
-              <p className={P}>You need Node 24, pnpm 10 and Postgres 15 or newer. From the repo, these make a workspace of six sample people:</p>
-              <CodeBlock code={SELF_HOST} label="In the repo" />
-              <p className={P}>Then point your assistant at localhost:3405/mcp, with the key the last but one line printed.</p>
+              <p className={P}>You need Node 24, pnpm 10 and Docker (or a Postgres 15 or newer of your own). These lines make a workspace of 37 sample people:</p>
+              <CodeBlock code={SELF_HOST} label="In a terminal" />
+              <p className={P}>The last but one line prints your key. Open localhost:3405/login and type it to see everyone. Then add {SELF_HOST_MCP} to your assistant: the page it opens takes the same key.</p>
               <p className={P}>
                 {REPO_PUBLIC ? <>Every step is in the <a href={REPO_URL} className={A}>README</a>.</> : "The repo opens soon; its README holds every step."} Stuck? {REPO_PUBLIC ? <>Open an <a href={ISSUES_URL} className={A}>issue</a>, or contact us through </> : "Contact us through "}<a href={CONTACT} className={A}>{CONTACT_LABEL}</a>. Not sure it fits your team? See <a href={COMPARE_PAGE.page.path} className={A}>how supacrm compares with other CRMs</a>.
               </p>

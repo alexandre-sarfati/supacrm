@@ -9,7 +9,7 @@ Node 24, pnpm 10, a local Postgres 15+ (`docker run -d -p 5432:5432 -e POSTGRES_
 
 ```bash
 pnpm install
-pnpm db:local          # makes `book` and `book_test` on localhost:5432
+pnpm db:local          # makes `book` and `book_test` on localhost:5432 (another port: `PGPORT=5433 pnpm db:local`)
 pnpm check             # TypeScript, the app and the kit's guard
 pnpm test              # node:test against `book_test`, then the kit's tests and its secret check
 ```

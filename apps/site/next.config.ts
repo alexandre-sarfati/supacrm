@@ -7,7 +7,8 @@ import type { NextConfig } from "next";
 // - the security headers on every answer: no MIME sniffing, no framing of the site by another, a short referrer.
 // - /compare/<crm> was one page per CRM until 2026-12-08: each now sends to its part of the one /compare page.
 // - /channels/<tool> was one page per tool until 2026-12-08: each now sends to its part of the one /channels page.
-//   Both leave the page's own share card (/<page>/opengraph-image) alone.
+//   Both leave the page's own share card (/<page>/opengraph-image) alone, and both answer 301 (the owner's rule;
+//   `permanent: true` would answer 308).
 // - devIndicators false: a screen shot in dev is the page and nothing else.
 // - globalNotFound: the 404 is app/global-not-found.tsx, drawn outside the root layout, so no page carries it.
 // - public/'s pictures and mark sheets keep their address across deploys: a browser keeps them an hour, then serves
@@ -41,8 +42,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/compare/:crm((?!opengraph-image)[^/]+)", destination: "/compare#:crm", permanent: true },
-      { source: "/channels/:tool((?!opengraph-image)[^/]+)", destination: "/channels#:tool", permanent: true },
+      { source: "/compare/:crm((?!opengraph-image)[^/]+)", destination: "/compare#:crm", statusCode: 301 },
+      { source: "/channels/:tool((?!opengraph-image)[^/]+)", destination: "/channels#:tool", statusCode: 301 },
     ];
   },
 };

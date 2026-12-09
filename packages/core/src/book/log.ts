@@ -28,18 +28,12 @@ const text = z.string().trim().min(1);
 // A moment, checked as zod checks it, listed with its `format` only (like `day`): zod would also list its own
 // 200-character pattern beside each, a sixth of the tool's whole schema, and it tells an assistant nothing more.
 const moment = z.iso.datetime({ offset: true }).meta({ pattern: undefined });
-/**
- * One line or a list of them. A wrong field inside is said by its own name: zod's union alone says only "Invalid input",
- * so an assistant could not tell which value to change (`done.channel: "fax"`).
- */
+/** A day or a moment, as one string type: a union of the two would publish `anyOf`, which a strict tool-schema compiler counts against the whole session. */
+const when = z.string().refine((v) => day.safeParse(v).success || moment.safeParse(v).success, "a day (`YYYY-MM-DD`) or a moment with its offset (`2026-12-09T14:00:00+01:00`)");
+/** A list of lines, published as one type (a list): a single line given bare is still taken, as a list of one. */
 function oneOrMany<T extends z.ZodRawShape>(shape: T) {
-  return z.union([z.object(shape), z.array(z.object(shape)).min(1).max(DONE_MAX)], {
-    error: (issue) => {
-      if (issue.code !== "invalid_union") return undefined;
-      const errors = issue.errors[Array.isArray(issue.input) ? 1 : 0] ?? [];
-      return errors.map((e) => `${e.path.length ? `${e.path.join(".")}: ` : ""}${e.message}`).join("; ") || undefined;
-    },
-  });
+  type Line = z.output<z.ZodObject<T>>;
+  return z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(z.object(shape)).min(1).max(DONE_MAX)) as unknown as z.ZodType<Line[], z.input<z.ZodObject<T>> | z.input<z.ZodObject<T>>[]>;
 }
 /** How many people one call may add. */
 export const PEOPLE_MAX = 500;
@@ -89,8 +83,8 @@ const correctShape = {
 const doneShape = {
   channel: z.enum(CHANNELS),
   outcome: DONE_OUTCOME,
-  note: text.optional().describe("What was said or what came back, in a line or two, the thing that matters first: the board shows its first sentence. Not for `proposed`: its line is written from `proposal`."),
-  at: z.union([moment, day]).optional().describe("When it happened: a moment, or the day alone; now when left out."),
+  note: text.optional().describe("What was said or what came back, in a line or two, the thing that matters first: the board shows its first sentence. For a message written (`sent`, `replied`): its subject or its first words, as they were written. Not for `proposed`: its line is written from `proposal`."),
+  at: when.optional().describe("When it happened: a moment, or the day alone; now when left out."),
   owner,
   settled: z.literal(true).optional().describe("With outcome `resolved`, when the request carried a debt (`support.owed`): the refund is paid or the promise kept, or the user told them it will not be."),
   externalId: text.optional().describe("The outside event this was read from (`gmail:<message id>`, `calcom:<booking uid>`): logged again with the same id, it changes nothing."),
@@ -129,7 +123,7 @@ export const logInput = {
     .object({
       source: text.optional().describe(`Where it was seen: a connector's name. Left out, it is \`${BY_HAND}\`: the user's own word or conversation.`),
       kind: text.regex(/^[a-z][a-z0-9_]{1,39}$/).describe("What they did, in snake_case. Any kind is kept: `payment` (with `amount` and `currency`), `github_star`, `webinar_attended`, `ticket_opened`, or a kind the workspace's own rules name. `wrote_to_us`: they wrote or spoke to the user directly. `we_reached_out`: the user wrote, called or met them and waits for an answer. `bigger_deal_asked`: they asked, in their own words, for more than the self-serve offer (a quote, several seats, the work done for them); quote them in `detail`."),
-      at: z.union([moment, day]).optional().describe("When they did it: a day or a moment; now when left out."),
+      at: when.optional().describe("When they did it: a day or a moment; now when left out."),
       detail: text.optional().describe("One short line: what it was about."),
       amount: z.number().nonnegative().optional().describe("The money that came with it, in the currency's main unit (490 for 490.00). For a `payment`."),
       currency: z.string().regex(/^[A-Za-z]{3}$/).optional().describe("ISO 4217, with `amount`."),
@@ -140,25 +134,25 @@ export const logInput = {
     .object({
       channel: z.enum(NEXT_CHANNELS),
       due: text.describe("The day it is due: `YYYY-MM-DD`, or the user's own words in English, read in the workspace's time zone (`tomorrow`, `friday`, `next tuesday`, `in 2 weeks`, `end of month`, `15 december`). The answer's `due` says the day it fell on."),
-      what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
+      what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. No label of a sequence before it (\"Touch 2:\", \"Step 3 (value):\"): the user reads this line as it is. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
       reason: z.enum(NEXT_REASONS).optional().describe("Required for a verified customer (paying, by billing and by the product). `support`: answering, fixing or booking again something they asked; they move to the Support tab and off the sales board. `sales`: selling them something (an upgrade, a renewal, a referral)."),
       owner,
     })
     .optional(),
-  done: oneOrMany(doneShape).optional().describe("One thing done, or several in one call."),
-  correct: oneOrMany(correctShape).optional().describe("One past line put right, or several."),
+  done: oneOrMany(doneShape).optional().describe("A list of the things done: one, or several in one call."),
+  correct: oneOrMany(correctShape).optional().describe("A list of the past lines put right: one, or several."),
   support: z
     .object({
       asked: text.regex(/^[^\n]+$/).max(300).describe("What they asked, in one line."),
       channel: z.enum(CHANNELS).describe("Where they asked, or where we answered."),
-      since: z.union([moment, day]).optional().describe("Since when it stands so: when they asked, or when we answered. A day or a moment; now when left out."),
+      since: when.optional().describe("Since when it stands so: when they asked, or when we answered. A day or a moment; now when left out."),
       waitingOn: z.enum(["us", "them"]).describe("`us`: they wait for our answer. `them`: we answered and wait for theirs."),
       severity: z.enum(SEVERITIES).describe("`blocked`: they cannot work. `degraded`: something works badly. `question`: a question or a how-to."),
       kind: z.enum(KINDS).optional().describe(`What the request is. Answered like any request: ${KINDS.filter((k) => !(NEEDS_HUMAN as readonly string[]).includes(k)).map((k) => `\`${k}\``).join(", ")}. A CASE a member decides before anybody acts: ${NEEDS_HUMAN.map((k) => `\`${k}\``).join(", ")} (\`money\`: THEY ask for a refund, a credit, a free month, a gesture as compensation, a payout, a chargeback or a dispute, an invoice contested, a pro-rata, a price they say we promised; a cancel is \`cancel\`, never \`money\`). Left out, the kind already said stands.`),
       owed: z.boolean().optional().describe("True when we owe them something: a refund, or a promise we made. The request then closes only with `done` `resolved` and `settled: true`."),
       askedBy: z.literal("customer").optional().describe("Required to open a request: the customer asked it themselves. What we noticed (an unused account, a promise found in a note) is never a request. Money we might owe (a double charge, a refund, a credit) is neither looked for nor recorded: only the customer's own explicit ask opens it."),
       proof: z
-        .object({ at: z.union([moment, day]).describe("When they wrote or said it."), channel: z.enum(CHANNELS).describe("Where.") })
+        .object({ at: when.describe("When they wrote or said it."), channel: z.enum(CHANNELS).describe("Where.") })
         .optional()
         .describe("Required to open a request: the customer's own message that asks it. A closed request is opened again only by a message of theirs written after it was closed."),
     })
@@ -247,7 +241,8 @@ export const logInput = {
     .describe("A channel any tool pushes to. Without `person`: the channel is made, or its mapping saved (what waited is then read with it). With `person` and `handle`: that tool's id is this person's. Alone in its call."),
   by: z.enum(["agent", "human"]).optional().describe("Who decided this write: `human` when the user dictated it, `agent` (the default) when you did."),
 };
-export type LogArgs = z.infer<z.ZodObject<typeof logInput>>;
+/** What a caller gives: a line bare or a list of them (`done`, `correct`); the server hands over what it parsed, always a list. */
+export type LogArgs = z.input<z.ZodObject<typeof logInput>>;
 /** The fields `facts` keeps; `source` says where they were read. */
 const FACT_FIELDS = Object.keys(logInput.facts.unwrap().shape).filter((f) => f !== "source");
 
@@ -652,6 +647,12 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       const note = d.outcome === "resolved" && d.settled ? settledNote(said) : said;
       // A sweep reads the same mailbox again: the same outside event, or the same thing at the same dated moment (said alike,
       // or saying nothing new), is one line. Two different things at one moment (two messages stamped alike) are two lines.
+      // The same outside event read again with its words, while its line holds none (logged at the send, before anybody read the message): the line takes them, as a correction.
+      const blank = note && d.externalId ? kept.find((t) => t.external_id === d.externalId && !t.note) : undefined;
+      if (blank) {
+        await store.appendTouch({ ...blank, key: `${blank.key}#corrected:${nowIso}`, note, actor, supersedes: blank.seq, removed: false }, nowIso);
+        blank.note = note;
+      }
       const sameMoment = d.at ? kept.filter((t) => t.channel === d.channel && t.outcome === d.outcome && t.at === at) : [];
       const twice = (d.externalId && kept.some((t) => t.external_id === d.externalId)) || sameMoment.some((t) => !note || (t.note ?? "") === note);
       const lineKey = d.externalId ? `${key}:ext:${d.externalId}` : `${key}:${d.channel}:${d.outcome}:${at}${sameMoment.length ? `:${createHash("sha256").update(note ?? "").digest("hex").slice(0, 12)}` : ""}`;

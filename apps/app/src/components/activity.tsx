@@ -48,7 +48,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
   const picked = a.q.way && !shown.some((w) => w.way === a.q.way) ? a.ways.filter((w) => w.way === a.q.way) : [];
   return (
     <div className="pb-[var(--s-8)]">
-      <div className="toolbar">
+      <div className="toolbar wraps">
         <nav aria-label="Through which tool" className="flex min-w-0 flex-wrap items-center gap-0.5">
           <Segment href={filter({ way: null, theirs: false })} on={!a.q.way && !a.q.theirs} count={a.total}>Everything</Segment>
           <Segment href={filter({ theirs: !a.q.theirs })} on={a.q.theirs} count={a.theirs}>They said</Segment>

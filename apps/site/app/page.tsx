@@ -31,6 +31,8 @@ const BAND = "band-y";
 const HERO = {
   pill: ["Free · open source · self-host", "Built for AI assistants"],
   code: "Self-host it on one Postgres.",
+  // What a careful reader asks first: can it write to my contacts? Said beside the licence, before any scroll.
+  safe: "It never sends a message.",
   title: "The CRM that fills itself.",
   accent: "Just ask your AI.",
   sub: "The first CRM built for your AI, not for you to fill. Email, DMs, calls, invoices, tickets: every channel feeds it, so it knows everyone you've ever talked to.",
@@ -193,7 +195,7 @@ function Hero() {
             <SetupPanel />
             {REPO_PUBLIC ? (
               <p className="hero-code m-0 mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 t-small text-ink-2 max-[759px]:justify-center">
-                <span>Open source, {LICENSE}. {HERO.code}</span>
+                <span>Open source, {LICENSE}. {HERO.code} {HERO.safe}</span>
                 <a href={REPO_URL} className="inline-flex min-h-11 items-center gap-2 font-medium text-ink underline decoration-line underline-offset-4">
                   <GitHubMark size={16} /> Star it on GitHub
                 </a>

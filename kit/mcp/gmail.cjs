@@ -264,7 +264,9 @@ async function draftReady({ draftId, to, subject, who }) {
 	const before = who.found.next && who.found.next !== "none" ? who.found.next : null;
 	const what = `Gmail draft ready (draft ${draftId}): ${subject}. ${(before?.what ?? "Read it, then send it or say what to change.").replace(/^Gmail draft ready \(draft [^)]*\):[^.]*\.\s*/, "")}`;
 	const next = { channel: before?.channel ?? "email", due: before?.due ?? new Date().toISOString().slice(0, 10), what };
-	const out = await crm.logOrKeep({ person: who.found.key, next }, `draft ${draftId} ready for ${who.ref}`);
+	// A refusal in words (a verified customer's reminder wants its \`reason\`) is the caller's to answer now, not the outbox's.
+	const out = await crm.logOrKeep({ person: who.found.key, next }, `draft ${draftId} ready for ${who.ref}`, undefined, false);
+	if (out.refused) return `NOT WRITTEN: the pipeline refused it (${out.error}) Write the next action yourself with ${names.log}: ${JSON.stringify({ person: who.found.key, next })}, changed as the refusal says.`;
 	return out.logged ? { person: who.found.key, next } : `NOT WRITTEN, kept in the outbox and sent again at the next call: ${out.error}`;
 }
 

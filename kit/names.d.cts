@@ -12,6 +12,7 @@ declare const names: {
   mcpJson(): string;
   local(): { callTool?: CallTool };
   callTool(): CallTool | null;
+  sessionServers(): string[];
   server: string;
   ask: string;
   log: string;

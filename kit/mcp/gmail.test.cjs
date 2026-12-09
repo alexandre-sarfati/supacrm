@@ -44,7 +44,7 @@ function fakeCrm({ down = false } = {}) {
 	gmail.__test.crm = {
 		...real,
 		askPerson: async ref => (/jane@acme\.com|l:jane/.test(ref) ? { key: "l:jane", next: { channel: "email", due: "2026-12-04", what: "Answer her question about the trial." } } : null),
-		logOrKeep: (args, what) => real.logOrKeep(args, what, send),
+		logOrKeep: (args, what, _send, keepRefused) => real.logOrKeep(args, what, send, keepRefused),
 		flushOutbox: () => real.flushOutbox(send),
 	};
 	return state;
@@ -111,6 +111,13 @@ test("a log the pipeline refuses in words stays in the outbox, marked refused", 
 	assert.equal(out.logged, false);
 	assert.equal(real.readOutbox()[0].refused, true);
 	real.writeOutbox([]);
+});
+
+test("a caller who can still log it right gets the refusal, and the outbox keeps nothing that can never leave", async () => {
+	real.writeOutbox([]);
+	const out = await real.logOrKeep({ person: "x", next: {} }, "test", async () => { throw Object.assign(new Error("say `next.reason`"), { toolError: true, code: "reason" }); }, false);
+	assert.deepEqual(out, { logged: false, refused: true, error: "say `next.reason`" });
+	assert.equal(real.readOutbox().length, 0);
 });
 
 test("the send gate: one general yes sends nothing (the slip of 4 December), one click sends one mail, a run sends none", async () => {

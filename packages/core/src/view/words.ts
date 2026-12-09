@@ -114,12 +114,16 @@ export function lineWords(touch: { channel: Channel; outcome: Outcome }): string
 /** How a line names its own channel at its start ("WhatsApp: …", "Email: …", "Call +33…"). */
 const CHANNEL_HEAD: Record<Channel, string> = { whatsapp: "whatsapp", email: "e-?mail|mail", call: "phone call|call|phone", linkedin: "linkedin", meeting: "meeting|meet", chat: "chat", event: "event" };
 
+/** A sequence's own label before a reminder ("Touch 2 (value): Check her reply"): an assistant's bookkeeping, not what to do. */
+const STEP_HEAD = /^(?:touch|step) \d+(?: \([^)]*\))?\s*:\s*/i;
+
 /**
  * A line as a page shows it beside its channel's chip: without the channel's own word at its start, which the chip
- * already says ("WhatsApp: tell David…" reads "Tell David…"). The word goes when a colon follows it, or a phone
+ * already says ("WhatsApp: tell David…" reads "Tell David…"), and without a sequence's label before it. The word goes when a colon follows it, or a phone
  * number ("Call +33 6…"); "Call back Hugo" keeps its verb. What is stored is untouched.
  */
-export function withoutChannel(text: string, channel: Channel): string {
+export function withoutChannel(whole: string, channel: Channel): string {
+  const text = whole.replace(STEP_HEAD, "") || whole;
   const rest = new RegExp(`^(?:${CHANNEL_HEAD[channel] ?? channel})(?:\\s*:\\s*|\\s+(?=[+\\d]))`, "i").exec(text);
   if (!rest || rest[0].length >= text.length) return text;
   const said = text.slice(rest[0].length);
@@ -215,9 +219,33 @@ const GIST_MAX = 70;
 
 /**
  * A mail an assistant sent is logged "<subject> (thread …, message …); gist: <how it starts>; sent by …": what was
- * said is the gist, the subject is only its envelope. Any other note is read as it is.
+ * said is the gist, the subject is only its envelope. A collected mail or WhatsApp line is read the same way
+ * (`mailSaid`, `whatsappSaid`). Any other note is read as it is.
  */
-const saidIn = (note: string): string => /; gist: (.+?)(?:; sent by |$)/s.exec(note)?.[1] ?? note;
+const saidIn = (note: string): string => /; gist: (.+?)(?:; sent by |$)/s.exec(note)?.[1] ?? mailSaid(note) ?? whatsappSaid(note);
+
+/** A mail as a collector writes it, `Subject "<subject>": "<its first words>"; mailbox <ours>`: the words, else the subject. Null for any other note. */
+function mailSaid(note: string): string | null {
+  const mail = /^Subject "(.*?)"(?:: (".*?"))?(?:; mailbox \S+)?$/s.exec(note);
+  return mail ? (mail[2] ?? mail[1]!) : null;
+}
+
+/** Who wrote, where and what kind, as the kit's collector once opened a WhatsApp line: "The founder wrote in the group Acme x Ours, a voice note: …". */
+const WHATSAPP_HEAD = /^(?:They|The founder|A teammate) wrote(?: in the group [^:"“]*?)?(?:, (a voice note|an image|a (?:video|document|sticker)))?(?:: |$)/;
+/** Where and what kind, as the collector closes a line now: "… (voice note, group Acme x Ours)". */
+const WHATSAPP_TAIL = / \((?:voice note|group )[^"”]*\)$/;
+/** A message with no words of anybody: what it was is a fact, never a quote. */
+const MEDIA_ONLY = /^(?:A voice note|An image|A (?:video|document|sticker))$/;
+/**
+ * A WHATSAPP LINE IS THE MESSAGE: what was said, without who wrote it (the line's outcome says so) or the group it was
+ * said in. A picture or a voice note with no words stays named ("An image"). Any other note is read as it is.
+ */
+function whatsappSaid(note: string): string {
+  const head = WHATSAPP_HEAD.exec(note);
+  if (!head) return note.replace(WHATSAPP_TAIL, "");
+  const kind = head[1] ?? "";
+  return note.slice(head[0].length) || kind.slice(0, 1).toUpperCase() + kind.slice(1);
+}
 
 /**
  * WHAT A THING DONE WAS, from its note, by rule: the note's first clause (up to the end of its first sentence, a
@@ -233,11 +261,10 @@ export function gistOf(note: string | null | undefined): string | null {
   return `${(word > 0 ? cut.slice(0, word) : cut).replace(/[,:;]$/, "")}…`;
 }
 
-const WHO_ONLY = /^(They|The founder|A teammate) wrote\b[^:"“]*$/;
 /** A head the collector or a founder writes before a quote ("Wrote in Slack: …", "WhatsApp: …"): short, no quote mark of its own; the colon of an hour ("11:30") is none. */
 const SAID_HEAD = /^([^:"“”]{1,40}):(?!\d)\s*["“]?(.+?)["”]?$/s;
 /** A line that opens on words in quote marks ("\"Sure\"; his whole answer…"): those words, without their marks; a quote cut before its end loses its opening mark. */
-const unquoted = (said: string): string => /^["“]([^"”]+)["”]/.exec(said)?.[1] ?? said.replace(/^["“]/, "");
+const unquoted = (said: string): string => /^["“](.+)["”]$/s.exec(said)?.[1] ?? /^["“]([^"”]+)["”]/.exec(said)?.[1] ?? said.replace(/^["“]/, "");
 const lowerFirst = (s: string) => s.slice(0, 1).toLowerCase() + s.slice(1);
 
 /**
@@ -261,10 +288,9 @@ export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | 
   const said = t.note ? firstSentence(saidIn(t.note)) : "";
   const head = SAID_HEAD.exec(said);
   const { channel: c, outcome: o } = t;
-  // A message line that only says who wrote ("They wrote", "The founder wrote in the group …") holds no words of anybody: no quote.
-  const quote = head?.[2] ?? (c === "whatsapp" && WHO_ONLY.test(said) ? null : unquoted(said) || null);
-  // Words somebody wrote are quoted; a call's or a meeting's note, a proposal, a member's decision or what a tool recorded is a fact about it.
-  const quoted = (c === "email" || c === "whatsapp" || c === "linkedin" || c === "chat") && (o === "sent" || o === "replied" || o === "declined" || o === "accepted");
+  const quote = head?.[2] ?? (unquoted(said) || null);
+  // Words somebody wrote are quoted; a call's or a meeting's note, a proposal, a member's decision, what a tool recorded or a picture with no words is a fact about it.
+  const quoted = (c === "email" || c === "whatsapp" || c === "linkedin" || c === "chat") && (o === "sent" || o === "replied" || o === "declined" || o === "accepted") && !(c === "whatsapp" && MEDIA_ONLY.test(said));
   // Something that happened in a tool (a form filled, a checkout paid): its head is the act, done by them ("Filled your form: 40 seats").
   if (c === "event") return { act: said ? `${first} ${lowerFirst(head?.[1] ?? said)}` : `${first} did something in a tool`, quote: head?.[2] ?? null, quoted: false };
   if (o === "declined") return { act: `${first} said no`, quote, quoted };

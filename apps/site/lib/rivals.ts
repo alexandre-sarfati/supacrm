@@ -220,8 +220,8 @@ export const RIVALS: readonly Rival[] = [
     sources: [
       { label: "Pipedrive MCP server", url: "https://www.pipedrive.com/en/features/mcp-server" },
       { label: "Pipedrive MCP, knowledge base", url: "https://support.pipedrive.com/en/article/mcp" },
-      { label: "Pipedrive features", url: "https://www.pipedrive.com/en/features" },
-      { label: "Pipedrive mobile app", url: "https://www.pipedrive.com/en/features/mobile-crm" },
+      { label: "Pipedrive features", url: "https://www.pipedrive.com/en/products" },
+      { label: "Pipedrive mobile app", url: "https://www.pipedrive.com/en/crm/solutions/mobile-crm" },
     ],
     faq: [
       { q: `Is ${PRODUCT_NAME} an open-source alternative to Pipedrive?`, a: `For remembering people, yes: the code is open under ${LICENSE}, you can host it yourself, and your AI reads and writes it. It does not replace Pipedrive's custom pipelines, forecasts or mobile app.` },
@@ -367,8 +367,8 @@ export const RIVALS: readonly Rival[] = [
       `To bring your people over, export your leads and contacts from Close as a CSV and drop the file on the Channels page. A row needs an email or a LinkedIn address.`,
     ],
     sources: [
-      { label: "Close MCP server, help center", url: "https://help.close.com/docs/mcp-server" },
-      { label: "Close features", url: "https://www.close.com/features" },
+      { label: "Close MCP server, help center", url: "https://help.close.com/integrations/close-mcp-server" },
+      { label: "Close features", url: "https://close.com/product" },
     ],
     faq: [
       { q: `Is ${PRODUCT_NAME} an open-source alternative to Close?`, a: `Only if you do not need the CRM to call or send. The code is open under ${LICENSE} and you can host it yourself, but it has no dialer, no SMS and no email sending.` },
@@ -417,7 +417,7 @@ export const RIVALS: readonly Rival[] = [
     sources: [
       { label: "Getting started with Affinity MCP, help center", url: "https://support.affinity.co/s/article/Getting-started-with-Affinity-MCP" },
       { label: "Affinity", url: "https://www.affinity.co/" },
-      { label: "Affinity CRM", url: "https://www.affinity.co/product" },
+      { label: "Affinity CRM", url: "https://www.affinity.co/product/crm" },
       { label: "Affinity mobile", url: "https://www.affinity.co/product/mobile" },
     ],
     faq: [

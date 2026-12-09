@@ -214,22 +214,27 @@ async function main() {
 		await check(`${name} MCP`, "WARN", fix, () => tools(name, [tool]));
 	}
 
-	// Every connector the assistant's own MCP config lists, started as a session starts it: a script that reaches a
-	// server its own way (above) proves nothing about the session. The book and the mailbox are the run's; the rest warn.
+	// Every connector of the assistant's own MCP config that a run's session loads (names.cjs, sessionServers), started as
+	// a session starts it: a script that reaches a server its own way (above) proves nothing about the session. The book
+	// and the mailbox are the run's; the rest warn.
 	await check("session connectors", "WARN", "set KIT_MCP_JSON to the file that lists your assistant's MCP servers", async () => {
 		const file = names.mcpJson(), cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-		const on = Object.entries(cfg.mcpServers ?? {}).filter(([name, e]) => e.enabled !== false && !(cfg.disabledServers ?? []).includes(name));
+		const on = Object.entries(cfg.mcpServers ?? {}).filter(([name, e]) => names.sessionServers().includes(name) && e.enabled !== false && !(cfg.disabledServers ?? []).includes(name));
 		await Promise.all(on.map(([name, e]) => check(`${name} in the session`, name === names.server || name === "gmail" ? "RED" : "WARN", `the entry \`${name}\` of ${file} must start as written (its command, env, url, sign-in), or be turned off there (\`"enabled": false\`) when no session needs it`, () => connector(name, e))));
-		return `${on.length} listed in ${file}, each on its own line`;
+		return `${on.length} of ${file} loaded by a run, each on its own line`;
 	});
 
 	// What waits and what ran.
-	await check("outbox", "RED", `the pipeline refuses or does not take these logs: read "${crm.OUTBOX()}", log each by hand with ${names.log}, then delete its line`, async () => {
+	await check("outbox", "RED", `the pipeline does not take these logs: read "${crm.OUTBOX()}" (\`lastError\` says why each waits); they leave by themselves once it answers`, async () => {
 		const before = crm.readOutbox().length;
 		if (!before) return "empty";
 		if (process.env.KIT_RUN_MODE === "dry") return { level: "WARN", detail: `${before} log(s) wait; a dry run sends none` };
 		const out = await crm.flushOutbox();
-		if (out.left) throw new Error(`${out.left} log(s) still wait after a new try (${out.sent} left now): ${crm.readOutbox().map(o => o.what).join("; ").slice(0, 120)}`);
+		const left = crm.readOutbox(), why = left.map(o => `${o.what}: ${o.lastError}`).join("; ").slice(0, 400);
+		// A log the pipeline refused in words will never pass as it is: a new try changes nothing, so it stops no run.
+		// It is a person's to read (REVIEW's finding `outbox_not_empty`, the founder's).
+		if (left.length && left.every(o => o.refused)) return { level: "WARN", detail: `${left.length} log(s) the pipeline refuses as written (${out.sent} left now): ${why}`, fix: `read "${crm.OUTBOX()}", log each by hand with ${names.log} as its refusal says, then delete its line` };
+		if (left.length) throw new Error(`${left.length} log(s) still wait after a new try (${out.sent} left now): ${why}`);
 		return `${out.sent} log(s) waited and left now`;
 	});
 	await check("last run", "WARN", undefined, () => {

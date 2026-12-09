@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { ASSISTANTS, SETUP_LINE } from "@/lib/install";
+import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SETUP_LINE } from "@/lib/install";
 import { isCrawler } from "@/lib/motion";
 import { LLMS_FULL_TXT, LLMS_TXT } from "@/lib/llms";
 import { BOOK_CALL_URL, FOUNDER_PROFILES, FOUNDER_URL, MCP_URL } from "@/lib/site";
@@ -137,4 +137,68 @@ test("a page's meta words carry no character an attribute escapes: ' \" & < >", 
     Object.entries({ title: p.title, description: p.description, alt: p.card.alt }).flatMap(([k, v]) => (/['"&<>]/.test(v) ? [`${p.path} ${k}`] : [])),
   );
   expect(off).toEqual([]);
+});
+
+// THE LAUNCH'S NETS (9 Dec 2026): what a careful first reader looks for before any scroll, and the owner's rule on the
+// old addresses.
+test("the hero says, beside the setup line: the licence, the repo, self-hosting, and that it never sends", () => {
+  const home = read("app/page.tsx");
+  const hero = home.slice(home.indexOf("function Hero()"), home.indexOf("export default function Home()"));
+  expect(hero).toMatch(/Open source, \{LICENSE\}\. \{HERO\.code\} \{HERO\.safe\}/);
+  expect(hero).toContain("href={REPO_URL}");
+  expect(/code: "([^"]+)"/.exec(home)?.[1]).toMatch(/Self-host/);
+  expect(/safe: "([^"]+)"/.exec(home)?.[1]).toMatch(/never sends/);
+});
+
+test("an old /compare/<crm> or /channels/<tool> address answers 301 to its part of the one page; the share card is left alone", async () => {
+  const { default: config } = await import("../next.config");
+  const all = await config.redirects!();
+  expect(all.map((r) => [r.source.split("/")[1], r.destination, "statusCode" in r ? r.statusCode : 308])).toEqual([
+    ["compare", "/compare#:crm", 301],
+    ["channels", "/channels#:tool", 301],
+  ]);
+  for (const r of all) expect(r.source).toContain("(?!opengraph-image)");
+});
+
+// THE SELF-HOST PATH IS FOLLOWED TO THE LETTER by somebody who has never seen the repo: one wrong script name, port or
+// file and they leave. So what the README and the contributing guide name is checked against what the repo holds.
+test("the self-host lines name commands, files and ports that exist, and the docs say the README's own lines", () => {
+  const repo = join(ROOT, "../..");
+  const at = (f: string) => readFileSync(join(repo, f), "utf8");
+  const readme = at("README.md");
+  const said = `${readme}\n${at("CONTRIBUTING.md")}\n${SELF_HOST}`;
+  const named = (re: RegExp) => [...new Set([...said.matchAll(re)].map((m) => m[1]!))].sort();
+
+  // `pnpm <script>` is a script of the root, `pnpm cli <command>` a command the CLI answers.
+  const scripts = Object.keys((JSON.parse(at("package.json")) as { scripts: Record<string, string> }).scripts);
+  const PNPM_OWN = ["install", "approve-builds"];
+  expect(named(/(?:^|`|&& |exec \w+ )pnpm (?:-s )?([a-z][\w:-]*)/gm).filter((s) => !scripts.includes(s) && !PNPM_OWN.includes(s))).toEqual([]);
+  const cli = at("packages/core/src/cli.ts");
+  expect(named(/(?:^|`|&& |exec \w+ )pnpm (?:-s )?cli ([a-z]+)/gm).filter((c) => !cli.includes(`case "${c}"`))).toEqual([]);
+
+  // The files a line reads are there, and the compose file has the services the lines start.
+  for (const f of [".env.example", "docker-compose.yml", "Dockerfile", "instances/demo/story.json", "instances/example/config.json", "scripts/local-db.sh"]) expect(statSync(join(repo, f)).isFile(), f).toBe(true);
+  const compose = at("docker-compose.yml");
+  expect(named(/docker compose up -d ([a-z]+)/g).filter((s) => !new RegExp(`^  ${s}:$`, "m").test(compose))).toEqual([]);
+  expect(named(/docker compose exec ([a-z]+)/g).filter((s) => !new RegExp(`^  ${s}:$`, "m").test(compose))).toEqual([]);
+
+  // One port for the app and one for Postgres, the same in every file that names them.
+  const appPort = /next dev --port (\d+)/.exec(at("apps/app/package.json"))![1]!;
+  expect(new URL(SELF_HOST_MCP).port).toBe(appPort);
+  expect(named(/localhost:(3\d{3})\b/g)).toEqual([appPort]);
+  expect(compose).toContain(`\${PORT:-${appPort}}:${appPort}`);
+  expect(at("Dockerfile")).toContain(`EXPOSE ${appPort}`);
+  const pgPort = /\$\{PG_PORT:-(\d+)\}/.exec(compose)![1]!;
+  const env = at(".env.example");
+  expect(env).toMatch(new RegExp(`^DATABASE_URL=postgres://postgres@localhost:${pgPort}/book$`, "m"));
+  expect(env).toMatch(/^SECRETS_KEY=\S+$/m);
+
+  // The people the demo is said to hold are the people its story holds.
+  const people = (JSON.parse(at("instances/demo/story.json")) as { people: unknown[] }).people.length;
+  expect(named(/\b(\d+) (?:invented )?people\b/g).filter((n) => Number(n) !== people && Number(n) !== 500)).toEqual([]);
+  expect(readFileSync(join(ROOT, "app/docs/page.tsx"), "utf8")).toContain(`${people} sample people`);
+
+  // The docs page shows the README's block, line for line, without its comments.
+  const block = /## Self-host in a minute[\s\S]*?```bash\n([\s\S]*?)```/.exec(readme)![1]!;
+  expect(block.trim().split("\n").map((l) => l.replace(/\s+#.*$/, "")).join("\n")).toBe(SELF_HOST);
 });

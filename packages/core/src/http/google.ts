@@ -10,7 +10,7 @@
 import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify, type JsonWebKeyInput } from "node:crypto";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { esc } from "./pages.ts";
-import { cookieOf } from "./session.ts";
+import { askedOrigin, cookieOf } from "./session.ts";
 
 const CERTS = "https://www.googleapis.com/oauth2/v3/certs";
 const ISSUERS: Record<string, true> = { "accounts.google.com": true, "https://accounts.google.com": true };
@@ -80,7 +80,7 @@ export function readGoogleToken(token: string, o: { clientId: string; nonce: str
 export function googleButton(req: Request, next: string): { html: string; cookie: string } | null {
   const clientId = googleClientId();
   if (!clientId) return null;
-  const here = new URL(req.url).origin;
+  const here = askedOrigin(req);
   const nonce = randomBytes(24).toString("base64url");
   const cookie = `${NONCE_COOKIE}=${nonceHash(nonce)}.${Buffer.from(next).toString("base64url")}; HttpOnly; Secure; SameSite=Lax; Path=/login; Max-Age=${NONCE_S}`;
   // `hl=en`, `data-locale="en"`: Google's words follow the page, never the browser's language. Never signed in
