@@ -18,6 +18,10 @@ const { createDraft, sendDraft, ownerClick } = gmail.__test;
 let clicks = [];
 const clicking = answer => { clicks = []; gmail.__test.click = async shown => { clicks.push(shown); return typeof answer === "function" ? answer(clicks.length) : answer; }; };
 clicking(true);
+// The send check (../send-check.test.cjs proves its rules): passing here unless a test says otherwise, never the real channels.
+let checks = [];
+const checking = answer => { checks = []; gmail.__test.check = async (key, opts) => { checks.push({ key, ...opts }); const a = typeof answer === "function" ? answer(checks.length) : answer; return { at: `2026-12-03T15:25:0${checks.length}.000Z`, channels: { gmail: { read: "yes" } }, reasons: [], ...a }; }; };
+checking({ ok: true });
 
 const b64 = s => Buffer.from(s, "utf8").toString("base64url");
 const draftMessage = to => ({ id: "m-draft", threadId: "t1", snippet: "", labelIds: ["DRAFT"], internalDate: "1", payload: { mimeType: "text/plain", body: { data: b64("Hello Jane,\n\nYour trial ends on 5 December. Shall we talk on Monday?\n") }, headers: [{ name: "To", value: to }, { name: "Subject", value: "Your trial (ends 5 Dec.)" }] } });
@@ -191,4 +195,61 @@ test("a call the book refuses for going too fast (429) waits the server's Retry-
 		if (before === undefined) delete process.env.KIT_MCP_JSON; else process.env.KIT_MCP_JSON = before;
 		srv.close();
 	}
+});
+
+test("the send check runs inside the send: before the dialog and again after the click, on the person's key and the draft's time", async () => {
+	const calls = fakeGmail(); fakeCrm(); clicking(true); checking({ ok: true });
+	const out = await sendDraft({ id: "r1", goAt: "2026-12-03T15:00:00Z" });
+	assert.equal(out.sent, "yes");
+	assert.equal(checks.length, 2);
+	assert.deepEqual(checks.map(c => [c.key, c.draftCreatedAt, c.goAt]), Array(2).fill(["l:jane", "1970-01-01T00:00:00.001Z", "2026-12-03T15:00:00Z"]));
+	// The record carries the check that passed last, the one after the click.
+	assert.deepEqual(out.send_check, { at: "2026-12-03T15:25:02.000Z", channels: { gmail: { read: "yes" } } });
+	const kept = fs.readFileSync(path.join(process.env.KIT_STATE, "sends.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)).at(-1);
+	assert.deepEqual(kept.send_check, out.send_check);
+	assert.ok(calls.includes("POST /drafts/send"));
+});
+
+test("a refusal before the dialog: no dialog, nothing sent, nothing written, the reasons given", async () => {
+	const calls = fakeGmail(), crm = fakeCrm(); clicking(true);
+	checking({ ok: false, reasons: ["whatsapp could not be read (failed, locked)", "they wrote on whatsapp at 2026-12-03T15:20:00.000Z"] });
+	const before = fs.readFileSync(path.join(process.env.KIT_STATE, "sends.jsonl"), "utf8");
+	await assert.rejects(sendDraft({ id: "r1" }), /not sent: the send check refused this mail before the dialog was shown \(draft r1, l:jane\): whatsapp could not be read \(failed, locked\); they wrote on whatsapp at/);
+	assert.equal(clicks.length, 0, "he is asked nothing");
+	assert.ok(!calls.includes("POST /drafts/send"));
+	assert.equal(crm.logs.length, 0);
+	assert.equal(fs.readFileSync(path.join(process.env.KIT_STATE, "sends.jsonl"), "utf8"), before);
+	checking({ ok: true });
+});
+
+test("a reply that lands while the dialog waits: the check after his click refuses, nothing leaves", async () => {
+	const calls = fakeGmail(), crm = fakeCrm(); clicking(true);
+	checking(n => (n === 1 ? { ok: true } : { ok: false, reasons: ["they wrote on gmail at 2026-12-03T15:25:01.500Z, after this text was written"] }));
+	await assert.rejects(sendDraft({ id: "r1" }), /not sent: the send check refused this mail after the founder's click \(draft r1, l:jane\): they wrote on gmail/);
+	assert.equal(clicks.length, 1);
+	assert.equal(checks.length, 2);
+	assert.ok(!calls.includes("POST /drafts/send"));
+	assert.equal(crm.logs.length, 0);
+	checking({ ok: true });
+});
+
+test("nobody of the pipeline to read: sent as before, and the answer says the check did not run; no argument skips it for somebody the pipeline holds", async () => {
+	fakeGmail("Bob <bob@unknown.io>"); fakeCrm(); clicking(true); checking({ ok: true });
+	const out = await sendDraft({ id: "r1", notSales: true });
+	assert.match(out.send_check, /^not run: the pipeline holds none of the recipients/);
+	assert.equal(checks.length, 0);
+	// notSales on a mail to somebody the pipeline holds: checked all the same.
+	const calls = fakeGmail(); checking({ ok: false, reasons: ["they wrote on whatsapp"] });
+	await assert.rejects(sendDraft({ id: "r1", notSales: true }), /the send check refused this mail before the dialog/);
+	assert.ok(!calls.includes("POST /drafts/send"));
+	assert.ok(!("bypass" in gmail.TOOLS.find(t => t.name === "send_draft").inputSchema.properties));
+	checking({ ok: true });
+});
+
+test("a text written before the Gmail draft is judged from when it was written", async () => {
+	fakeGmail(); fakeCrm(); clicking(true); checking({ ok: true });
+	await sendDraft({ id: "r1", writtenAt: "1969-12-31T00:00:00.000Z" });
+	assert.equal(checks[0].draftCreatedAt, "1969-12-31T00:00:00.000Z");
+	await sendDraft({ id: "r1", writtenAt: "2026-12-03T00:00:00.000Z" });
+	assert.equal(checks[2].draftCreatedAt, "1970-01-01T00:00:00.001Z", "never later than the draft itself");
 });

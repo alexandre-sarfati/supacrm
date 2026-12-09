@@ -346,7 +346,8 @@ function gmailTool(tool, args) {
 	return new Promise((resolve, reject) => {
 		const p = require("node:child_process").spawn(process.execPath, [path.join(__dirname, "mcp", "gmail.cjs")], { stdio: ["pipe", "pipe", "inherit"] });
 		let out = "";
-		const t = setTimeout(() => { p.kill(); reject(new Error(`gmail ${tool}: no answer in 90 s`)); }, 90000);
+		// A send reads every channel of the person twice and waits a minute for his click in between.
+		const t = setTimeout(() => { p.kill(); reject(new Error(`gmail ${tool}: no answer in 300 s`)); }, 300000);
 		p.stdout.on("data", chunk => {
 			out += chunk;
 			if (!out.includes("\n")) return;
@@ -365,7 +366,7 @@ const followUp = (card, channel) => ({ channel, due: workingDays(card.day, N.ans
  * One email card sent on his words: drafted in his mailbox then sent by the gmail server, which writes the book's line
  * in the same step. Answers the card's `sent` and what the book said; a refusal throws. `mail`: the gmail tools.
  */
-async function sendEmail(c, words, mail = gmailTool) {
+async function sendEmail(c, words, mail = gmailTool, goAt = new Date().toISOString()) {
 	const subject = (/^(?:Subject|Objet)\s*:\s*(.*)/i.exec(c.draft) ?? [])[1]?.trim() ?? "", body = c.draft.replace(/^(Subject|Objet)\s*:.*\n+/i, "").trim();
 	// A conversation that exists is answered in its thread, with the signature it already carries.
 	// Our own address is every thread of the mailbox: a self-test is a new conversation.
@@ -375,8 +376,9 @@ async function sendEmail(c, words, mail = gmailTool) {
 	const signature = threadId ? undefined : (signatures.find(([, s]) => (c.proposal ? /service|proposal/i : /customer|product/i).test(s.when ?? "")) ?? signatures[0])?.[0];
 	const draft = await mail("create_draft", { to: c.to, subject, body, person: c.key, ...(threadId ? { threadId } : { signature }),
 		factCheck: `Checked in code (lint.cjs) on ${c.day}: no price beyond their open offers and the standing answers, no count of their account, no relative date. The decision: ${c.why}` });
-	const sent = await mail("send_draft", { id: draft.draftId, person: c.key, next: followUp(c, "email") });
-	return { sent: { at: sent.at, go: words, draftId: draft.draftId, messageId: sent.messageId }, crm: typeof sent.crm === "string" ? sent.crm : `logged: ${sent.crm?.logged}` };
+	// The server's send check judges the go's age and what they wrote since the card's text was prepared.
+	const sent = await mail("send_draft", { id: draft.draftId, person: c.key, next: followUp(c, "email"), goAt, ...(c.prepared ? { writtenAt: c.prepared } : {}) });
+	return { sent: { at: sent.at, go: words, goAt, draftId: draft.draftId, messageId: sent.messageId, send_check: sent.send_check }, crm: typeof sent.crm === "string" ? sent.crm : `logged: ${sent.crm?.logged}` };
 }
 
 /**
@@ -385,7 +387,7 @@ async function sendEmail(c, words, mail = gmailTool) {
  */
 async function send(words, { owner, mail = gmailTool, dry = false } = {}) {
 	if (process.env.KIT_RUN_MODE) throw new Error("a go is the founder's, in a session he attends: an unattended run never sends");
-	const all = readJson(CARDS(), {}), day = today();
+	const all = readJson(CARDS(), {}), day = today(), goAt = new Date().toISOString();
 	const cards = Object.values(all).filter(c => c.day === day && (!owner || c.owner === owner)).sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
 	const out = [];
 	for (const c of go(words, cards)) {
@@ -393,7 +395,7 @@ async function send(words, { owner, mail = gmailTool, dry = false } = {}) {
 		if (!c.to) { out.push({ n: c.n, who: c.who, channel: "email", sent: "no: the book holds no address for them" }); continue; }
 		if (dry) { out.push({ n: c.n, who: c.who, channel: "email", sent: "dry: would be drafted and sent" }); continue; }
 		try {
-			const got = await sendEmail(c, words, mail);
+			const got = await sendEmail(c, words, mail, goAt);
 			all[c.key] = { ...c, sent: got.sent };
 			out.push({ n: c.n, who: c.who, channel: "email", sent: `yes, ${got.sent.at}`, crm: got.crm });
 		} catch (e) { out.push({ n: c.n, who: c.who, channel: "email", sent: `no: ${String(e.message).slice(0, 300)}` }); }

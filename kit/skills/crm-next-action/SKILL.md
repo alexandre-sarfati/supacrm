@@ -43,7 +43,7 @@ A draft is shown only once `kit/lint.cjs` passes it. A rule or the kit's prose c
 
 ## Guard rules
 
-- Never sends without a go. One go covers one text to one person, for 48 hours; an edited text needs a new go. `--go` takes his words, word for word.
+- Never sends without a go. One go covers one text to one person, for 48 hours; an edited text needs a new go. `send_draft` refuses a go older than that, and a text they wrote after. `--go` takes his words, word for word.
 - A first message to somebody new, a call and a LinkedIn message are his to do; the card prepares them.
 - No paid lookup: never find a phone number or an email to make an action possible.
 - Withheld by the day's draw: no card, no draft, no contact. Say who.

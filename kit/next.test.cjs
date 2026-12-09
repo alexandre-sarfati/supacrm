@@ -96,6 +96,7 @@ test("a go on an email card is create_draft then send_draft (which asks his clic
 	assert.equal(calls[2][1].id, "d1");
 	assert.ok(!("go" in calls[2][1]), "his words choose the cards; the click, asked by the gmail server, sends");
 	assert.equal(calls[2][1].next.channel, "email");
+	assert.ok(Date.now() - Date.parse(calls[2][1].goAt) < 60000, "the go's time rides to the server's send check");
 	assert.deepEqual(out.covered.map(c => [c.n, c.channel, /^yes/.test(c.sent)]), [[1, "email", true], [2, "linkedin", false]]);
 	assert.equal(out.covered[1].text, "Hi Li, how do you find clients today?");
 	const kept = JSON.parse(fs.readFileSync(state("cards.json"), "utf8"));

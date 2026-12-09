@@ -5,7 +5,8 @@
 // Tools: search_threads, get_thread, list_drafts, create_draft, send_draft. A draft leaves when the
 // founder presses Send in Gmail, or through send_draft once he clicked Send in the dialog this server shows
 // on his Mac for that one message (`ownerClick`: nothing the assistant passes stands in for the click); the
-// unattended guard (../guard.ts) refuses send_draft in every mode.
+// unattended guard (../guard.ts) refuses send_draft in every mode. Before the dialog and again right after the click,
+// send_draft runs the send check (../send-check.cjs) on the person's channels, read now: a refusal sends nothing.
 // The book knows without anybody remembering: send_draft writes the pipeline's `done` line itself and
 // create_draft the "Gmail draft ready" next action (book.cjs beside this file; a log the book did
 // not take waits in the outbox and leaves at the next call). Mail sent by hand in Gmail is found by the
@@ -281,8 +282,10 @@ function ownerClick({ to, subject, gist }) {
 		{ timeout: 70000 }, (err, out) => resolve(!err && /button returned:Send, gave up:false/.test(out))));
 }
 let click = ownerClick; // a test puts its own in
+// The send check, asked for at the first send: send-check.cjs reads through conversations.cjs, which loads this file.
+let check = (...a) => require("../send-check.cjs").sendCheck(...a); // a test puts its own in
 
-async function sendDraft({ id, person, next, owner, notSales }) {
+async function sendDraft({ id, person, next, owner, notSales, goAt, writtenAt }) {
 	const draft = await api(`/drafts/${encodeURIComponent(id)}?format=full`);
 	const m = draft.message, to = header(m, "To"), subject = header(m, "Subject");
 	// A person named is their line, whoever the mail goes to (a test card to our own address).
@@ -291,12 +294,25 @@ async function sendDraft({ id, person, next, owner, notSales }) {
 	const who = sales ? await personOf(person, to) : null;
 	if (who && !who.found && !who.unread) throw new Error(`not sent: nobody in the pipeline has ${who.ref}. Let them in first (${names.log} with \`lead\`, source founder, and the story of the thread), then send again; or pass notSales: true when this mail is no sales conversation.`);
 	const gist = crm.firstClause(bodyOf(m));
+	// The send check, on the person's channels read now: before the dialog is shown, and again once he clicked, since a
+	// reply can land while the dialog waits. Nobody to check (no pipeline line, or a pipeline that did not answer): said.
+	// A mail passed as no sales conversation is checked all the same when the pipeline holds one of its recipients.
+	const known = who ?? (outside(to).length ? await personOf(undefined, to) : null);
+	const key = known?.found?.key;
+	const draftCreatedAt = writtenAt && !(Date.parse(writtenAt) > Number(m.internalDate)) ? writtenAt : isoDate(m);
+	const pass = async when => {
+		const c = await check(key, { draftCreatedAt, goAt });
+		if (!c.ok) throw new Error(`not sent: the send check refused this mail ${when} (draft ${id}, ${key}): ${c.reasons.join("; ")}. Nothing was sent and nothing was written; the draft waits in Gmail.`);
+		return { at: c.at, channels: c.channels };
+	};
+	if (key) await pass("before the dialog was shown");
 	if (!await click({ to, subject, gist })) throw new Error(`not sent: the founder did not click Send in the dialog shown on his Mac for this mail (draft ${id}, to ${to}). His click is the go, one click a message: no argument and no words of yours replace it. The draft waits in Gmail, where he can press Send himself.`);
+	const send_check = key ? await pass("after the founder's click") : `not run: ${known?.unread ? `the pipeline did not answer who ${known.ref} is` : "the pipeline holds none of the recipients, so there is nobody whose channels to read"}; sent as before, on the click alone`;
 	const sent = await api("/drafts/send", { method: "POST", body: JSON.stringify({ id }) });
 	// The moment Gmail gives the message: the same one the hourly review reads, so the line is never written twice.
 	const at = await api(`/messages/${sent.id}?format=minimal`).then(x => new Date(Number(x.internalDate)).toISOString(), () => new Date().toISOString());
-	const answer = { sent: "yes", messageId: sent.id, threadId: sent.threadId, at };
-	keep("sends.jsonl", { at, messageId: sent.id, threadId: sent.threadId, to, subject, person: who?.found?.key ?? who?.ref, notSales: sales ? undefined : true });
+	const answer = { sent: "yes", messageId: sent.id, threadId: sent.threadId, at, send_check };
+	keep("sends.jsonl", { at, messageId: sent.id, threadId: sent.threadId, to, subject, person: who?.found?.key ?? who?.ref, notSales: sales ? undefined : true, send_check });
 	if (!who) return { ...answer, crm: "no line: not a sales conversation" };
 	const done = { channel: "email", outcome: "sent", at, externalId: `gmail:${sent.id}`, ...(owner ? { owner } : {}),
 		note: crm.emailNote({ subject, threadId: sent.threadId, messageId: sent.id, gist, by: "sent by the assistant on the founder's click" }) };
@@ -328,12 +344,14 @@ const TOOLS = [
 			person: str("their pipeline key or email address; left out, the first outside recipient is looked up"),
 			signature: { type: "string", enum: Object.keys(SIGNATURES), description: "required for a new conversation; in a reply, only to change the thread's signature" } } } },
 	{ name: "send_draft", run: sendDraft, readOnly: false,
-		description: "Send one draft as it stands. The server first shows the founder a dialog on his Mac (to, subject, how the mail starts) and sends only when he clicks Send there: one click, one message, and nothing you pass replaces it. Ask for a send only after he read the final text and said to send it; tell him the dialog is waiting. Never from a scheduled or unattended run. The server writes the pipeline's line itself (`done`, email, sent, at Gmail's own time, with the thread id, the message id, the subject and the first clause) and answers it under `crm`: never log the send again. Refused before sending when the pipeline holds none of the outside recipients: let them in first with " + names.log + ". Refused too for somebody the pipeline holds out. `crm` starting SENT BUT NOT LOGGED means the pipeline did not answer: the line waits in the outbox and leaves by itself; tell the founder.",
+		description: "Send one draft as it stands. The server first shows the founder a dialog on his Mac (to, subject, how the mail starts) and sends only when he clicks Send there: one click, one message, and nothing you pass replaces it. Ask for a send only after he read the final text and said to send it; tell him the dialog is waiting. Never from a scheduled or unattended run. The server reads every channel of the person itself, before the dialog and again after the click, and refuses, with each reason, when a channel of theirs could not be read, when they wrote after the text was written or a line of theirs was never read, when a message of ours still waits for its answer, or when his go is too old: nothing you pass skips it, and its answer carries the passing check as `send_check`. The server writes the pipeline's line itself (`done`, email, sent, at Gmail's own time, with the thread id, the message id, the subject and the first clause) and answers it under `crm`: never log the send again. Refused before sending when the pipeline holds none of the outside recipients: let them in first with " + names.log + ". Refused too for somebody the pipeline holds out. `crm` starting SENT BUT NOT LOGGED means the pipeline did not answer: the line waits in the outbox and leaves by itself; tell the founder.",
 		inputSchema: { type: "object", required: ["id"], additionalProperties: false, properties: {
 			id: str("draftId from create_draft or list_drafts"),
 			person: str("their pipeline key or email address; left out, the first outside recipient the pipeline holds"),
 			next: { type: "object", required: ["channel", "due", "what"], additionalProperties: false, description: "the action that follows this mail, written in the same log (the send closes the one before): the follow-up in the same thread", properties: { channel: { type: "string", enum: ["call", "email", "linkedin"] }, due: str("YYYY-MM-DD"), what: str("one line: what to do and why") } },
 			owner: { type: "string", description: "the key of the founder whose deal it is, when not the one whose mailbox this is; an unknown key is refused with the list of the book's owners" },
+			goAt: str("when the founder said to send this text, as an ISO time, when known: a go older than the rules allow is refused"),
+			writtenAt: str("when this text was written, as an ISO time, when earlier than the draft in Gmail: anything they wrote since refuses the send"),
 			notSales: { type: "boolean", description: "true only for mail that is no sales conversation (an accountant, a supplier): sent with no pipeline line" } } } },
 ];
 
@@ -379,4 +397,4 @@ function serve() {
 
 if (require.main === module) serve();
 module.exports = { trimQuoted, htmlToText, TOOLS, api: (...a) => api(...a), header, addresses, bodyOf, outside, INSIDE,
-	__test: { set api(fn) { api = fn; }, set crm(c) { crm = c; }, set click(fn) { click = fn; }, set token(value) { held = { at: Date.now(), value }; }, gmailApi, createDraft, sendDraft, ownerClick } };
+	__test: { set api(fn) { api = fn; }, set crm(c) { crm = c; }, set click(fn) { click = fn; }, set check(fn) { check = fn; }, set token(value) { held = { at: Date.now(), value }; }, gmailApi, createDraft, sendDraft, ownerClick } };
