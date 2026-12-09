@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Activity, Eye, KanbanSquare, LifeBuoy, Settings, Users, Waypoints } from "lucide-react";
+import { count } from "@gtmsync/core/view/words";
 import { embeddedSession, readOnlySession } from "@gtmsync/core/http/settings";
 import { Badge } from "./ui/badge";
 import { Logo } from "./ui/logo";
@@ -81,12 +82,12 @@ export function Empty({ icon: Icon, title, children, action }: { icon: React.Com
  * A FIRST RUN: the page of a workspace with nobody in it yet. The same empty state; its one thing to do is the line
  * to paste in your assistant, or another CRM's file.
  */
-export function FirstRun({ icon, title, setup, children }: { icon: React.ComponentType<{ className?: string }>; title: string; /** The line to paste. */ setup: string; children: React.ReactNode }) {
+export function FirstRun({ icon, title, setup, held = 0, children }: { icon: React.ComponentType<{ className?: string }>; title: string; /** The line to paste. */ setup: string; /** People already in the book (a list imported, nothing said yet): the page says where they are instead of offering the import again. */ held?: number; children: React.ReactNode }) {
   return (
     <Empty icon={icon} title={title} action={
       <>
         <CopyLine ink text={setup} label="The setup line" />
-        <p>Start here: paste it in Claude, ChatGPT or the assistant you use, and press Allow. Then tell it who you talked to today. Have a list already? <Link className="link" href="/channels#import">Import it</Link>: LinkedIn connections, your contacts, or another CRM’s export.</p>
+        <p>Start here: paste it in Claude, ChatGPT or the assistant you use, and press Allow. Then tell it who you talked to today. {held > 0 ? <>Your {count(held, "person is", "people are")} in <Link className="link" href="/people">People</Link>, waiting for a first line.</> : <>Have a list already? <Link className="link" href="/channels#import">Import it</Link>: LinkedIn connections, your contacts, or another CRM’s export.</>}</p>
       </>
     }>{children}</Empty>
   );

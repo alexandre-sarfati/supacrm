@@ -176,7 +176,7 @@ describe("the board's view", () => {
 
   it("counts everybody, what is due and who moved, and names the owners and the entrances", async () => {
     const b = await boardView(await book(), cfg, boardQuery(new URLSearchParams()), NOW);
-    assert.deepEqual(b.counts, { everybody: 3, dueToday: 0, overdue: 1, noNext: 1, moved: 2, churnRisk: 0, toRepair: b.counts.toRepair });
+    assert.deepEqual(b.counts, { everybody: 3, inBook: 4, dueToday: 0, overdue: 1, noNext: 1, moved: 2, churnRisk: 0, toRepair: b.counts.toRepair });
     assert.deepEqual(b.owners.map((o) => o.key), ["alexandre", "ben"]);
     assert.deepEqual(b.entrances.map((e) => [e.id, e.count]), [["signup", 3], ["customer", 0], ["cold", 0]]);
     assert.equal(b.found, null);

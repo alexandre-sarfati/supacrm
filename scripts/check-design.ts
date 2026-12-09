@@ -22,6 +22,12 @@ const CSS_RULES: [RegExp, string][] = [
   [/(?<![%\w])#[0-9a-f]{3,8}\b(?![^{]*\{)/gi, "a hex colour: a colour token"],
 ];
 
+// A box that scrolls sideways is positioned: an absolute child of an unpositioned scroller (a `sr-only` word in a column)
+// is laid out against the page, so the page itself grows as wide as the scroller's content and a phone scrolls sideways.
+const scrollerFault = (line: string, css: boolean): string | null =>
+  css ? (/overflow(?:-x)?:\s*(?:auto|scroll)/.test(line) && /overflow-x:\s*(?:auto|scroll)/.test(line) && !/position:\s*(?:relative|absolute|fixed|sticky)/.test(line) ? "overflow-x" : null)
+    : /\boverflow-x-(?:auto|scroll)\b/.test(line) && !/\b(?:relative|absolute|fixed|sticky)\b/.test(line) ? "overflow-x-auto" : null;
+
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.(tsx?|css)$/.test(e.name) ? [join(dir, e.name)] : []));
 
@@ -30,8 +36,10 @@ const faults = files(ROOT).flatMap((path) => {
   const css = file.endsWith(".css");
   const rules = [...CLASS_RULES.filter(([, why]) => !css || !why.startsWith("a hex")), ...(css ? CSS_RULES : [])]
     .filter(([, why]) => !(why.startsWith("a hex") && HEX_ALLOWED[file]));
-  return readFileSync(path, "utf8").split("\n").flatMap((line, i) =>
-    rules.flatMap(([re, why]) => [...line.matchAll(re)].map((m) => `apps/app/src/${file}:${i + 1}  ${m[0]}  (${why})`)));
+  return readFileSync(path, "utf8").split("\n").flatMap((line, i) => [
+    ...rules.flatMap(([re, why]) => [...line.matchAll(re)].map((m) => `apps/app/src/${file}:${i + 1}  ${m[0]}  (${why})`)),
+    ...(scrollerFault(line, css) ? [`apps/app/src/${file}:${i + 1}  ${scrollerFault(line, css)}  (a sideways scroller with no position: add position: relative, or its hidden words widen the page)`] : []),
+  ]);
 });
 
 if (faults.length) {

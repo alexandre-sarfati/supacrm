@@ -43,7 +43,7 @@ export function ActivityList({ a, cur, open, filter, setup = "" }: { a: Activity
     if (days.at(-1)?.day === day) days.at(-1)!.lines.push(l);
     else days.push({ day, lines: [l] });
   }
-  if (!a.total) return <FirstRun icon={Pulse} title="Nothing has happened yet" setup={setup}>Every call, email and message becomes one dated line here, the moment your assistant or a channel logs it.</FirstRun>;
+  if (!a.total) return <FirstRun icon={Pulse} title="Nothing has happened yet" setup={setup} held={a.people}>Every call, email and message becomes one dated line here, the moment your assistant or a channel logs it.</FirstRun>;
   const shown = a.ways.slice(0, WAYS_SHOWN);
   const picked = a.q.way && !shown.some((w) => w.way === a.q.way) ? a.ways.filter((w) => w.way === a.q.way) : [];
   return (

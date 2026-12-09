@@ -72,7 +72,8 @@ export type BoardView = {
   queue: LineView[];
   won: { title: string; count: number; sum: string | null; shown: EndLineView[]; rest: LineView[] };
   lost: { title: string; count: number; shown: EndLineView[]; rest: LineView[] };
-  counts: { everybody: number; dueToday: number; overdue: number; noNext: number; moved: number; churnRisk: number; toRepair: number };
+  /** `inBook`: everybody the book holds, on the board or not (a list just imported is in the book and on no column). */
+  counts: { everybody: number; inBook: number; dueToday: number; overdue: number; noNext: number; moved: number; churnRisk: number; toRepair: number };
   entrances: { id: Entrance; title: string; count: number }[];
   /** Whoever owns a card, in the book's own order. */
   owners: OwnerView[];
@@ -251,6 +252,7 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
     lost: end("lost"),
     counts: {
       everybody: all.length,
+      inBook: book.people.facts.length,
       dueToday: kept.filter((c) => isDue(c, 1)).length,
       overdue: kept.filter((c) => isDue(c, 0)).length,
       // Each count is what its own filter would show, the other filters kept.

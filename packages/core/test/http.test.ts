@@ -88,7 +88,7 @@ describe("over HTTP", () => {
     const has = (o: unknown, keys: string[], what: string) => assert.deepEqual(keys.filter((k) => !(k in (o as object))), [], `${what} keeps its fields`);
     const b = (await (await call("/view/board", { key: look })).json()) as Record<string, any>;
     has(b, ["at", "strip", "columns", "queue", "won", "lost", "counts", "entrances", "owners", "found"], "the board");
-    has(b.counts, ["everybody", "dueToday", "overdue", "noNext", "moved", "churnRisk", "toRepair"], "the board's counts");
+    has(b.counts, ["everybody", "inBook", "dueToday", "overdue", "noNext", "moved", "churnRisk", "toRepair"], "the board's counts");
     has(b.strip[0], ["column", "title", "rule", "count"], "a strip cell");
     has(b.columns[0], ["id", "title", "count", "shown", "rest"], "a column");
     for (const end of [b.won, b.lost]) has(end, ["title", "count", "shown", "rest"], "an end");

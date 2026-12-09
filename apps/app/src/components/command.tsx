@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Search, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { BookRow, BookView } from "@gtmsync/core/view/book";
 import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
 import { Avatar } from "./ui/avatar";
@@ -129,7 +129,7 @@ export function Ask() {
     const people = (book ?? []).filter((r) => !words || `${r.name} ${r.sub ?? ""}`.toLowerCase().includes(words) || words.split(/\s+/).some((w) => w.length > 2 && r.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(w)))).slice(0, words ? 6 : 5);
     const first = people[0]?.name.split(" ")[0];
     // A question (several words, or a question mark) is asked as typed; a name alone asks for that person's brief.
-    const question = words && (/\?$/.test(words) || words.split(/\s+/).length > 2) ? q.trim() : first && words ? `Brief me on ${people[0]!.name}: what did ${first} say last, and what is my reminder?` : "Who is waiting on me today?";
+    const question = words && (/\?$/.test(words) || words.split(/\s+/).length > 2) ? q.trim() : first && words ? `Brief me on ${people[0]!.name}: what did ${first} say last, and what is my reminder?` : words ? `Who is ${q.trim()}?` : "Who is waiting on me today?";
     const person = (r: BookRow, group: string, fact: React.ReactNode): Item => ({
       id: `${group}:${r.key}`,
       group,
@@ -164,6 +164,8 @@ export function Ask() {
     }
     // A name: the person, with where they are and what they said last.
     if (!answered) for (const r of people) out.push(person(r, "People", words ? <>{r.stage && <i className="chip">{r.stage}</i>}{plan(r) ?? said(r)}</> : said(r)));
+    // A word that names nobody says so: the sentence under it is then the only place left to ask.
+    if (words && book && !answered && !people.length && !PAGES.some((p) => p.title.toLowerCase().includes(words))) out.push({ id: "none", group: "People", run: go(`/people?q=${encodeURIComponent(q.trim())}`), draw: <><Search aria-hidden="true" /><span className="min-w-0 flex-1 truncate">Nobody here is called &ldquo;{q.trim()}&rdquo;</span><span className="text-ink-3">Search everything</span></> });
     out.push({
       id: "ask",
       group: "Ask your AI",

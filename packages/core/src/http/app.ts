@@ -145,7 +145,7 @@ const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
 /** The board, and beside each person on it what the list knows of them (their ways, their last line, their photo): one read of the book. */
 const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
-  return lastGood(c.store.workspace, `pipeline:1:${JSON.stringify(q)}`, BOARD_FRESH_S, async () => {
+  return lastGood(c.store.workspace, `pipeline:2:${JSON.stringify(q)}`, BOARD_FRESH_S, async () => {
     const book = readBook(c.store, c.cfg, now);
     const board = await boardView(c.store, c.cfg, q, now, book);
     const lines = [...board.columns.flatMap((col) => [...col.shown, ...col.rest]), ...board.queue, ...[board.won, board.lost].flatMap((end) => [...end.shown, ...end.rest]), ...(board.found ?? [])];
@@ -154,7 +154,7 @@ const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
 };
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
-const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
+const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:3:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
 
 /**
  * What a tab of the product's own shows (the Next pages `/pipeline`, `/people` and `/support` draw it), for the browser whose

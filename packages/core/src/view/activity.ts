@@ -25,6 +25,8 @@ export type ActivityView = {
   timezone: string;
   /** Every line the book holds, before any filter. */
   total: number;
+  /** Everybody the book holds, with a line or not. */
+  people: number;
   /** Lines they wrote or said, before any filter. */
   theirs: number;
   found: number;
@@ -71,6 +73,7 @@ async function activityViewOf(store: Store, cfg: Config, asked: ActivityQuery, n
     at: now.toISOString(),
     timezone: cfg.timezone,
     total: all.length,
+    people: people.facts.length,
     theirs: all.filter((l) => l.said).length,
     found: found.length,
     q,

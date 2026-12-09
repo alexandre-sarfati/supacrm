@@ -1,6 +1,6 @@
 /* THE SETTINGS PAGES (Settings, Channels): the sections' names down the left, one calm column beside them. */
 .prefs { display: grid; gap: 0 var(--s-7); padding: 0 var(--page-x) var(--s-9); }
-.prefs-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--page-x)) 6px; padding: 0 var(--page-x); }
+.prefs-nav { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--page-x)) 6px; padding: 0 var(--page-x); }
 .prefs-nav a { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; padding: 0 8px; border-radius: var(--radius-sm); font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); white-space: nowrap; }
 .prefs-nav a:hover { background: var(--color-hover); color: var(--color-ink); }
 .prefs-nav i { font-style: normal; font-size: var(--text-xs); font-weight: 500; color: var(--color-rule-ink); font-variant-numeric: tabular-nums; }
