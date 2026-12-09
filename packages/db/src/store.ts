@@ -745,10 +745,12 @@ export class Store {
       // The extended protocol takes one statement: a second one after a `;` is refused by the server.
       await c.query({ text: `DECLARE book_q NO SCROLL CURSOR FOR ${sql}`, queryMode: "extended" } as pg.QueryConfig);
       const res = await c.query({ text: `FETCH ${limit + 1} FROM book_q`, rowMode: "array", types: AS_TEXT });
-      const columns = res.fields.map((f) => f.name);
-      const fenced = res.fields.map((f) => UNTRUSTED.includes(origin.get(`${f.tableID}.${f.columnID}`) ?? "?"));
-      const untabled = res.fields.map((f) => !origin.has(`${f.tableID}.${f.columnID}`));
-      const rows = (res.rows as unknown[][]).slice(0, limit).map((row) => Object.fromEntries(row.map((v, i) => [columns[i]!, typeof v === "string" && (fenced[i] || untabled[i]) ? fence(v) : v])));
+      const origins = res.fields.map((f) => origin.get(`${f.tableID}.${f.columnID}`));
+      // The workspace's own id is the same on every row and names nothing an assistant may use: a `SELECT *` leaves it out.
+      const shown = res.fields.map((_, i) => i).filter((i) => !origins[i]?.endsWith(".workspace_id"));
+      const columns = shown.map((i) => res.fields[i]!.name);
+      const fenced = origins.map((o) => o === undefined || UNTRUSTED.includes(o));
+      const rows = (res.rows as unknown[][]).slice(0, limit).map((row) => Object.fromEntries(shown.map((i) => [res.fields[i]!.name, typeof row[i] === "string" && fenced[i] ? fence(row[i] as string) : row[i]])));
       return { columns, rows, truncated: res.rows.length > limit };
     } finally {
       // The reader's connections are shared by every workspace: nothing a statement took for the session (an advisory

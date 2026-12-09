@@ -4,7 +4,7 @@ import { dealOf } from "./deal.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, isCurrentBrief, localDay, namedBy, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
+import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, closestTo, isCurrentBrief, localDay, named, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
 import type { Book } from "./people.ts";
@@ -45,6 +45,13 @@ export const whoOut = (r: { name: string | null; company: string | null; email: 
   const said = [r.name, r.company].filter(Boolean).join(", ");
   return said ? fence(said) : (r.email ?? "unknown");
 };
+/** One of several people a saying names: enough to tell them apart, and the key to ask or log again with. */
+export const namesake = (r: PipelineRow, cfg: Config) => held({ key: r.key, who: whoOut(r), country: r.country, ...(cfg.ranks ? { stage: r.stage } : {}) });
+/** What follows a saying that names nobody: who it may have meant (never taken for them), and how somebody new enters. */
+export function nobodyFix(said: string, rows: readonly PipelineRow[], cfg: Config) {
+  const near = closestTo(said, rows);
+  return { ...(near.length ? { closest: near.map((r) => namesake(r, cfg)) } : {}), new: `${PRODUCT.tool.log} {"lead": {"name": "…", "email": "…", "company": "…"}} adds somebody the book does not hold.` };
+}
 const reasonsOut = (score: Score) => score.parts.slice(0, 2).map((p) => `${p.label} (+${p.points})`);
 const chargeOut = (c: NonNullable<PipelineRow["charge"]>) => `${Math.round(c.amountEur)} EUR on ${dayOf(c.at)}${c.plan ? ` (${c.plan})` : ""}`;
 /** An open support request as an answer says it: what they asked is their words, fenced. */
@@ -256,19 +263,22 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const exact = await store.findPerson(ref);
   const book = await readBook(store, cfg, now);
   // Not a key or an address the book holds: the words a founder says.
-  const named = exact ? [] : book.pipeline.rows.filter(namedBy(ref));
-  if (named.length > 1) {
+  const said = exact ? [] : named(ref, book.pipeline.rows);
+  if (said.length > 1) {
     return {
       note: FENCE_NOTE,
-      matched: named.length,
+      matched: said.length,
       choose: "Several people match. Ask again with the key of the one meant.",
-      people: named.slice(0, NAMESAKES_SHOWN).map((r) => held({ key: r.key, who: whoOut(r), country: r.country, ...(cfg.ranks ? { stage: r.stage } : {}) })),
+      people: said.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)),
     };
   }
-  const key = exact ?? named[0]?.key;
+  const key = exact ?? said[0]?.key;
   const one = key ? await loadPeople(store, now, key) : null;
   const facts = one?.facts[0];
-  if (!key || !facts) return { ok: false, error: "nobody", message: "Nobody in the book matches this key, email, LinkedIn address, name or company." };
+  if (!key || !facts) {
+    const fix = nobodyFix(ref, book.pipeline.rows, cfg);
+    return { ok: false, error: "nobody", message: `Nobody in the book matches "${ref}" (a key, an email, a LinkedIn address, a name or a company).${fix.closest ? " `fix.closest` lists the nearest names: none is taken for them. Ask again with the key of the one the user meant." : ""}`, fix } satisfies Refusal;
+  }
   const extra = one!.extra.get(key)!;
   // A churn risk's play, priority and reason are the pipeline's (`pipelineOf`), not the plain ranking's.
   const row = book.pipeline.rows.find((r) => r.key === key);
@@ -434,6 +444,14 @@ async function askPayments(store: Store, cfg: Config, now: Date) {
 }
 
 const SQL_ROWS = 200;
+/** How the tables read, told with a SELECT that failed: what no column list says. */
+export const SQL_READING = {
+  names: "`person` holds only the id. Who they are is `record` (a row a source): `data->>'name'`, `data->>'company'`, `data->>'role'`, with `email`, `linkedin`, `phone` beside; a later `fact` of that `field` corrects it.",
+  moments: "Every moment is ISO text in UTC: compare it as `at::timestamptz >= now() - interval '7 days'`.",
+  lines: "`touch` is everything done and planned with a person. A line stands when `removed = 0` and no other line names its `seq` in `supersedes`. `outcome = 'planned'` is a reminder (`at` its day); any other outcome is a thing done.",
+  notStored: `Who is due, overdue or new today, and any stage or score, are worked out when asked: \`${PRODUCT.tool.ask} {}\` and \`{"person"}\` answer them, no SELECT does.`,
+  example: "Who was talked to in the last 7 days: SELECT t.at, t.channel, t.outcome, (SELECT r.data->>'name' FROM record r WHERE r.person = t.person ORDER BY r.seq LIMIT 1) AS name FROM touch t WHERE t.outcome <> 'planned' AND t.removed = 0 AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) AND t.at::timestamptz >= now() - interval '7 days' ORDER BY t.at DESC",
+};
 
 export async function ask(store: Store, cfg: Config, args: AskArgs, actor: string, now: Date): Promise<unknown> {
   await store.visit(actor, now.toISOString());
@@ -446,11 +464,11 @@ export async function ask(store: Store, cfg: Config, args: AskArgs, actor: strin
       return { note: FENCE_NOTE, ...(await store.query(sql, SQL_ROWS)) };
     } catch (err) {
       // Found on the live connector, 7 Dec: assistants guessed columns for six to nine calls. The refusal names them all, so the next SELECT is right.
-      return { ok: false, error: "bad_sql", message: `${(err as Error).message}. One SELECT over the book's tables, each with its columns in \`tables\`. The connection cannot write.`, tables: await store.bookColumns() } satisfies Refusal & { tables: Record<string, string[]> };
+      return { ok: false, error: "bad_sql", message: `${(err as Error).message}. One SELECT over the book's tables, each with its columns in \`tables\`; \`fix\` says how they read. The connection cannot write.`, fix: SQL_READING, tables: await store.bookColumns() } satisfies Refusal & { tables: Record<string, string[]> };
     }
   }
   if (person !== undefined) return askPerson(store, cfg, person, now, actor);
-  if (args.lane === "later") return askLater(store, cfg, now, actor, args.after);
+  if (args.lane === "later") return askLater(store, cfg, now, actor, args.after?.trim() || undefined);
   if (args.lane === "support") return askSupport(store, cfg, now);
   if (args.lane === "repair") return askRepair(store, cfg, now);
   if (args.lane === "channels") return askChannels(store, cfg, now);

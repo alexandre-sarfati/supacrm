@@ -26,6 +26,8 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                        "payments": who paid in the last 31 days: who, when, how much. "Who paid this week?" is this call.
 - ${ask} {person}      one person: identity, every id and where it was seen, money, use, signals, their reminder, everything done, the support story, brief.
 - ${ask} {sql}         one read-only SELECT over person, alias, record, signal, touch, brief, fact, sync, contact, call, history.
+                       A name is record.data->>'name'; a moment is ISO text (at::timestamptz); a line of touch stands when
+                       removed = 0 and no other line names it in supersedes. A SELECT that fails answers how the tables read.
 - ${log} {...}         one write about one person: signal, facts, brief, done (one or many), support, correct, next, contact.
 - ${log} {lead}        somebody new, alone: they are added. Nothing else is needed.
 - ${log} {people}      a whole list at once (an attendee list, a CSV's rows): up to 500 a call, alone or with one signal for all.
@@ -55,6 +57,15 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
    land as lines on the people the book holds. A tool with no preset: ${log} {source: {channel}}, let one event
    arrive, read its sample with ${ask} {lane: "channels"}, then ${log} {source: {channel, mapping}}. \`toConfirm\`
    there lists who a tool named and the book does not hold: settle each as that answer says.
+
+## Naming a person, and a day
+- \`person\` is what the user said: accents, case and word order never count ("nunez jose" is José Núñez), nor do
+  linking words ("Jane from Acme"). Several people under those words: the answer lists them, each with its key.
+  Nobody: \`fix.closest\` lists the nearest spellings to check with the user. None is ever taken for them.
+- \`next.due\` is a day (YYYY-MM-DD) or the user's words in English, read in the workspace's time zone: today, tomorrow,
+  friday (the next one), next tuesday (next week's), in 3 days, in 2 weeks, next month, 15 december. The answer's
+  \`due\` says the day it fell on, its weekday and how far it is: say it back to the user. Words it cannot read are
+  refused with today's date.
 
 ## What the server enforces
 - Append-only: nothing is updated or deleted. Every line is signed with whoever holds the connection; \`by\` says

@@ -39,10 +39,10 @@ export function buildServer(store: Store, cfg: Config, actor: string, clock: () 
       title: "Ask about a person, or who needs you",
       description: ASK_DESCRIPTION,
       inputSchema: {
-        person: z.string().min(1).optional().describe("One person, as the user named them: a name, a company or both, an email address, a LinkedIn profile address, or their key. Leave out for the short list of who needs you now."),
-        sql: z.string().min(1).optional().describe("One read-only SELECT over the book's tables."),
+        person: z.string().optional().describe("One person, as the user named them: a name, a company or both, an email address, a LinkedIn profile address, or their key. Leave out for the short list of who needs you now."),
+        sql: z.string().optional().describe("One read-only SELECT over the book's tables. A name is `record.data->>'name'`; a moment is ISO text (`at::timestamptz`); a line of `touch` stands when `removed = 0` and no other names it in `supersedes`."),
         lane: z.enum(["later", "support", "repair", "channels", "payments"]).optional().describe("`later`: the reminders of a later day, which the short list only counts, 60 a page; `more` names the next page. `payments`: who paid in the last 31 days, with the amount and the day, newest first. `support`: the Support tab's list instead of the short list. `repair`: everything broken in the book, by invariant. `channels`: the channels any tool pushes to, the payloads waiting for a mapping, and who waits to be confirmed."),
-        after: z.string().min(1).optional().describe("With `lane: \"later\"`: the key of the last row read, as `more` gives it; the page starts after it."),
+        after: z.string().optional().describe("With `lane: \"later\"`: the key of the last row read, as `more` gives it; the page starts after it."),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

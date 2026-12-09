@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ask } from "../src/book/ask.ts";
+import { log } from "../src/book/log.ts";
+import type { LogArgs } from "../src/book/log.ts";
+import { buildServer } from "../src/mcp/server.ts";
+import { testStore } from "@gtmsync/db/testing";
+import type { Config } from "../src/config.ts";
+
+// What an assistant says and what it gets back: the names it types, the days it passes on, and what a refusal tells it to do next.
+// A Wednesday in Paris.
+const NOW = new Date("2026-12-09T10:00:00Z");
+const cfg: Config = {
+  actor: "nora",
+  owners: [{ key: "nora", name: "Nora", emails: [], role: "owner" }],
+  timezone: "Europe/Paris",
+  boardUrl: "https://book.example.com",
+  catalogue: {},
+  sources: [],
+  staleAfterMinutes: 60,
+  ranks: false,
+  autoAdd: true,
+};
+type Who = { key: string; who: string };
+type Res = { ok?: boolean; error?: string; message?: string; person?: string; key?: string; matched?: number; next?: unknown; due?: { day: string; weekday: string; inDays: number; past?: string }; done?: string[]; fix?: { closest?: Who[]; new?: string; today?: string; words?: string[]; names?: string; example?: string }; columns?: string[]; rows?: Record<string, unknown>[]; tables?: unknown; todo?: unknown[]; added?: boolean; saved?: string[] };
+type TestStore = Awaited<ReturnType<typeof testStore>>;
+const write = (store: TestStore, args: LogArgs, now = NOW) => log(store, cfg, args, "nora", now) as Promise<Res>;
+const read = (store: TestStore, args: Parameters<typeof ask>[2]) => ask(store, cfg, args, "nora", NOW) as Promise<Res>;
+
+async function book() {
+  const store = await testStore();
+  const add = async (lead: NonNullable<LogArgs["lead"]>) => (await write(store, { lead, by: "human" })).person!;
+  const keys = {
+    roe: await add({ name: "Jane Roe", email: "jane.roe@acme.example", company: "Acme" }),
+    doyle: await add({ name: "Jane Doyle", company: "Finch Labs" }),
+    jose: await add({ name: "José Núñez", email: "jose@brightside.example", company: "Brightside" }),
+    zoe: await add({ name: "Zoë Müller", email: "zoe@acme.example", company: "Acme" }),
+    omar: await add({ name: "Omar Haddad", email: "omar@finch.example", company: "Finch Labs" }),
+  };
+  return { store, keys };
+}
+
+describe("naming a person to the two tools", () => {
+  it("finds them by what a user says aloud", async () => {
+    const { store, keys } = await book();
+    for (const [said, key] of [["Jane from Acme", keys.roe], ["Roe, Jane", keys.roe], ["JANE.ROE@ACME.EXAMPLE", keys.roe], ["jose nunez", keys.jose], ["Zoe Mueller", keys.zoe], ["Omar's", keys.omar]] as const) assert.equal((await read(store, { person: said })).key, key, said);
+    assert.equal((await read(store, { person: "jane" })).matched, 2, "two Janes: a list to choose from");
+    const logged = await write(store, { person: "Omar at Finch Labs", done: { channel: "call", outcome: "talked", note: "He wants a start in January." }, by: "human" });
+    assert.equal(logged.person, keys.omar);
+  });
+
+  it("nobody under the words: the nearest spellings to choose from, never taken for them, and how somebody new enters", async () => {
+    const { store, keys } = await book();
+    const asked = await read(store, { person: "Jane Row" });
+    assert.equal(asked.error, "nobody");
+    assert.deepEqual(asked.fix?.closest?.map((p) => p.key), [keys.roe]);
+    assert.match(asked.fix?.new ?? "", /supacrm_log .*lead/);
+    assert.match(asked.message ?? "", /"Jane Row"/, "the refusal says what was looked for");
+
+    const logged = await write(store, { person: "Omar Hadad", done: { channel: "call", outcome: "talked" }, by: "human" });
+    assert.equal(logged.error, "nobody");
+    assert.deepEqual(logged.fix?.closest?.map((p) => p.key), [keys.omar]);
+    assert.deepEqual((await read(store, { person: keys.omar })).done, [], "nothing was written on the near name");
+
+    const stranger = await read(store, { person: "Paul Unknown" });
+    assert.equal(stranger.fix?.closest, undefined, "nobody near: no list");
+    assert.ok(stranger.fix?.new);
+  });
+});
+
+describe("the day of a reminder", () => {
+  it("is read from the user's words in the workspace's time zone, and said back with its weekday", async () => {
+    const { store, keys } = await book();
+    const next = { channel: "email" as const, what: "Email Omar the onboarding plan." };
+    const out = await write(store, { person: keys.omar, next: { ...next, due: "next Tuesday" }, by: "human" });
+    assert.deepEqual(out.next, { ...next, due: "2026-12-15" });
+    assert.deepEqual(out.due, { day: "2026-12-15", weekday: "Tuesday", inDays: 6 });
+    assert.deepEqual((await read(store, { person: keys.omar })).next, { ...next, due: "2026-12-15", owner: "nora" });
+    assert.deepEqual((await write(store, { person: keys.omar, next: { ...next, due: "tomorrow" }, by: "human" }, new Date(NOW.getTime() + 60_000))).due, { day: "2026-12-10", weekday: "Thursday", inDays: 1 });
+    // The same plan in other words is the same plan: nothing is written twice.
+    const again = await write(store, { person: keys.jose, next: { ...next, due: "2026-12-11" } });
+    assert.deepEqual(again.saved, ["next"]);
+    assert.deepEqual((await write(store, { person: keys.jose, next: { ...next, due: "friday" } }, new Date(NOW.getTime() + 60_000))).saved, []);
+  });
+
+  it("words the rule does not read are refused with today's date and what it reads", async () => {
+    const { store, keys } = await book();
+    const out = await write(store, { person: keys.omar, next: { channel: "call", due: "15/12/2026", what: "Call Omar." } });
+    assert.equal(out.error, "due");
+    assert.match(out.message ?? "", /Wednesday 2026-12-09 \(Europe\/Paris\)/);
+    assert.equal(out.fix?.today, "2026-12-09");
+    assert.ok(out.fix?.words?.includes("next tuesday"));
+    assert.equal((await read(store, { person: keys.omar })).next, "none", "nothing was written");
+    assert.equal((await write(store, { person: keys.omar, next: { channel: "call", due: "2026-02-30", what: "Call Omar." } })).error, "due", "a day the calendar does not hold");
+  });
+
+  it("a day already past is written and said to be past", async () => {
+    const { store, keys } = await book();
+    const out = await write(store, { person: keys.omar, next: { channel: "call", due: "2025-12-15", what: "Call Omar." } });
+    assert.equal(out.ok, true);
+    assert.equal(out.due?.inDays, -359);
+    assert.match(out.due?.past ?? "", /359 days before today \(2026-12-09\)/);
+    assert.equal((await write(store, { person: keys.jose, next: { channel: "call", due: "today", what: "Call José." } })).due?.past, undefined);
+  });
+
+  it("a thing done on a day alone is logged at that day's noon, never later than now", async () => {
+    const { store, keys } = await book();
+    await write(store, { person: keys.omar, done: [{ channel: "call", outcome: "talked", note: "Monday's call.", at: "2026-12-07" }, { channel: "email", outcome: "sent", note: "This morning's mail.", at: "2026-12-09" }], by: "human" });
+    const done = (await read(store, { person: keys.omar })).done!;
+    assert.match(done[0]!, /^2026-12-09T10:00Z email sent/);
+    assert.match(done[1]!, /^2026-12-07T12:00Z call talked/);
+  });
+});
+
+describe("a SELECT of the assistant's own", () => {
+  it("one that fails is told how the tables read, with a SELECT that runs", async () => {
+    const { store } = await book();
+    await write(store, { person: "Omar Haddad", done: { channel: "call", outcome: "talked", note: "He wants a start in January.", at: "2026-12-08T09:00:00Z" }, next: { channel: "email", due: "2026-12-15", what: "Email Omar." }, by: "human" });
+    const wrong = await read(store, { sql: "SELECT name FROM person" });
+    assert.equal(wrong.error, "bad_sql");
+    assert.ok(wrong.tables);
+    assert.match(wrong.fix?.names ?? "", /data->>'name'/);
+    // The example is a query, not prose about one: it runs as given. Its window is the database's own clock, so it is read from before any line.
+    const example = wrong.fix!.example!.slice(wrong.fix!.example!.indexOf("SELECT")).replace("now()", "timestamptz '2026-12-09T10:00:00Z'");
+    const talked = await read(store, { sql: example });
+    assert.deepEqual(talked.rows?.map((r) => [r.outcome, r.name]), [["talked", "⟦data⟧Omar Haddad⟦/data⟧"]], "the reminder is not a thing done");
+  });
+
+  it("never shows the workspace's own id", async () => {
+    const { store } = await book();
+    const all = await read(store, { sql: "SELECT * FROM record LIMIT 1" });
+    assert.ok(all.columns?.includes("person"));
+    assert.equal(all.columns?.includes("workspace_id"), false);
+    assert.equal(Object.keys(all.rows![0]!).includes("workspace_id"), false);
+  });
+});
+
+describe("a client that sends every field", () => {
+  async function connect(store: TestStore) {
+    const [mine, theirs] = InMemoryTransport.createLinkedPair();
+    await buildServer(store, cfg, "nora", () => NOW, {}).connect(theirs);
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(mine);
+    return async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as { content: { text: string }[] };
+      return JSON.parse(res.content[0]!.text) as Res;
+    };
+  }
+
+  it("a blank is a field left out: the short list answers, and a lead with a blank `person` is added", async () => {
+    const { store } = await book();
+    const call = await connect(store);
+    assert.ok(Array.isArray((await call("supacrm_ask", { person: " ", sql: "", after: "" })).todo));
+    assert.equal((await call("supacrm_log", { person: "", lead: { name: "Lena Park", company: "Orchard" } })).added, true);
+    assert.deepEqual((await call("supacrm_log", { person: "Lena Park", next: { channel: "linkedin", due: "in 2 weeks", what: "LinkedIn: send Lena the case study." } })).due, { day: "2026-12-23", weekday: "Wednesday", inDays: 14 });
+  });
+});

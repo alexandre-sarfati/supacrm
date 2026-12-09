@@ -20,7 +20,8 @@ export { brokenInvariants, INVARIANT_WORDS, PLAIN_BROKEN } from "./invariants.ts
 export type { Broken, Invariant } from "./invariants.ts";
 export { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, channelsRead, isCurrentBrief, registerPartsMissing } from "./brief.ts";
 export type { BriefBlock, BriefBlockId } from "./brief.ts";
-export { namedBy } from "./match.ts";
+export { closestTo, named, namedBy } from "./match.ts";
+export { dayFromWords, dayIn, daysBetween, weekdayOf } from "./day.ts";
 export { boardPath, boardUrl, personPath, personUrl, standingWords } from "./links.ts";
 export type { Standing } from "./links.ts";
 export * from "./support.ts";

@@ -3,9 +3,9 @@ import { z } from "zod";
 import type { Config } from "../config.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, decisionNote, namedBy, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote } from "@gtmsync/rules";
+import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, dayFromWords, dayIn, daysBetween, decisionNote, named, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote, weekdayOf } from "@gtmsync/rules";
 import type { BriefBlock, BriefBlockId, Touch } from "@gtmsync/rules";
-import { held, NAMESAKES_SHOWN, whoOut } from "./ask.ts";
+import { namesake, NAMESAKES_SHOWN, nobodyFix, whoOut } from "./ask.ts";
 import { APART_FIELD, COLLECTOR, PERSONAL_ALL, PERSONAL_FIELD, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
@@ -90,7 +90,7 @@ const doneShape = {
   channel: z.enum(CHANNELS),
   outcome: DONE_OUTCOME,
   note: text.optional().describe("What was said or what came back, in a line or two, the thing that matters first: the board shows its first sentence. Not for `proposed`: its line is written from `proposal`."),
-  at: moment.optional().describe("When it happened; now when left out."),
+  at: z.union([moment, day]).optional().describe("When it happened: a moment, or the day alone; now when left out."),
   owner,
   settled: z.literal(true).optional().describe("With outcome `resolved`, when the request carried a debt (`support.owed`): the refund is paid or the promise kept, or the user told them it will not be."),
   externalId: text.optional().describe("The outside event this was read from (`gmail:<message id>`, `calcom:<booking uid>`): logged again with the same id, it changes nothing."),
@@ -110,7 +110,7 @@ const doneShape = {
 const NEXT_REASONS = ["sales", "support"] as const;
 
 export const logInput = {
-  person: text.optional().describe("Somebody in the book, as the user named them: a name, a company or both, an email address, a LinkedIn profile address, or their key. Several people under those words: refused with the list."),
+  person: z.string().trim().optional().describe("Somebody in the book, as the user named them: a name, a company or both, an email address, a LinkedIn profile address, or their key. Several people under those words: refused with the list."),
   lead: z
     .object({
       id: text.optional().describe("Their stable id in the source of the signal: logging it again updates the same lead. Required, except for the user's own lead: there it defaults to the email address in lower case, else to the name and the company."),
@@ -139,7 +139,7 @@ export const logInput = {
   next: z
     .object({
       channel: z.enum(NEXT_CHANNELS),
-      due: day.describe("The day it is due."),
+      due: text.describe("The day it is due: `YYYY-MM-DD`, or the user's own words in English, read in the workspace's time zone (`tomorrow`, `friday`, `next tuesday`, `in 2 weeks`, `15 december`). The answer's `due` says the day it fell on."),
       what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
       reason: z.enum(NEXT_REASONS).optional().describe("Required for a verified customer (paying, by billing and by the product). `support`: answering, fixing or booking again something they asked; they move to the Support tab and off the sales board. `sales`: selling them something (an upgrade, a renewal, a referral)."),
       owner,
@@ -259,6 +259,12 @@ const askedMoment = (s: string) => new Date(s.length === 10 ? `${s}T12:00:00Z` :
 const signalMoment = (signal: { at?: string }, now: Date): string => new Date(signal.at === undefined ? now.getTime() : askedMoment(signal.at)).toISOString();
 /** A reminder in one line, as a merge or a personal mark says what still stands. */
 const reminderLine = (t: Touch) => `${t.channel}, due ${t.at.toISOString().slice(0, 10)}: ${t.note ?? ""}`;
+
+/** The day a reminder fell on, said so nobody has to work it out: its weekday and how far it is; a day already past says so. */
+function dueOut(due: string, today: string) {
+  const inDays = daysBetween(today, due);
+  return { day: due, weekday: weekdayOf(due), inDays, ...(inDays < 0 ? { past: `This day is ${-inDays} day${inDays === -1 ? "" : "s"} before today (${today}): the reminder reads overdue at once. If another day was meant, log \`next\` again with it.` } : {}) };
+}
 
 /** The id of a founder's own lead given without one: the email in lower case, else the name and the company as a slug. */
 function ownLeadId(lead: { email?: string; name?: string; company?: string }): string | null {
@@ -385,7 +391,15 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
 export async function log(store: Store, cfg: Config, args: LogArgs, actor: string, now: Date): Promise<unknown> {
   const nowIso = now.toISOString();
   const by = args.by ?? "agent";
+  // A client that sends every field fills the ones it leaves out with blanks: a blank names nobody.
+  if (args.person === "") args = { ...args, person: undefined };
   const given = PARTS.filter((k) => args[k] !== undefined);
+  const today = dayIn(now, cfg.timezone);
+  if (args.next) {
+    const due = dayFromWords(args.next.due, now, cfg.timezone);
+    if (!due) return refuse("due", `\`next.due\` "${args.next.due}" is not a day this book reads: nothing was written. Today is ${weekdayOf(today)} ${today} (${cfg.timezone}). Give the day as \`YYYY-MM-DD\`, or in words as \`fix.words\` shows.`, { today, words: ["today", "tomorrow", "friday", "next tuesday", "in 3 days", "in 2 weeks", "next month", "15 december"] });
+    args = { ...args, next: { ...args.next, due } };
+  }
   if (args.signal && (args.signal.amount === undefined) !== (args.signal.currency === undefined)) return refuse("money", "`amount` and `currency` come together. Nothing was written.");
   if (args.source) {
     if (given.length || args.lead) return refuse("source", "`source` comes alone, or with `person` to say whose a tool's `handle` is. Nothing was written.");
@@ -399,7 +413,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   // A channel's past is written to somebody the book already holds: who a stranger is stays the founder's call.
   if (args.history && !args.person) return refuse("history_needs_person", "`history` is written to somebody already in the book: give `person`. Nothing was written.");
   // A lead alone is somebody added to the book: a name on a list is worth keeping before anything happened with them.
-  if (given.length === 0 && !args.lead) return refuse("nothing", "Nothing to write: give at least one of `next`, `done`, `support`, `decision`, `correct`, `brief`, `facts`, `signal`, `contact`, `history`, `merge`, `quote`, `offer`, `forget`.");
+  if (given.length === 0 && !args.lead) return refuse("nothing", `Nothing to write about them: give at least one of ${PARTS.map((p) => `\`${p}\``).join(", ")}. To read them instead: \`${PRODUCT.tool.ask}\` with the same \`person\`.`);
   if (args.offer?.approvedBy !== undefined)
     return refuse("human_only", "`approvedBy` is the owner's alone: he approves an offer himself on the board, signed in with Google (`/approve?person=<key>`). Log the offer without it, as he said it; until he approves it, no brief says its amount. Nothing was written.");
   const offerWrong = args.offer ? offerFault(args.offer) : null;
@@ -448,10 +462,14 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     if (!known) {
       // Not a key or an address the book holds: the words a founder says, as the read tool takes them. One person
       // carries them, or nothing is written.
-      const named = (await readBook(store, cfg, now)).pipeline.rows.filter(namedBy(args.person));
-      if (named.length > 1) return refuse("several", `${named.length} people match "${args.person}": nothing was written. Log again with the key of the one meant.`, { people: named.slice(0, NAMESAKES_SHOWN).map((r) => held({ key: r.key, who: whoOut(r), country: r.country, ...(cfg.ranks ? { stage: r.stage } : {}) })) });
-      if (!named.length) return refuse("nobody", `Nobody in the book matches "${args.person}" (a key, an email, a LinkedIn address, a name or a company): nothing was written. Somebody new enters as a \`lead\`: the same call with \`lead\` (their name, and their email or company when known) instead of \`person\`.`);
-      known = named[0]!.key;
+      const rows = (await readBook(store, cfg, now)).pipeline.rows;
+      const said = named(args.person, rows);
+      if (said.length > 1) return refuse("several", `${said.length} people match "${args.person}": nothing was written. Log again with the key of the one meant.`, { people: said.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)) });
+      if (!said.length) {
+        const fix = nobodyFix(args.person, rows, cfg);
+        return refuse("nobody", `Nobody in the book matches "${args.person}" (a key, an email, a LinkedIn address, a name or a company): nothing was written. ${fix.closest ? "If one of `fix.closest` is who the user meant, log again with their key. Else somebody" : "Somebody"} new enters as a \`lead\`: the same call with \`lead\` (their name, and their email or company when known) instead of \`person\`.`, fix);
+      }
+      known = said[0]!.key;
     }
   }
   if (args.forget) {
@@ -600,7 +618,8 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       else if (seq !== null) corrected[c.line] = store.lineOf(seq);
     }
     const kept = [...rows.values()].filter((t) => !removed.has(String(t.seq)));
-    const moment = (d: (typeof done)[number]) => (d.at ? new Date(d.at).getTime() : now.getTime());
+    // A day alone is its noon UTC, never later than now.
+    const moment = (d: (typeof done)[number]) => (d.at ? (d.at.length === 10 ? Math.min(askedMoment(d.at), now.getTime()) : new Date(d.at).getTime()) : now.getTime());
     let skipped = 0;
     let doneSkipped = 0;
     // Whether this call wrote something a member did: after it, the plan that stood no longer stands (`nextActionOf`).
@@ -681,7 +700,7 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       ...(Object.keys(corrected).length ? { lines: corrected } : {}),
       ...(skipped ? { alreadyLogged: skipped } : {}),
       ...(alreadyIn ? { alreadyInBook: "Somebody in the book already has this email or LinkedIn address: written to that person, no second row. The `lead` fields were not saved; correct who they are with `facts`." } : {}),
-      ...(args.next ? { next: args.next } : args.done ? { next: "none" } : {}),
+      ...(args.next ? { next: args.next, due: dueOut(args.next.due, today) } : args.done ? { next: "none" } : {}),
       ...(args.brief ? { briefBlocksLeftOut: BRIEF_BLOCK_IDS.filter((b) => !args.brief![b]) } : {}),
       // Who they are, after this write: what a brief's reading should have filled and did not.
       ...(args.facts || args.brief ? { stillUnknown: Object.entries(id).flatMap(([k, v]) => (v ? [] : [k])) } : {}),
