@@ -18,6 +18,14 @@ export const PLACES = [
   ["#faq", "Questions"],
 ] as const;
 
+// THE DIRECTORIES THAT LIST SUPACRM, linked from every page's footer: some list a free project only while it links back.
+const LISTED_ON = [
+  ["https://aiagentsdirectory.com", "AI Agents Directory"],
+  ["https://altern.ai", "Altern"],
+  ["https://dang.ai", "Dang.ai"],
+  ["https://stackshare.io/tools/supacrm", "StackShare"],
+] as const;
+
 // THE FOOTER, on every page: the lockup and its line, then the links in three groups, side by side from 640px; then the
 // quiet line to the founder.
 export function SiteFooter({ home = false }: { home?: boolean }) {
@@ -59,6 +67,15 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
           <a href={FOUNDER_URL} className="-my-3 inline-block py-3 text-ink-2 underline underline-offset-4 hover:text-rule-ink">{FOUNDER}</a>
           {" · "}
           <a href={BOOK_CALL_URL} className="-my-3 inline-block py-3 underline underline-offset-4 hover:text-rule-ink">book a call</a>
+          <span className="mt-1 block">
+            Listed on{" "}
+            {LISTED_ON.map(([href, name], i) => (
+              <span key={href}>
+                {i > 0 ? " · " : ""}
+                <a href={href} className="-my-3 inline-block py-3 underline underline-offset-4 hover:text-rule-ink">{name}</a>
+              </span>
+            ))}
+          </span>
           <span className="mt-1 block">Names and logos belong to their owners.</span>
         </p>
       </Container>

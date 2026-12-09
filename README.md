@@ -102,6 +102,12 @@ The board is on `http://localhost:3405/login` (type the key) and the two tools o
 A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d`. Anywhere but a laptop, set your own
 `SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
 
+On a host of your own, the same image runs from two files at the root: `render.yaml` (a Render blueprint: the app, its
+Postgres, a generated `SECRETS_KEY`, empty until you make a workspace in the service's Shell) and `railway.json`
+(Railway builds the Dockerfile and checks `/health`; add a Postgres, `DATABASE_URL`, `SECRETS_KEY` and `PORT=3405`).
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexandre-sarfati/supacrm)
+
 ## Self-host in a minute
 
 You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).

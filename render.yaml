@@ -1,0 +1,34 @@
+# Render blueprint: supacrm (built from the Dockerfile) and its Postgres, for a deploy of your own.
+#   https://render.com/deploy?repo=https://github.com/alexandre-sarfati/supacrm
+# It starts empty (the Dockerfile's own command adds the invented demo workspace; this one does not). Then, once, in
+# the service's Shell: a workspace from your own folder (README, "Self-host") or the demo, and a key, shown once:
+#   pnpm cli workspace demo --from instances/demo && pnpm cli key demo alexandre
+# Sign in with the key on /login, and connect your assistant to https://<the service's address>/mcp.
+# The sync of sources runs when something calls GET /jobs/sync with "Authorization: Bearer <CRON_SECRET>" (any
+# scheduler, every 15 minutes); the board, /mcp and the webhooks in need no clock.
+services:
+  - type: web
+    name: supacrm
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: sh -c "pnpm cli migrate && exec pnpm --filter app start"
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: supacrm-db
+          property: connectionString
+      # Encrypts each workspace's secrets: generated once, never change it.
+      - key: SECRETS_KEY
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      # The app listens on 3405.
+      - key: PORT
+        value: "3405"
+databases:
+  - name: supacrm-db
+    databaseName: book
+    postgresMajorVersion: "17"
+    plan: basic-256mb
