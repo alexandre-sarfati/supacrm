@@ -1,5 +1,7 @@
 # supacrm
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alexandre-sarfati-supacrm-30729b17/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alexandre-sarfati-supacrm-30729b17)
+
 **The CRM that fills itself. Just ask your AI.**
 
 supacrm is an open-source CRM that your AI assistant reads and writes over MCP: one Postgres, one row per person,
