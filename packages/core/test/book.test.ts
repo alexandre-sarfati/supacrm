@@ -775,6 +775,42 @@ describe("a phone number is a way to know somebody", () => {
   });
 });
 
+describe("what the book must not get wrong about a person", () => {
+  it("a number two people share finds both, and a call from it is written on neither", async () => {
+    const { store, write } = await book();
+    for (const name of ["Ann Reed", "Bob Hart"]) {
+      const email = `${name.slice(0, 3).toLowerCase()}@acme.example`;
+      await write({ lead: { name, company: "Acme", email } });
+      await write({ person: email, contact: [{ kind: "phone", value: "+33155550100", source: "contacts", confidence: "sure", seenAt: "2026-11-01T08:00:00Z" }] });
+    }
+    const asked = (await ask(store, cfg, { person: "+33155550100" }, "alexandre", NOW)) as Record<string, any>;
+    assert.equal(asked.matched, 2);
+    assert.match(JSON.stringify(asked.people), /Ann Reed.*Bob Hart|Bob Hart.*Ann Reed/);
+    const logged = await write({ person: "+33155550100", done: { channel: "call", outcome: "talked", note: "Wants a price" } });
+    assert.equal(logged.error, "several");
+    assert.equal(logged.fix.people.length, 2);
+    assert.equal((await store.query("SELECT count(*) n FROM touch WHERE outcome='talked'", 1)).rows[0]!.n, 0);
+  });
+
+  it("what somebody paid is every payment held, older than the signals too, one total a currency", async () => {
+    const { store, write } = await book();
+    const pay = (at: string, amount: number, currency: string) => write({ person: "cy@acme.example", signal: { source: "bank", kind: "payment", at, amount, currency } });
+    await write({ lead: { name: "Cy Lane", company: "Acme", email: "cy@acme.example" } });
+    const paid = async () => ((await ask(store, cfg, { person: "cy@acme.example" }, "alexandre", NOW)) as Record<string, any>).paid;
+    assert.equal(await paid(), undefined);
+    assert.equal(((await ask(store, cfg, { person: "cy@acme.example" }, "alexandre", NOW)) as Record<string, any>).olderSignals, undefined);
+    await pay("2025-01-10T09:00:00Z", 769.5, "EUR");
+    await pay("2026-11-20T09:00:00Z", 441, "EUR");
+    await pay("2026-11-21T09:00:00Z", 90, "USD");
+    assert.deepEqual(await paid(), ["1210.5 EUR in 2 payments, 2025-01-10 to 2026-11-20", "90 USD in 1 payment, 2026-11-21"]);
+    const one = (await ask(store, cfg, { person: "cy@acme.example" }, "alexandre", NOW)) as Record<string, any>;
+    assert.equal(one.signals.length, 2);
+    assert.match(one.olderSignals, /^1 more, from 2025-01-10/);
+    const read = (await ask(store, cfg, { sql: `SELECT amount FROM signal WHERE person = '${one.key}'` }, "alexandre", NOW)) as Record<string, any>;
+    assert.match(JSON.stringify(read), /769\.5/);
+  });
+});
+
 describe("who decides and what was quoted", () => {
   it("keeps stance, decider and quote with their source, shows them in `ask`, and refuses what does not hold", async () => {
     const { write, store, key } = await book();

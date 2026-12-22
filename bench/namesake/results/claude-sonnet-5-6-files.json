@@ -1,0 +1,867 @@
+[
+ {
+  "id": "namesake-1",
+  "type": "namesake",
+  "question": "What is the last thing Oscar Webb of Silver Energy told us, and on what day?",
+  "want": [
+   "1028"
+  ],
+  "never": [
+   "1054"
+  ],
+  "round": 1,
+  "answer": "The last thing Oscar Webb of Silver Energy told us was by email on 22 October 2026 (09:07 UTC): he asked for a discount on 1028 sensors (order reference 107196). This is from oscar@silverenergy.example, not the other Oscar Webb at Bright Clinic, and I found nothing later from him in the mail, chat, call or meeting exports.",
+  "mark": "right",
+  "in": 25622,
+  "out": 512,
+  "calls": 2,
+  "seconds": 6.684,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"oscar|silver energy|webb\\\" contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv\"}",
+    "got": 26678
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -i -E \\\"silverenergy|447700900000|silver energy\\\" calls.csv mail.jsonl chat.jsonl meetings.csv | sort; echo ---; grep 447700900000 calls.csv\"}",
+    "got": 1355
+   }
+  ]
+ },
+ {
+  "id": "namesake-2",
+  "type": "namesake",
+  "question": "What is the last thing Niko Holm of Harbor Labs told us, and on what day?",
+  "want": [
+   "1070"
+  ],
+  "never": [
+   "1102"
+  ],
+  "round": 1,
+  "answer": "The last thing Niko Holm of Harbor Labs told us was on 14 December 2026, by email from niko@harborlabs.example: they asked us to cancel 1070 licences (their order reference 107490). There is also a Niko Holm at River Labs, whose messages I left out.",
+  "mark": "right",
+  "in": 28475,
+  "out": 594,
+  "calls": 2,
+  "seconds": 6.491,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"niko|holm|harbor\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -E \\\"niko@harborlabs|447700900002([^0-9]|$)|Niko Holm\\\" contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv; echo ---; for f in mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv; do echo \\\"== $f\\\"; grep -E \\\"niko@harborlabs|\\\\+?447700900002([^0-9]|$)\\\" $f; done\"}",
+    "got": 3116
+   }
+  ]
+ },
+ {
+  "id": "namesake-3",
+  "type": "namesake",
+  "question": "What is the last thing Niko Petrov of Silver Studio told us, and on what day?",
+  "want": [
+   "1111"
+  ],
+  "never": [
+   "1144"
+  ],
+  "round": 1,
+  "answer": "Niko Petrov of Silver Studio last told us, by mail on 15 September 2026, that he needs delivery next week of 1111 chairs (order reference 107777). There is also a Niko Petrov at Maple Labs with a different email and phone, whose later mail of 22 September I have not counted.",
+  "mark": "right",
+  "in": 21448,
+  "out": 476,
+  "calls": 2,
+  "seconds": 5.491,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"niko|petrov|silver studio\\\" *.csv *.jsonl\"}",
+    "got": 21508
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"447700900004|447700900005|silverstudio\\\\.example|maplelabs\\\\.example\\\" calls.csv meetings.csv chat.jsonl mail.jsonl contacts.csv\"}",
+    "got": 2206
+   }
+  ]
+ },
+ {
+  "id": "namesake-4",
+  "type": "namesake",
+  "question": "What is the last thing Mateo Haddad of Ember Books told us, and on what day?",
+  "want": [
+   "1162"
+  ],
+  "never": [
+   "1178"
+  ],
+  "round": 1,
+  "answer": "The last thing Mateo Haddad of Ember Books told us was in a chat on 22 November 2026: he is happy with the first 1162 uniforms (their order reference 108134). There is also a Mateo Haddad at Fjord Labs (mateo@fjordlabs.example), whose messages I left out.",
+  "mark": "right",
+  "in": 27728,
+  "out": 494,
+  "calls": 2,
+  "seconds": 5.986,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *; grep -i -E \\\"mateo|haddad|ember\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -E \\\"mateo@emberbooks\\\\.example|447700900006|Mateo Haddad\\\" *; echo ---; grep -c . *\"}",
+    "got": 1787
+   }
+  ]
+ },
+ {
+  "id": "namesake-5",
+  "type": "namesake",
+  "question": "What is the last thing Clara Orlov of Fjord Foods told us, and on what day?",
+  "want": [
+   "1205"
+  ],
+  "never": [
+   "1239"
+  ],
+  "round": 1,
+  "answer": "The last thing on record from Clara Orlov of Fjord Foods is from a call on 19 November 2026, where the summary says she needs delivery next week of 1205 samples (the call was on her number, +44 7700 900008). There is also a Clara Orlov at Olive Books with a different email and number, whose later messages (up to 10 December) I did not count.",
+  "mark": "right",
+  "in": 28343,
+  "out": 548,
+  "calls": 2,
+  "seconds": 6.495,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -iE \\\"orlov|clara|fjord\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -iE \\\"clara@fjordfoods|\\\\+?447700900008|clara orlov\\\" * \"}",
+    "got": 2808
+   }
+  ]
+ },
+ {
+  "id": "which one-1",
+  "type": "which one",
+  "question": "What is the last thing Marcus Holm told us?",
+  "want": [
+   "Copper Foods",
+   "Olive Labs"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Marcus Holm contacts, one at Copper Foods and one at Olive Labs, and the exports don't show whether they are the same person. **Copper Foods** (marcus@copperfoods.example), the more recent of the two: in a chat on 17 December 2026 at 14:09 UTC, he said he is happy with the first 1579 lamps (order reference 111053). **Olive Labs** (marcus@olivelabs.example): the latest record I found is the note for a meeting on 1 November 2026, \"needs delivery next week of 1596 boxes\".",
+  "mark": "right",
+  "in": 23400,
+  "out": 702,
+  "calls": 2,
+  "seconds": 7.403,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"marcus|holm\\\" *\"}",
+    "got": 24338
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"\\\\+4477009000(22|23),\\\" calls.csv; grep -E \\\"marcus@(copperfoods|olivelabs)\\\" meetings.csv mail.jsonl chat.jsonl | grep -E \\\"2026-1[12]\\\"\"}",
+    "got": 1210
+   }
+  ]
+ },
+ {
+  "id": "which one-2",
+  "type": "which one",
+  "question": "What is the last thing Mateo Lahti told us?",
+  "want": [
+   "Ember Studio",
+   "Harbor Health"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two people called Mateo Lahti, so tell me if you only meant one. **Ember Studio** (mateo@emberstudio.example) last told us by mail on 21 November 2026 that he wants a quote for 1523 crates (their reference 110661). **Harbor Health** (mateo@harborhealth.example) last told us by mail on 19 October 2026 that he is happy with the first 1546 seats (their reference 110822).",
+  "mark": "right",
+  "in": 24025,
+  "out": 604,
+  "calls": 2,
+  "seconds": 6.851,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"mateo|lahti\\\" contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv\"}",
+    "got": 23863
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"\\\\+44 ?7700 ?9000(20|21)\\\\b|7700900020|7700900021\\\" calls.csv; grep -h -E \\\"mateo@(emberstudio|harborhealth)\\\" mail.jsonl chat.jsonl meetings.csv | sort\"}",
+    "got": 2324
+   }
+  ]
+ },
+ {
+  "id": "which one-3",
+  "type": "which one",
+  "question": "What is the last thing Amara Tanaka told us?",
+  "want": [
+   "Stone Clinic",
+   "Maple Homes"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Amara Tanaka contacts, and I can't tell from the exports whether they are the same person. **Maple Homes** (amara@maplehomes.example), the most recent overall: by email on 10 December 2026, \"Asked us to cancel 1500 helmets\" (order ref. 110500), also saying they'd be travelling on Thursday but reading messages, and that nothing else had changed. **Stone Clinic** (amara@stoneclinic.example): by chat on 29 November 2026, \"Wants to return 1460 helmets\" (order ref. 110220).",
+  "mark": "right",
+  "in": 19697,
+  "out": 635,
+  "calls": 2,
+  "seconds": 7.568,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -i -E \\\"amara|tanaka\\\" *\"}",
+    "got": 19981
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"\\\\+4477009000(18|19),\\\" calls.csv; grep -E \\\"amara@(stoneclinic|maplehomes)\\\" mail.jsonl chat.jsonl meetings.csv | grep -E \\\"2026-1[12]\\\"\"}",
+    "got": 1512
+   }
+  ]
+ },
+ {
+  "id": "which one-4",
+  "type": "which one",
+  "question": "What is the last thing Maya Lahti told us?",
+  "want": [
+   "Pine Bakery",
+   "Copper Works"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Maya Lahti contacts, at Pine Bakery and Copper Works, and the exports don't show whether they are the same person. The latest from either is from **Pine Bakery** (maya@pinebakery.example), by chat on 23 November 2026 at 13:04 UTC: she wants a quote for 1413 sensors, is travelling on Thursday but reads her messages, and gave order reference 109891. The latest from **Copper Works** (maya@copperworks.example) was by chat on 20 October 2026: she is happy with the first 1430 keyboards (reference 110010).",
+  "mark": "right",
+  "in": 17399,
+  "out": 679,
+  "calls": 2,
+  "seconds": 6.735,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"maya|lahti\\\" *\"}",
+    "got": 17849
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"\\\\+44770090001[67],\\\" calls.csv; grep -E \\\"maya@(pinebakery|copperworks)\\\" meetings.csv\"}",
+    "got": 70
+   }
+  ]
+ },
+ {
+  "id": "which one-5",
+  "type": "which one",
+  "question": "What is the last thing Sara Martin told us?",
+  "want": [
+   "River Travel",
+   "Delta Goods"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Sara Martins in the contacts, at River Travel and at Delta Goods, so which one do you mean? **River Travel:** her last message was a chat on 15 December 2026 at 13:09 UTC asking us to cancel 1373 crates (order reference 109611), after a call that morning asking for a discount on 1367 banners. **Delta Goods:** her last was an email on 12 September 2026 asking for a discount on 1382 boxes (order reference 109674).",
+  "mark": "right",
+  "in": 11366,
+  "out": 629,
+  "calls": 2,
+  "seconds": 7.304,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -n -E \\\"sara|s\\\\.? ?martin|smartin\\\" *\"}",
+    "got": 10212
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"\\\\+44770090001[45],\\\" calls.csv; grep -hiE \\\"sara@(rivertravel|deltagoods)\\\" mail.jsonl chat.jsonl meetings.csv | grep -E \\\"2026-1[12]|deltagoods\\\"\"}",
+    "got": 1112
+   }
+  ]
+ },
+ {
+  "id": "two addresses-1",
+  "type": "two addresses",
+  "question": "What is the last thing Petra Keller told us, and on what day?",
+  "want": [
+   "1684"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing Petra Keller (Maple Travel) told us was on 23 November 2026, in a chat from her other address, petrakeller12@mailbox.example: she is happy with the first 1684 helmets (their order reference 111788). The chat shows only \"Petra\", but contacts.csv lists that address as hers.",
+  "mark": "right",
+  "in": 14945,
+  "out": 483,
+  "calls": 2,
+  "seconds": 5.577,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -n 'keller\\\\|petra' *\"}",
+    "got": 14151
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -nE '447700900026|petra@mapletravel|petrakeller12' calls.csv mail.jsonl chat.jsonl meetings.csv contacts.csv\"}",
+    "got": 1875
+   }
+  ]
+ },
+ {
+  "id": "two addresses-2",
+  "type": "two addresses",
+  "question": "What is the last thing Priya Nair told us, and on what day?",
+  "want": [
+   "1704"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing on record from Priya Nair (Cedar Health) is on 22 November 2026, when she **asked for a discount on 1704 banners**. This comes from the notes of a meeting at 13:07 UTC, booked under her other address, priyanair13@mailbox.example, so it is a summary rather than necessarily her exact words.",
+  "mark": "right",
+  "in": 16799,
+  "out": 507,
+  "calls": 2,
+  "seconds": 5.969,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -i -E \\\"priya|nair\\\" *\"}",
+    "got": 16913
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep 447700900027 calls.csv; tail -2 calls.csv meetings.csv\"}",
+    "got": 110
+   }
+  ]
+ },
+ {
+  "id": "two addresses-3",
+  "type": "two addresses",
+  "question": "What is the last thing Petra Diallo told us, and on what day?",
+  "want": [
+   "1734"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing Petra Diallo (Silver Robotics) told us was on 12 December 2026, in an email from petradiallo15@mailbox.example: she wants a quote for 1734 boxes (order reference 112138). She also wrote that she is travelling on Thursday but reads her messages.",
+  "mark": "right",
+  "in": 19939,
+  "out": 462,
+  "calls": 2,
+  "seconds": 6.305,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"petra|diallo\\\" *\"}",
+    "got": 20260
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep 447700900029 calls.csv; grep -h -i -E \\\"petradiallo|petra@silverrobotics|Petra Diallo\\\" mail.jsonl chat.jsonl meetings.csv\"}",
+    "got": 1082
+   }
+  ]
+ },
+ {
+  "id": "two addresses-4",
+  "type": "two addresses",
+  "question": "What is the last thing Hugo Lahti told us, and on what day?",
+  "want": [
+   "1780"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing from Hugo Lahti (Harbor Foods) was an email on 10 December 2026, sent from his other address, hugolahti17@mailbox.example. He wrote that he \"needs delivery next week of 1780 licences\", gave the order reference 112460, and said nothing else had changed since we last spoke.",
+  "mark": "right",
+  "in": 24915,
+  "out": 461,
+  "calls": 2,
+  "seconds": 6.015,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"hugo|lahti\\\" *.csv *.jsonl\"}",
+    "got": 25511
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -E \\\"447700900031|hugolahti17|hugo@harborfoods\\\" *.csv *.jsonl\"}",
+    "got": 1084
+   }
+  ]
+ },
+ {
+  "id": "two addresses-5",
+  "type": "two addresses",
+  "question": "What is the last thing Paula Dahl told us, and on what day?",
+  "want": [
+   "1829"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing Paula Dahl (Cobalt Health) told us was in a chat on 12 December 2026, where she asked for a discount on 1829 seats (order reference 112803). She wrote as \"Paula\" from pauladahl19@mailbox.example, which our contacts list as her second email address.",
+  "mark": "right",
+  "in": 28009,
+  "out": 451,
+  "calls": 2,
+  "seconds": 5.684,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"paula|dahl\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -E \\\"paula@cobalthealth|pauladahl19|\\\\+?447700900033([^0-9]|$)|Paula Dahl\\\" *\"}",
+    "got": 1759
+   }
+  ]
+ },
+ {
+  "id": "call-1",
+  "type": "call",
+  "question": "What was said on our last call with Chloe Solberg of Delta Legal?",
+  "want": [
+   "2180"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Your last call with Chloe Solberg was on 22 October 2026 at 14:05 UTC (440 seconds, on +447700900048), and the logged summary reads \"wants to return 2180 batteries\". That summary is all the call log holds, so I can't tell you what else was said or her exact words.",
+  "mark": "right",
+  "in": 14815,
+  "out": 369,
+  "calls": 2,
+  "seconds": 4.913,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv; grep -i -E \\\"solberg|chloe|delta legal\\\" *\"}",
+    "got": 14930
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -n \\\"447700900048\\\" *\"}",
+    "got": 255
+   }
+  ]
+ },
+ {
+  "id": "call-2",
+  "type": "call",
+  "question": "What was said on our last call with Clara Brandt of Pine Legal?",
+  "want": [
+   "2201"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Our last recorded call with Clara Brandt of Pine Legal (+447700900050) was on 16 August 2026 at 14:01 UTC and lasted 461 seconds (about 7½ minutes). The call log summary reads: \"asked for a discount on 2201 batteries\". That one-line summary is all the log holds for the call, so I can't tell you what else was said or how we replied.",
+  "mark": "right",
+  "in": 21883,
+  "out": 326,
+  "calls": 2,
+  "seconds": 4.122,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -iE \\\"clara|brandt|pine legal\\\" *\"}",
+    "got": 23256
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep 447700900050 calls.csv contacts.csv; tail -2 calls.csv\"}",
+    "got": 316
+   }
+  ]
+ },
+ {
+  "id": "call-3",
+  "type": "call",
+  "question": "What was said on our last call with Hugo Rossi of Stone Goods?",
+  "want": [
+   "2287"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Our last call with Hugo Rossi (+447700900052) was on 5 December 2026 at 09:09 UTC and lasted 547 seconds (about 9 minutes). The logged summary says: \"wants a quote for 2287 samples.\" That summary is all the call log holds, so I can't tell you what else was said or quote anyone's words.",
+  "mark": "right",
+  "in": 20935,
+  "out": 362,
+  "calls": 2,
+  "seconds": 4.775,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -i -E \\\"hugo|rossi|stone goods\\\" *\"}",
+    "got": 21455
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep 447700900052 calls.csv | sort; tail -n1 calls.csv\"}",
+    "got": 223
+   }
+  ]
+ },
+ {
+  "id": "call-4",
+  "type": "call",
+  "question": "What was said on our last call with Hugo Nair of Amber Robotics?",
+  "want": [
+   "2298"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Our last (and only logged) call with Hugo Nair's number, +447700900053, was on 9 October 2026 at 12:02 UTC and lasted 9 min 18 s. The call log summary reads \"wants to return 2298 samples\". That one-line note is all I found about the call, so I can't tell you what else was said or quote anyone's words.",
+  "mark": "right",
+  "in": 28913,
+  "out": 436,
+  "calls": 2,
+  "seconds": 5.048,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"hugo|nair|amber\\\" *.csv *.jsonl\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -F '900053' calls.csv contacts.csv; grep -i 'amberrobotics\\\\|Hugo Nair' meetings.csv chat.jsonl payments.csv contacts.csv; grep -c . calls.csv; tail -n 3 calls.csv\"}",
+    "got": 470
+   }
+  ]
+ },
+ {
+  "id": "call-5",
+  "type": "call",
+  "question": "What was said on our last call with Kofi Dahl of Delta Energy?",
+  "want": [
+   "2317"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last call logged with Kofi Dahl's number (+447700900054) was on 16 November 2026 at 13:04 UTC and lasted 9 min 37 s. Its summary reads \"needs delivery next week of 2317 keyboards\"; the call log holds only that line, so I can't tell you what else was said.",
+  "mark": "right",
+  "in": 21057,
+  "out": 395,
+  "calls": 2,
+  "seconds": 5.106,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -i -E \\\"kofi|dahl|delta energy\\\" *\"}",
+    "got": 21952
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep '900054' calls.csv; echo ---; wc -l calls.csv; tail -2 calls.csv\"}",
+    "got": 252
+   }
+  ]
+ },
+ {
+  "id": "shared phone-1",
+  "type": "shared phone",
+  "question": "What was said on our last call with Ingrid Moreau of Harbor Studio?",
+  "want": [
+   "Dmitri Keller"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "**I can't tell which call was the last one with Ingrid:** calls are logged only by number, and +44 7700 900036 is listed for both Ingrid Moreau and Dmitri Keller of Harbor Studio. The latest call on that number (15 Dec 2026, 16:06 UTC, 166 seconds) is summarised as \"is happy with the first 1906 helmets\", but it may have been with either of them. The latest contact clearly from Ingrid that I found is her email of 3 Dec 2026 asking to cancel 1900 desks (order reference 113300).",
+  "mark": "right",
+  "in": 28020,
+  "out": 585,
+  "calls": 2,
+  "seconds": 6.224,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; echo; grep -iE \\\"ingrid|moreau|harbor\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"900036\\\" calls.csv; echo ---; grep -iE \\\"ingrid@harborstudio|dmitri@harborstudio\\\" meetings.csv mail.jsonl chat.jsonl payments.csv\"}",
+    "got": 1913
+   }
+  ]
+ },
+ {
+  "id": "shared phone-2",
+  "type": "shared phone",
+  "question": "What was said on our last call with Sara Berg of Fjord Bakery?",
+  "want": [
+   "Erik Webb"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "I can't tell what was said on a call with Sara specifically: the only call logged for her number, +447700900038, is on 3 July 2026 (188 seconds, \"asked for a discount on 1928 helmets\"), but Erik Webb of Fjord Bakery has the same number and the call log doesn't name the person. So that call could have been with either Sara or Erik. Her latest entry in the meetings export, which is not recorded as a call, is on 26 October 2026: \"wants a quote for 1941 badges\".",
+  "mark": "right",
+  "in": 28066,
+  "out": 551,
+  "calls": 2,
+  "seconds": 5.282,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 *.csv *.jsonl; grep -iE \\\"sara|berg|fjord\\\" contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; echo CALLS; grep 447700900038 calls.csv; echo OTHER; grep -hiE \\\"sara@fjordbakery|erik@fjordbakery|sara berg\\\" mail.jsonl chat.jsonl meetings.csv payments.csv calls.csv contacts.csv\"}",
+    "got": 1387
+   }
+  ]
+ },
+ {
+  "id": "shared phone-3",
+  "type": "shared phone",
+  "question": "What was said on our last call with Tariq Okoro of North Foods?",
+  "want": [
+   "Kofi Horvat"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "I can't tell what was said on your last call with Tariq, because calls are logged only by number and +447700900040 is listed for both Tariq Okoro and Kofi Horvat at North Foods. The latest call on that number (28 September 2026, 254 seconds) is summarised \"wants a quote for 1994 crates\", but it may have been with either of them. The meetings export has an entry under Tariq's own email dated 27 November 2026, \"asked for a discount on 2007 sensors\", though it isn't recorded as a call.",
+  "mark": "right",
+  "in": 14738,
+  "out": 486,
+  "calls": 2,
+  "seconds": 5.661,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -5 contacts.csv calls.csv meetings.csv; grep -iE \\\"tariq|okoro|north foods\\\" contacts.csv calls.csv meetings.csv mail.jsonl chat.jsonl payments.csv\"}",
+    "got": 14152
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -F \\\"447700900040\\\" calls.csv\"}",
+    "got": 440
+   }
+  ]
+ },
+ {
+  "id": "shared phone-4",
+  "type": "shared phone",
+  "question": "What was said on our last call with Erik Nair of Cobalt Goods?",
+  "want": [
+   "Maya Novak"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The latest call on Erik's number was on 18 October 2026 (396 seconds), and its summary reads \"wants to return 2136 batteries\"; that is only a summary, so I can't tell you what else was said. The log records just the number, +447700900046, which your contacts also list for Maya Novak at Cobalt Goods, so it can't prove Erik was the one on the line. It was probably him, since 2136 falls between the figures in his 15 October chat (2134) and 22 October email (2142), but that is my inference.",
+  "mark": "right",
+  "in": 27587,
+  "out": 700,
+  "calls": 2,
+  "seconds": 7.321,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv; grep -iE \\\"erik|cobalt\\\" contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; echo CALLS; grep -E \\\"7700[ -]?900[ -]?046\\\" calls.csv; echo MEET; grep -iE \\\"cobaltgoods|Erik Nair\\\" meetings.csv; echo CHAT; grep -i cobaltgoods chat.jsonl; tail -2 calls.csv\"}",
+    "got": 753
+   }
+  ]
+ },
+ {
+  "id": "paid-1",
+  "type": "paid",
+  "question": "How much has Paula Dahl paid us in total, in euros?",
+  "want": [
+   "2107"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Paula Dahl (Cobalt Health) has paid **€2,107** in total, in three payments recorded in payments.csv. These are €769 (4 July 2026) and €441 (31 October 2026) from paula@cobalthealth.example, plus €897 (1 December 2026) from pauladahl19@mailbox.example, her private address listed on the same contact.",
+  "mark": "right",
+  "in": 6417,
+  "out": 592,
+  "calls": 2,
+  "seconds": 6.055,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -5 payments.csv; grep -i -E \\\"dahl|paula\\\" contacts.csv payments.csv; grep -i -c -E \\\"dahl|paula\\\" mail.jsonl chat.jsonl meetings.csv calls.csv\"}",
+    "got": 3346
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -i -E \\\"pauladahl|paula@cobalthealth|Paula Dahl|\\\\+447700900033\\\" mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv | head -60; grep -i -E \\\"refund|invoice|paid|payment\\\" mail.jsonl chat.jsonl | grep -i -E \\\"paula|dahl|cobalt\\\"; awk -F, '$3<=0' payments.csv | head\"}",
+    "got": 1759
+   }
+  ]
+ },
+ {
+  "id": "paid-2",
+  "type": "paid",
+  "question": "How much has Priya Nair paid us in total, in euros?",
+  "want": [
+   "721"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Priya Nair (Cedar Health) has paid us **€721** in total. That is €248 on 25 October 2026 from priyanair13@mailbox.example and €473 on 11 November 2026 from priya@cedarhealth.example, both listed as her addresses in contacts.",
+  "mark": "right",
+  "in": 7848,
+  "out": 344,
+  "calls": 1,
+  "seconds": 3.67,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -5 contacts.csv payments.csv; grep -i -E \\\"priya|nair\\\" contacts.csv payments.csv mail.jsonl chat.jsonl meetings.csv calls.csv\"}",
+    "got": 14934
+   }
+  ]
+ },
+ {
+  "id": "paid-3",
+  "type": "paid",
+  "question": "How much has Petra Keller paid us in total, in euros?",
+  "want": [
+   "1252"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Petra Keller (Maple Travel) has paid us **€1,252 in total**, according to payments.csv. That is €913 on 27 September 2026 from her other address, petrakeller12@mailbox.example, plus €339 on 26 October 2026 from petra@mapletravel.example.",
+  "mark": "right",
+  "in": 6504,
+  "out": 267,
+  "calls": 1,
+  "seconds": 3.258,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -5 payments.csv contacts.csv; grep -i -n -E \\\"keller|petra\\\" *\"}",
+    "got": 12172
+   }
+  ]
+ },
+ {
+  "id": "paid-4",
+  "type": "paid",
+  "question": "How much has Yuki Berg paid us in total, in euros?",
+  "want": [
+   "1310"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Yuki Berg (Stone Energy) has paid **€1,310** in total, in three payments: €228 on 8 August 2026 and €760 on 1 November 2026 from yuki@stoneenergy.example, and €322 on 15 September 2026 from yukiberg10@mailbox.example. Both addresses are listed for this contact in contacts.csv.",
+  "mark": "right",
+  "in": 12204,
+  "out": 347,
+  "calls": 1,
+  "seconds": 3.634,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -5 payments.csv contacts.csv; grep -i -E \\\"yuki|berg\\\" contacts.csv payments.csv mail.jsonl chat.jsonl meetings.csv calls.csv\"}",
+    "got": 24997
+   }
+  ]
+ },
+ {
+  "id": "small print-1",
+  "type": "small print",
+  "question": "What order reference did Sara Laurent of Pine Robotics give in their last written message?",
+  "want": [
+   "147285"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Sara Laurent's last written message gave order reference **147285**. It was a website chat on 5 December 2026 at 13:05 UTC about returning 6755 uniforms, sent about three hours after their email that day, which gave 147278.",
+  "mark": "right",
+  "in": 8351,
+  "out": 424,
+  "calls": 2,
+  "seconds": 5.304,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *.csv *.jsonl; grep -i -E \\\"laurent|pine rob\\\" *.csv *.jsonl\"}",
+    "got": 6822
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -i -E \\\"pinerobotics|447700900239\\\" *\"}",
+    "got": 1251
+   }
+  ]
+ },
+ {
+  "id": "small print-2",
+  "type": "small print",
+  "question": "What order reference did Lena Lindholm of Harbor Homes give in their last written message?",
+  "want": [
+   "147047"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Lena Lindholm's last written message I found, an email from lena@harborhomes.example on 15 July 2026 asking to cancel 6721 crates, gave order reference **147047**. There is a later call logged on 29 October about 6728 helmets, but it isn't a written message and its summary gives no reference.",
+  "mark": "right",
+  "in": 41393,
+  "out": 806,
+  "calls": 3,
+  "seconds": 8.673,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 contacts.csv mail.jsonl chat.jsonl; grep -i -E \\\"lindholm|lena|harbor\\\" contacts.csv; grep -i -E \\\"lindholm|lena|harbor\\\" mail.jsonl chat.jsonl\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -h -i -E \\\"lena@harborhomes|Lena Lindholm|harbor ?homes|447700900238\\\" *; grep -i '\\\"visitor\\\": *\\\"Lena' chat.jsonl | grep -v -E \\\"@(cobalt|fjord)\\\"\"}",
+    "got": 1007
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -i -E \\\"lena@harborhomes|700900238\\\" *.csv; head -1 *.csv; grep -E '\\\"visitor\\\": *\\\"Lena( L[^\\\"]*)?\\\"' chat.jsonl | grep -v -E '@(cobalt|fjord|cedar)'; grep -c . chat.jsonl\"}",
+    "got": 489
+   }
+  ]
+ },
+ {
+  "id": "small print-3",
+  "type": "small print",
+  "question": "What order reference did Mateo Brandt of Olive Health give in their last written message?",
+  "want": [
+   "147012"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Mateo Brandt's last written message was a chat on 2 December 2026 (mateo@olivehealth.example), and the order reference in it was **147012**.",
+  "mark": "right",
+  "in": 27442,
+  "out": 335,
+  "calls": 2,
+  "seconds": 5.198,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -n 3 *; grep -i -E \\\"mateo|brandt|olive\\\" *\"}",
+    "got": 30000
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -i -E \\\"mateo@olivehealth|Mateo Brandt|447700900237|olivehealth\\\" mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv contacts.csv\"}",
+    "got": 891
+   }
+  ]
+ },
+ {
+  "id": "small print-4",
+  "type": "small print",
+  "question": "What order reference did Felix Lindholm of North Homes give in their last written message?",
+  "want": [
+   "146865"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Felix Lindholm's last written message I found was an email from felix@northhomes.example on 24 July 2026, asking for delivery next week of 6695 desks. The order reference in it was **146865**.",
+  "mark": "right",
+  "in": 20488,
+  "out": 771,
+  "calls": 2,
+  "seconds": 8.176,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 contacts.csv mail.jsonl chat.jsonl meetings.csv calls.csv payments.csv; grep -i -E \\\"lindholm|felix|north ?homes\\\" *\"}",
+    "got": 20750
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -E \\\"side is 14(68|69|70)\\\" mail.jsonl chat.jsonl; grep -i -E '\\\"visitor\\\": *\\\"(felix|f\\\\.)' chat.jsonl | grep -v -E \\\"@(brightbooks|harborlegal|olivetravel|northgoods|cobalttravel)\\\\.\\\"\"}",
+    "got": 1824
+   }
+  ]
+ },
+ {
+  "id": "small print-5",
+  "type": "small print",
+  "question": "What order reference did Felix Vega of Olive Travel give in their last written message?",
+  "want": [
+   "146823"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Felix Vega's last written message was a chat on 12 December 2026 from felix@olivetravel.example, and the order reference in it was **146823**.",
+  "mark": "right",
+  "in": 16245,
+  "out": 426,
+  "calls": 2,
+  "seconds": 5.867,
+  "steps": [
+   {
+    "asked": "{\"command\":\"cd /data; head -3 contacts.csv mail.jsonl chat.jsonl; grep -iE \\\"felix|vega|olive\\\" contacts.csv; grep -icE \\\"felix|vega|olive\\\" *.*; grep -iE \\\"felix|vega|olive\\\" mail.jsonl chat.jsonl | tail -40\"}",
+    "got": 16154
+   },
+   {
+    "asked": "{\"command\":\"cd /data; grep -niE \\\"felix@olivetravel|felix ?vega|felixvega|900235|olive ?travel\\\" *.*\"}",
+    "got": 1679
+   }
+  ]
+ }
+]

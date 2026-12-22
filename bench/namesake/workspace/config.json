@@ -1,0 +1,7 @@
+{
+ "actor": "alex",
+ "owners": [{ "key": "alex", "name": "Alex Tester", "emails": ["alex@ours.example"] }],
+ "timezone": "Europe/Paris",
+ "boardUrl": "http://localhost:3405",
+ "sources": []
+}

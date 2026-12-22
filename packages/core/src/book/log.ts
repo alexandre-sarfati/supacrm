@@ -528,12 +528,13 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   let known: string | null = null;
   let alreadyIn = false;
   if (args.person) {
-    known = await store.findPerson(args.person);
+    const holders = await store.whoHolds(args.person);
+    known = holders.length === 1 ? holders[0]! : null;
     if (!known) {
       // Not a key or an address the book holds: the words a founder says, as the read tool takes them. One person
       // carries them, or nothing is written.
       const rows = (await readBook(store, cfg, now)).pipeline.rows;
-      const said = named(args.person, rows);
+      const said = holders.length ? rows.filter((r) => holders.includes(r.key)) : named(args.person, rows);
       if (said.length > 1) return refuse("several", `${said.length} people match "${args.person}": nothing was written. Log again with the key of the one meant.`, { people: said.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)) });
       if (!said.length) {
         const fix = nobodyFix(args.person, rows, cfg);

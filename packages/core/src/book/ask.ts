@@ -6,7 +6,7 @@ import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, closestTo, dayIn, isCurrentBrief, localDay, named, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
-import { listsOf, loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
+import { listsOf, loadPeople, readBook, SIGNAL_DAYS, supportSideOf, whollyPersonal } from "./people.ts";
 import type { Book } from "./people.ts";
 import { readContacts } from "./contacts.ts";
 import type { ContactPoint } from "./contacts.ts";
@@ -274,10 +274,11 @@ async function listsOut(store: Store, ref: Parameters<Store["onLists"]>[0]) {
 
 /** One person: who they are, their standing and its reasons, the play, money, use, signals, everything done, the brief. */
 export async function askPerson(store: Store, cfg: Config, ref: string, now: Date, actor?: string): Promise<unknown | Refusal> {
-  const exact = await store.findPerson(ref);
+  const holders = await store.whoHolds(ref);
+  const exact = holders.length === 1 ? holders[0]! : null;
   const book = await readBook(store, cfg, now);
-  // Not a key or an address the book holds: the words a founder says.
-  const said = exact ? [] : named(ref, book.pipeline.rows);
+  // Several people hold it (a switchboard's number): all of them. Not a key or an address the book holds: the words a founder says.
+  const said = exact ? [] : holders.length ? book.pipeline.rows.filter((r) => holders.includes(r.key)) : named(ref, book.pipeline.rows);
   if (said.length > 1) {
     return {
       note: FENCE_NOTE,
@@ -316,6 +317,9 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   // A brief written before something was said personal may quote it: it is no longer shown.
   const brief = briefOut((await store.briefs(key)).filter((b) => !extra.personal || b.at > extra.personal.at)[0]);
   const deal = await dealOf(store, key, now);
+  // A product's account says what it pays itself (`money`): the book holds only its last payments, no total of them.
+  const paid = signup ? [] : await store.paid(key);
+  const older = await store.signalsBefore(new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString(), key);
   const side = cfg.follow?.[sideOf(next, facts.touches.find((t) => !isNext(t))) ?? ""];
   return {
     key,
@@ -395,7 +399,9 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
         }
       : {}),
     ...(extra.said.length ? { sourceFacts: extra.said.map((s) => ({ source: s.source, facts: fenceDeep(s.facts) })) } : {}),
+    ...(paid.length ? { paid: paid.map((p) => `${Math.round(p.total * 100) / 100} ${p.currency} in ${p.n} payment${p.n > 1 ? "s" : ""}, ${p.n > 1 ? `${dayOf(p.first)} to ${dayOf(p.last)}` : dayOf(p.last)}`) } : {}),
     signals: facts.signals.map(signalOut),
+    ...(older.n ? { olderSignals: `${older.n} more, from ${dayOf(older.first!)}, not listed here: \`sql\` reads them (table \`signal\`, person = '${key}')` } : {}),
     ...((r) => (cfg.ranks || brief !== "none" ? r : { channels: r.channels }))(registerOut(cfg, brief, await store.histories(key))),
     brief,
   };
@@ -503,7 +509,7 @@ export const ASK_DESCRIPTION = [
   `Looks up the user's CRM (the book): one row per person they deal with (a customer, a lead, a candidate, a partner, an investor), with every email, number and profile of theirs, everything said and done with them, and the reminder they set. Read-only. Call it before answering anything about a person, a company, a deal or the people of the day: the book is the source, never your memory of an earlier answer.`,
   `"Who is X?", "what do we know about X?", "where are we with X?": \`{"person": "X"}\`. X is what the user said: a name, a company, or both; an email address, a LinkedIn profile address or a key work too. Answer from \`identity\`, \`contact\` (each way to reach them, with the source that saw it), \`next\` and \`done\`.`,
   `"Who paid this week?", "what came in this month?": \`{"lane": "payments"}\`: every payment of the last 31 days with who, when and how much. Keep the days asked and add them up yourself; when it is empty say that no payment is logged.`,
-  `"What did X say last?", "when did we last talk?": the same call. \`done\` is everything said and done with them, newest first, one line each (the moment in UTC, the channel, what came back, the note), so a day's lines read in order; \`signals\` is what they did on their own. Quote the newest line that is theirs, with its day; when \`done\` is empty say that nothing is logged, never guess.`,
+  `"What did X say last?", "when did we last talk?": the same call. \`done\` is everything said and done with them, newest first, one line each (the moment in UTC, the channel, what came back, the note), so a day's lines read in order; \`signals\` is what they did on their own in the last ${SIGNAL_DAYS} days, and \`paid\`, when it is there, every payment the book holds of them, added up. Quote the newest line that is theirs, with its day; when \`done\` is empty say that nothing is logged, never guess.`,
   `"Who needs me today?", "who wrote lately?": \`{}\`, the short list.`,
   `Nobody under that name: the answer is \`error: "nobody"\`. Say so; they enter the book with \`${PRODUCT.tool.log}\` and \`lead\`.`,
   "THE REST IS REFERENCE. With nothing it answers the short list of who needs you now, never the whole book: everybody whose reminder has come, everybody who answered and has nothing planned since, and the day's new people. One row a person: why they are on the list, the reminder or \"none\", the last thing done. `counts` says how many are in each group; the reminders of a later day are only counted, and `lane: \"later\"` lists them in the same rows, 60 a page: `more` is the call for the next one.",

@@ -223,22 +223,28 @@ export class Store {
 
   // ---- people
 
-  /** The person behind a key, an old key, an email, a LinkedIn address or a phone number; null when the book holds nobody. An account's record wins over a lead's; a record's point said not theirs (`wrong`) finds nobody. */
+  /** The one person behind a key, an address or a number (`whoHolds`); null when nobody holds it, or when several do: never a guess. */
   async findPerson(ref: string): Promise<string | null> {
+    const held = await this.whoHolds(ref);
+    return held.length === 1 ? held[0]! : null;
+  }
+
+  /** Who holds a key, an old key, an email, a LinkedIn address or a phone number: nobody, one person, or the several a shared number was seen on. An account's record wins over a lead's; a record's point said not theirs (`wrong`) finds nobody. */
+  async whoHolds(ref: string): Promise<string[]> {
     const r = ref.trim();
     const w = this.workspace;
     const known = await this.q<{ person: string }>`SELECT person FROM (SELECT id AS person, 0 AS o FROM person WHERE workspace_id=${w} AND id=${r} UNION ALL SELECT person, 1 FROM alias WHERE workspace_id=${w} AND alias=${r}) x ORDER BY o LIMIT 1`;
-    if (known[0]) return known[0].person;
+    if (known[0]) return [known[0].person];
     const slug = linkedinSlug(r);
     const phone = !slug && !r.includes("@") && /^[+\d][\d .()-]{7,}$/.test(r) ? phoneOf(r.startsWith("+") || r.startsWith("00") ? r : `+${r}`) : null;
     const [kind, value] = slug ? ["linkedin", slug] : r.includes("@") ? ["email", r.toLowerCase()] : phone ? ["phone", phone] : [null, null];
-    if (!kind) return null;
+    if (!kind) return [];
     const hit = await this.q<{ person: string }>`SELECT person FROM record r WHERE workspace_id=${w} AND ${raw(kind)}=${value} AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind=${kind} AND x.value=r.${raw(kind)} AND x.confidence='wrong') ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`;
-    if (hit[0]) return hit[0].person;
-    // Else a point a source saw on one person only (`contact`, sure or likely, not refused by a founder).
+    if (hit[0]) return [hit[0].person];
+    // Else whoever a source saw it on (`contact`, sure or likely, not refused by a founder).
     const seen = await this.q<{ person: string }>`SELECT DISTINCT person FROM contact c WHERE workspace_id=${w} AND kind=${kind} AND value=${value} AND confidence IN ('sure','likely')
-      AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong') LIMIT 2`;
-    return seen.length === 1 ? seen[0]!.person : null;
+      AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong')`;
+    return seen.map((s) => s.person);
   }
 
   /** The person who holds this account of a product (the id its feed gives, which the product's own links carry); null when no feed named it. */
@@ -512,6 +518,17 @@ export class Store {
     return this.q<SignalRow>`SELECT seq, person, kind, source, at, count, detail, external_id, amount, currency FROM signal WHERE workspace_id=${this.workspace} AND at>=${sinceIso}
       AND (${person ?? null}::text IS NULL OR person=${person ?? null})
       ORDER BY at DESC, seq DESC`;
+  }
+
+  /** How many signals of one person are older than a day, and the first of them: what a list of the recent ones leaves out. */
+  async signalsBefore(iso: string, person: string): Promise<{ n: number; first: string | null }> {
+    return (await this.q<{ n: number; first: string | null }>`SELECT count(*)::int AS n, min(at) AS first FROM signal WHERE workspace_id=${this.workspace} AND person=${person} AND at<${iso}`)[0]!;
+  }
+
+  /** Every payment the book holds of one person, whatever its age, added up: one row a currency. */
+  async paid(person: string): Promise<{ currency: string; total: number; n: number; first: string; last: string }[]> {
+    return this.q<{ currency: string; total: number; n: number; first: string; last: string }>`SELECT currency, sum(amount)::float8 AS total, count(*)::int AS n, min(at) AS first, max(at) AS last FROM signal
+      WHERE workspace_id=${this.workspace} AND person=${person} AND kind='payment' AND amount IS NOT NULL AND currency IS NOT NULL GROUP BY currency ORDER BY n DESC, currency`;
   }
 
   /** One line of the ledger. The same key twice is one line: null when it was already held. */

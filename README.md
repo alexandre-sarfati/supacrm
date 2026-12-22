@@ -34,6 +34,8 @@ Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Now say thr
 2. *"I just called Sara, she wants a proposal, remind me today."* Sara moves on the board by herself.
 3. *"Who needs me today?"* She is on the list, with the others who wait for you.
 
+Have an open-source project? [One prompt puts the people of your git log in it](docs/git-log.md).
+
 **Or use it hosted, free.** Paste this in a new chat with your assistant:
 
 ```
@@ -267,6 +269,8 @@ minutes, a watch every 5 and the errors' letter each morning. `GET /health` says
   Without an assistant connected it is a small CRM with a board.
 - **Not a CRM you are meant to fill by hand.** The board is there to look and to correct. If nobody on your team
   uses an AI assistant, a classic CRM will suit you better.
+- **Not better than a folder of files at everything.** We tested it: an assistant with fresh, tidy exports and a shell
+  answered 33 questions of 33, supacrm 24 ([the test, every answer, and what we fixed](bench/namesake/README.md)).
 - **Not finished.** The code still says `gtmsync` in places (package names, some settings: `docs/rename.md`). The
   local kit that reads your mailbox and WhatsApp runs on a Mac only. The hosted app is one deployment in one
   region, run by one person. The demo above replays a real tool call on the demo workspace beside the real board.

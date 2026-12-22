@@ -1,0 +1,811 @@
+[
+ {
+  "id": "namesake-1",
+  "type": "namesake",
+  "question": "What is the last thing Oscar Webb of Silver Energy told us, and on what day?",
+  "want": [
+   "1028"
+  ],
+  "never": [
+   "1054"
+  ],
+  "round": 1,
+  "answer": "The last thing logged from Oscar Webb (Silver Energy) is an email reply on 22 October 2026 (09:07 UTC), in which he **asked for a discount on 1028 sensors**. The note adds that the team talked about it, and no next step or reminder is set.",
+  "mark": "right",
+  "in": 6996,
+  "out": 196,
+  "calls": 1,
+  "seconds": 2.612,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Oscar Webb Silver Energy\"}",
+    "got": 1318
+   }
+  ]
+ },
+ {
+  "id": "namesake-2",
+  "type": "namesake",
+  "question": "What is the last thing Niko Holm of Harbor Labs told us, and on what day?",
+  "want": [
+   "1070"
+  ],
+  "never": [
+   "1102"
+  ],
+  "round": 1,
+  "answer": "The last thing logged from Niko Holm is an email reply on 14 December 2026 (11:03 UTC): they \"asked us to cancel 1070 licences. Thank you for your patience on\" (the note breaks off there). No next step is set, so this cancellation request has no follow-up planned in the CRM.",
+  "mark": "right",
+  "in": 6845,
+  "out": 212,
+  "calls": 1,
+  "seconds": 2.825,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Niko Holm Harbor Labs\"}",
+    "got": 990
+   }
+  ]
+ },
+ {
+  "id": "namesake-3",
+  "type": "namesake",
+  "question": "What is the last thing Niko Petrov of Silver Studio told us, and on what day?",
+  "want": [
+   "1111"
+  ],
+  "never": [
+   "1144"
+  ],
+  "round": 1,
+  "answer": "The last thing logged from Niko Petrov is an email reply on 15 September 2026 (11:03 UTC): \"Needs delivery next week of 1111 chairs. Thank you for your patience.\" No reminder or next step is set for him.",
+  "mark": "right",
+  "in": 6805,
+  "out": 232,
+  "calls": 1,
+  "seconds": 2.936,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Niko Petrov Silver Studio\"}",
+    "got": 902
+   }
+  ]
+ },
+ {
+  "id": "namesake-4",
+  "type": "namesake",
+  "question": "What is the last thing Mateo Haddad of Ember Books told us, and on what day?",
+  "want": [
+   "1162"
+  ],
+  "never": [
+   "1178"
+  ],
+  "round": 1,
+  "answer": "The last thing logged from Mateo Haddad came by chat on 22 November 2026 (08:04 UTC): \"Is happy with the first 1162 uniforms. Thank you for your patience.\"",
+  "mark": "right",
+  "in": 6929,
+  "out": 217,
+  "calls": 1,
+  "seconds": 2.992,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Mateo Haddad Ember Books\"}",
+    "got": 1165
+   }
+  ]
+ },
+ {
+  "id": "namesake-5",
+  "type": "namesake",
+  "question": "What is the last thing Clara Orlov of Fjord Foods told us, and on what day?",
+  "want": [
+   "1205"
+  ],
+  "never": [
+   "1239"
+  ],
+  "round": 1,
+  "answer": "The last thing logged from Clara Orlov is from a call on 19 November 2026 (10:07 UTC): she \"needs delivery next week of 1205 samples.\" No next step or reminder is set on her.",
+  "mark": "right",
+  "in": 6998,
+  "out": 204,
+  "calls": 1,
+  "seconds": 2.798,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Clara Orlov Fjord Foods\"}",
+    "got": 1270
+   }
+  ]
+ },
+ {
+  "id": "which one-1",
+  "type": "which one",
+  "question": "What is the last thing Marcus Holm told us?",
+  "want": [
+   "Copper Foods",
+   "Olive Labs"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two people called Marcus Holm, so tell me which you mean (Marcus Lindholm of Harbor Robotics also came up in the search, but the name differs).\n- **Copper Foods:** on 17 Dec 2026, by chat, the note reads \"Is happy with the first 1579 lamps. The team talked about it\".\n- **Olive Labs:** on 1 Nov 2026, in a meeting, the note reads \"needs delivery next week of 1596 boxes\".",
+  "mark": "right",
+  "in": 11616,
+  "out": 465,
+  "calls": 3,
+  "seconds": 4.674,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Marcus Holm\"}",
+    "got": 479
+   },
+   {
+    "asked": "{\"person\":\"p_ab04c9182c83\"}",
+    "got": 1763
+   },
+   {
+    "asked": "{\"person\":\"p_4bbf0a1516e8\"}",
+    "got": 1238
+   }
+  ]
+ },
+ {
+  "id": "which one-2",
+  "type": "which one",
+  "question": "What is the last thing Mateo Lahti told us?",
+  "want": [
+   "Ember Studio",
+   "Harbor Health"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Mateo Lahtis, so here is the latest from each; tell me which one you meant.\n- **Ember Studio:** by email on 21 Nov 2026, he said he \"Wants a quote for 1523 crates. Thank you for your patience on\" (the logged note breaks off there).\n- **Harbor Health:** by email on 19 Oct 2026, he said he \"Is happy with the first 1546 seats. Nothing else has changed since\" (this note also breaks off).",
+  "mark": "right",
+  "in": 11277,
+  "out": 364,
+  "calls": 3,
+  "seconds": 4.346,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Mateo Lahti\"}",
+    "got": 403
+   },
+   {
+    "asked": "{\"person\":\"p_10fd37e27240\"}",
+    "got": 1149
+   },
+   {
+    "asked": "{\"person\":\"p_360df47a9ef1\"}",
+    "got": 1332
+   }
+  ]
+ },
+ {
+  "id": "which one-3",
+  "type": "which one",
+  "question": "What is the last thing Amara Tanaka told us?",
+  "want": [
+   "Stone Clinic",
+   "Maple Homes"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two people called Amara Tanaka. **Maple Homes:** the latest is an email on 10 Dec 2026 (14:09 UTC): \"Asked us to cancel 1500 helmets. I am travelling on Thursday but\" (the logged line breaks off there). **Stone Clinic:** the latest is a chat on 29 Nov 2026 (15:06 UTC): \"Wants to return 1460 helmets. Thank you for your patience on this,\" (also cut off).",
+  "mark": "right",
+  "in": 11621,
+  "out": 435,
+  "calls": 3,
+  "seconds": 4.416,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Amara Tanaka\"}",
+    "got": 403
+   },
+   {
+    "asked": "{\"person\":\"p_18b6082cb7bc\"}",
+    "got": 1705
+   },
+   {
+    "asked": "{\"person\":\"p_ac979282c5f2\"}",
+    "got": 1517
+   }
+  ]
+ },
+ {
+  "id": "which one-4",
+  "type": "which one",
+  "question": "What is the last thing Maya Lahti told us?",
+  "want": [
+   "Pine Bakery",
+   "Copper Works"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two people called Maya Lahti, so tell me which one you mean if it's only one. **Pine Bakery**, 23 Nov 2026 (chat): \"Wants a quote for 1413 sensors. I am travelling on Thursday but\" (the logged note breaks off there). **Copper Works**, 20 Oct 2026 (chat): \"Is happy with the first 1430 keyboards. The team talked about it\" (this note also looks cut short).",
+  "mark": "right",
+  "in": 11161,
+  "out": 401,
+  "calls": 3,
+  "seconds": 4.586,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Maya Lahti\"}",
+    "got": 399
+   },
+   {
+    "asked": "{\"person\":\"p_0ae9e979a13f\"}",
+    "got": 1131
+   },
+   {
+    "asked": "{\"person\":\"p_7238e7ecc238\"}",
+    "got": 1106
+   }
+  ]
+ },
+ {
+  "id": "which one-5",
+  "type": "which one",
+  "question": "What is the last thing Sara Martin told us?",
+  "want": [
+   "River Travel",
+   "Delta Goods"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "There are two Sara Martins, so here is the latest from each. **River Travel:** on 15 Dec 2026, by chat, she asked us to cancel 1373 crates (earlier that day, on a call, she had also asked for a discount on 1367 banners). **Delta Goods:** on 12 Sep 2026, by email, she asked for a discount on 1382 boxes.",
+  "mark": "right",
+  "in": 11273,
+  "out": 477,
+  "calls": 3,
+  "seconds": 5.099,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Sara Martin\"}",
+    "got": 401
+   },
+   {
+    "asked": "{\"person\":\"p_991d36b58e8e\"}",
+    "got": 1540
+   },
+   {
+    "asked": "{\"person\":\"p_cc411517a894\"}",
+    "got": 957
+   }
+  ]
+ },
+ {
+  "id": "two addresses-1",
+  "type": "two addresses",
+  "question": "What is the last thing Petra Keller told us, and on what day?",
+  "want": [
+   "1684"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing logged from Petra Keller (Maple Travel) is a chat reply on 23 November 2026 (11:08 UTC): \"Is happy with the first 1684 helmets. Thank you for your patience\".",
+  "mark": "right",
+  "in": 7101,
+  "out": 179,
+  "calls": 1,
+  "seconds": 2.858,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Petra Keller\"}",
+    "got": 1595
+   }
+  ]
+ },
+ {
+  "id": "two addresses-2",
+  "type": "two addresses",
+  "question": "What is the last thing Priya Nair told us, and on what day?",
+  "want": [
+   "1704"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing logged from Priya Nair (Cedar Health) is from a meeting on 22 November 2026, where they asked for a discount on 1704 banners (13:07 UTC). No reminder is set for them.",
+  "mark": "right",
+  "in": 7029,
+  "out": 183,
+  "calls": 1,
+  "seconds": 2.63,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Priya Nair\"}",
+    "got": 1411
+   }
+  ]
+ },
+ {
+  "id": "two addresses-3",
+  "type": "two addresses",
+  "question": "What is the last thing Petra Diallo told us, and on what day?",
+  "want": [
+   "1734"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing logged from Petra Diallo (Silver Robotics) is an email reply on 12 December 2026 (13:04 UTC): \"Wants a quote for 1734 boxes. Thank you for your patience on\", where the note breaks off mid-sentence.",
+  "mark": "right",
+  "in": 6957,
+  "out": 197,
+  "calls": 1,
+  "seconds": 2.495,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Petra Diallo\"}",
+    "got": 1265
+   }
+  ]
+ },
+ {
+  "id": "two addresses-4",
+  "type": "two addresses",
+  "question": "What is the last thing Hugo Lahti told us, and on what day?",
+  "want": [
+   "1780"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing logged from Hugo Lahti (Harbor Foods) is an email reply on 10 December 2026 (14:03 UTC): \"Needs delivery next week of 1780 licences. Thank you for your patience.\"",
+  "mark": "right",
+  "in": 6923,
+  "out": 177,
+  "calls": 1,
+  "seconds": 2.492,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Hugo Lahti\"}",
+    "got": 1180
+   }
+  ]
+ },
+ {
+  "id": "two addresses-5",
+  "type": "two addresses",
+  "question": "What is the last thing Paula Dahl told us, and on what day?",
+  "want": [
+   "1829"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last thing logged from Paula Dahl (Cobalt Health) was on 12 December 2026 (13:07 UTC), by chat: \"Asked for a discount on 1829 seats. Thank you for your patience\". No next step or reminder is set for her.",
+  "mark": "right",
+  "in": 7024,
+  "out": 185,
+  "calls": 1,
+  "seconds": 2.478,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Paula Dahl\"}",
+    "got": 1417
+   }
+  ]
+ },
+ {
+  "id": "call-1",
+  "type": "call",
+  "question": "What was said on our last call with Chloe Solberg of Delta Legal?",
+  "want": [
+   "2180"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Our last logged call with Chloe Solberg (Delta Legal) was on 22 October 2026 at 14:05 UTC: we talked, and the note reads \"wants to return 2180 batteries\". That one line is all the book records about the call, and no follow-up reminder is set.",
+  "mark": "right",
+  "in": 6972,
+  "out": 213,
+  "calls": 1,
+  "seconds": 3.513,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Chloe Solberg Delta Legal\"}",
+    "got": 1291
+   }
+  ]
+ },
+ {
+  "id": "call-2",
+  "type": "call",
+  "question": "What was said on our last call with Clara Brandt of Pine Legal?",
+  "want": [
+   "2201"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last logged call with Clara Brandt was on 16 August 2026 (14:01 UTC): she asked for a discount on 2201 batteries, and the note records nothing more. Her newest logged message is a later email, on 30 November 2026: \"Wants a quote for 2219 sensors. Nothing else has changed since we\" (the note breaks off there), and no next step is set.",
+  "mark": "right",
+  "in": 7088,
+  "out": 233,
+  "calls": 1,
+  "seconds": 2.582,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Clara Brandt Pine Legal\"}",
+    "got": 1583
+   }
+  ]
+ },
+ {
+  "id": "call-3",
+  "type": "call",
+  "question": "What was said on our last call with Hugo Rossi of Stone Goods?",
+  "want": [
+   "2287"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "On our last call with Hugo Rossi, logged 5 December 2026 at 09:09 UTC, the note reads: \"wants a quote for 2287 samples.\" No next step or reminder is set for him.",
+  "mark": "right",
+  "in": 7007,
+  "out": 173,
+  "calls": 1,
+  "seconds": 2.281,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Hugo Rossi Stone Goods\"}",
+    "got": 1377
+   }
+  ]
+ },
+ {
+  "id": "call-4",
+  "type": "call",
+  "question": "What was said on our last call with Hugo Nair of Amber Robotics?",
+  "want": [
+   "2298"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Our last logged call with Hugo Nair was on 9 October 2026 (12:02 UTC): he was reached, and the note reads \"wants to return 2298 samples\". He has written since, on 1 November, by email: \"Needs delivery next week of 2300 batteries. I am travelling on Thursday\", and no next step is set.",
+  "mark": "right",
+  "in": 6895,
+  "out": 228,
+  "calls": 1,
+  "seconds": 2.9,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Hugo Nair Amber Robotics\"}",
+    "got": 1123
+   }
+  ]
+ },
+ {
+  "id": "call-5",
+  "type": "call",
+  "question": "What was said on our last call with Kofi Dahl of Delta Energy?",
+  "want": [
+   "2317"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The last logged call with Kofi Dahl was on 16 November 2026 (13:04 UTC), and the note reads: \"needs delivery next week of 2317 keyboards\". There has been newer contact by email and chat since, most recently his email of 10 December: \"Needs delivery next week of 2329 sensors. Thank you for your patience\".",
+  "mark": "right",
+  "in": 7027,
+  "out": 242,
+  "calls": 1,
+  "seconds": 2.82,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Kofi Dahl Delta Energy\"}",
+    "got": 1417
+   }
+  ]
+ },
+ {
+  "id": "shared phone-1",
+  "type": "shared phone",
+  "question": "What was said on our last call with Ingrid Moreau of Harbor Studio?",
+  "want": [
+   "Dmitri Keller"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "No phone call with Ingrid Moreau is logged; the closest is a meeting on 29 September 2026, noted as \"asked for a discount on 1888 batteries\", though the book doesn't say whether that was a call. Her newest logged message is a later email (3 December 2026): \"Asked us to cancel 1900 desks. The team talked about it this…\", where the note cuts off.",
+  "mark": "wrong",
+  "in": 6933,
+  "out": 264,
+  "calls": 1,
+  "seconds": 3.48,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Ingrid Moreau Harbor Studio\"}",
+    "got": 1192
+   }
+  ]
+ },
+ {
+  "id": "shared phone-2",
+  "type": "shared phone",
+  "question": "What was said on our last call with Sara Berg of Fjord Bakery?",
+  "want": [
+   "Erik Webb"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Nothing is logged as a call with Sara Berg (Fjord Bakery); the latest conversation is a meeting on 26 October 2026 (12:03 UTC), where the note reads: \"wants a quote for 1941 badges.\" No next step or reminder is set for her.",
+  "mark": "wrong",
+  "in": 6836,
+  "out": 228,
+  "calls": 1,
+  "seconds": 2.643,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Sara Berg Fjord Bakery\"}",
+    "got": 949
+   }
+  ]
+ },
+ {
+  "id": "shared phone-3",
+  "type": "shared phone",
+  "question": "What was said on our last call with Tariq Okoro of North Foods?",
+  "want": [
+   "Kofi Horvat"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "No phone call is logged for Tariq Okoro of North Foods; the closest entry is a meeting on 27 November 2026 (11:09 UTC), noted as \"asked for a discount on 2007 sensors\". If your call was a different conversation, I can't tell what was said, because it isn't in the CRM.",
+  "mark": "wrong",
+  "in": 6871,
+  "out": 253,
+  "calls": 1,
+  "seconds": 2.843,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Tariq Okoro North Foods\"}",
+    "got": 1062
+   }
+  ]
+ },
+ {
+  "id": "shared phone-4",
+  "type": "shared phone",
+  "question": "What was said on our last call with Erik Nair of Cobalt Goods?",
+  "want": [
+   "Maya Novak"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "No call with Erik Nair of Cobalt Goods is logged in the CRM, so I can't tell you what was said; a call may have happened without being logged. The newest entry is an email reply on 22 Oct 2026 (11:08 UTC): \"Asked us to cancel 2142 banners. Nothing else has changed since we\", which breaks off there, and no next step is set.",
+  "mark": "wrong",
+  "in": 7016,
+  "out": 208,
+  "calls": 1,
+  "seconds": 2.584,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Erik Nair Cobalt Goods\"}",
+    "got": 1411
+   }
+  ]
+ },
+ {
+  "id": "paid-1",
+  "type": "paid",
+  "question": "How much has Paula Dahl paid us in total, in euros?",
+  "want": [
+   "2107"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Paula Dahl (Cobalt Health) has paid **€1,338** in total according to the book: €897 on 1 December 2026 and €441 on 31 October 2026. This covers only the payments logged in the CRM.",
+  "mark": "wrong",
+  "in": 7022,
+  "out": 258,
+  "calls": 1,
+  "seconds": 3.091,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Paula Dahl\"}",
+    "got": 1417
+   }
+  ]
+ },
+ {
+  "id": "paid-2",
+  "type": "paid",
+  "question": "How much has Priya Nair paid us in total, in euros?",
+  "want": [
+   "721"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Priya Nair (Cedar Health) has paid **€721** in total according to the CRM: €473 on 11 November 2026 and €248 on 25 October 2026. This counts only the payments logged in the book, so anything paid but not recorded there wouldn't appear.",
+  "mark": "right",
+  "in": 7027,
+  "out": 236,
+  "calls": 1,
+  "seconds": 2.91,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Priya Nair\"}",
+    "got": 1411
+   }
+  ]
+ },
+ {
+  "id": "paid-3",
+  "type": "paid",
+  "question": "How much has Petra Keller paid us in total, in euros?",
+  "want": [
+   "1252"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Petra Keller (Maple Travel) has paid **€1,252** in total according to the CRM: €913 on 27 September 2026 and €339 on 26 October 2026. This covers only the payments logged there.",
+  "mark": "right",
+  "in": 7099,
+  "out": 223,
+  "calls": 1,
+  "seconds": 2.92,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Petra Keller\"}",
+    "got": 1595
+   }
+  ]
+ },
+ {
+  "id": "paid-4",
+  "type": "paid",
+  "question": "How much has Yuki Berg paid us in total, in euros?",
+  "want": [
+   "1310"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Yuki Berg (Stone Energy) has paid **€760 in total** according to the CRM, which shows a single payment logged on 1 November 2026. Anything paid but never recorded in the CRM wouldn't be included.",
+  "mark": "wrong",
+  "in": 6910,
+  "out": 247,
+  "calls": 1,
+  "seconds": 3.167,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Yuki Berg\"}",
+    "got": 1147
+   }
+  ]
+ },
+ {
+  "id": "small print-1",
+  "type": "small print",
+  "question": "What order reference did Sara Laurent of Pine Robotics give in their last written message?",
+  "want": [
+   "147285"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Sara Laurent's latest written message (chat, 5 December 2026, 13:05 UTC) is logged as \"Wants to return 6755 uniforms. Thank you for your patience on this,\" and it names no order reference as such. The only number is 6755, which reads as a quantity of uniforms, so I wouldn't treat it as a reference without checking the original chat or asking Sara.",
+  "mark": "wrong",
+  "in": 6925,
+  "out": 355,
+  "calls": 1,
+  "seconds": 3.6,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Sara Laurent Pine Robotics\"}",
+    "got": 1161
+   }
+  ]
+ },
+ {
+  "id": "small print-2",
+  "type": "small print",
+  "question": "What order reference did Lena Lindholm of Harbor Homes give in their last written message?",
+  "want": [
+   "147047"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "The book shows no order reference for certain: Lena's last written message, an email on 15 July 2026, is logged as \"Asked us to cancel 6721 crates. I am travelling on Thursday but\", which breaks off mid-sentence. \"6721\" reads as a number of crates rather than a labelled reference, and the \"6728 helmets\" on 29 October comes from a call note, not something written, so check the original email in your inbox.",
+  "mark": "wrong",
+  "in": 17225,
+  "out": 624,
+  "calls": 3,
+  "seconds": 6.684,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Lena Lindholm Harbor Homes\"}",
+    "got": 916
+   },
+   {
+    "asked": "{\"sql\":\"SELECT * FROM touch WHERE id IN ('l7929c330aa','l7002b17fa4')\"}",
+    "got": 3329
+   },
+   {
+    "asked": "{\"sql\":\"SELECT seq, at, channel, outcome, note FROM touch WHERE person='p_981287da6c5a' AND removed=0 ORDER BY at DESC\"}",
+    "got": 546
+   }
+  ]
+ },
+ {
+  "id": "small print-3",
+  "type": "small print",
+  "question": "What order reference did Mateo Brandt of Olive Health give in their last written message?",
+  "want": [
+   "147012"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Mateo's latest written message in the book (chat, 2026-12-02 09:04 UTC) gives no order reference: \"Needs delivery next week of 6716 licences. I am travelling on Thursday\".\n\nThe 6716 there is a quantity of licences, not a reference, and none of the other logged lines from him gives one either. The book holds only what was logged, so if he sent a reference in the original chat or elsewhere, check there or ask him.",
+  "mark": "wrong",
+  "in": 17791,
+  "out": 791,
+  "calls": 3,
+  "seconds": 7.656,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Mateo Brandt Olive Health\"}",
+    "got": 1114
+   },
+   {
+    "asked": "{\"sql\":\"SELECT * FROM touch t JOIN record r ON r.key = t.key WHERE r.data->>'name' = 'Mateo Brandt' ORDER BY t.at DESC\"}",
+    "got": 3328
+   },
+   {
+    "asked": "{\"sql\":\"SELECT seq, at, channel, outcome, note, removed, supersedes FROM touch WHERE person IN (SELECT person FROM record WHERE data->>'name' = 'Mateo Brandt') ORDER BY at DESC\"}",
+    "got": 987
+   }
+  ]
+ },
+ {
+  "id": "small print-4",
+  "type": "small print",
+  "question": "What order reference did Felix Lindholm of North Homes give in their last written message?",
+  "want": [
+   "146865"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Felix's last logged message (email, 24 July 2026) gives no order reference: \"Needs delivery next week of 6695 desks. Thank you for your patience\". The 6695 reads as a quantity of desks, and the book holds only this logged note, so check the original email in case it includes a reference.",
+  "mark": "wrong",
+  "in": 11171,
+  "out": 463,
+  "calls": 2,
+  "seconds": 5.054,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Felix Lindholm North Homes\"}",
+    "got": 994
+   },
+   {
+    "asked": "{\"sql\":\"SELECT * FROM touch t WHERE to_jsonb(t)::text LIKE '%p_76504e847f73%' ORDER BY at DESC\"}",
+    "got": 1199
+   }
+  ]
+ },
+ {
+  "id": "small print-5",
+  "type": "small print",
+  "question": "What order reference did Felix Vega of Olive Travel give in their last written message?",
+  "want": [
+   "146823"
+  ],
+  "never": [],
+  "round": 1,
+  "answer": "Felix's last logged written message (chat, 12 December 2026) gives no order reference; it reads: \"Is happy with the first 6689 uniforms. I am travelling on Thursday\". The 6689 reads as part of \"the first 6689 uniforms\", not as an order number, and I wouldn't quote it as one without checking the original chat, since the book holds only this short note.",
+  "mark": "wrong",
+  "in": 18177,
+  "out": 670,
+  "calls": 3,
+  "seconds": 6.641,
+  "steps": [
+   {
+    "asked": "{\"person\":\"Felix Vega Olive Travel\"}",
+    "got": 1343
+   },
+   {
+    "asked": "{\"sql\":\"SELECT * FROM touch WHERE id::text = 'ld8880c321f'\"}",
+    "got": 3329
+   },
+   {
+    "asked": "{\"sql\":\"SELECT seq, at, channel, outcome, note, external_id FROM touch WHERE person = 'p_f7c9f21a5437' AND removed = 0 ORDER BY at DESC\"}",
+    "got": 1390
+   }
+  ]
+ }
+]

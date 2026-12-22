@@ -19,5 +19,5 @@ export const PRODUCT = {
   /** The value of `GTMSYNC_<key>`. */
   envValue: (key: string, from: Record<string, string | undefined> = process.env) => from[`${name.toUpperCase()}_${key}`],
   howTo: `${tool}://how-to`,
-  version: "0.2.0",
+  version: "0.2.1",
 } as const;
