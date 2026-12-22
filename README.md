@@ -28,7 +28,11 @@ Open http://localhost:3405/login and type the key. Then let your assistant in, h
 claude mcp add --transport http supacrm http://localhost:3405/mcp
 ```
 
-Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Ask: *"Who is Sara, and what did she say last?"*
+Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Now say three things, with the board open beside:
+
+1. *"Who is Sara, and what did she say last?"* Every line of the answer has its date and where it came from.
+2. *"I just called Sara, she wants a proposal, remind me today."* Sara moves on the board by herself.
+3. *"Who needs me today?"* She is on the list, with the others who wait for you.
 
 **Or use it hosted, free.** Paste this in a new chat with your assistant:
 
