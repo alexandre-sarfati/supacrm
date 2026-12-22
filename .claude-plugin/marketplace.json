@@ -1,0 +1,13 @@
+{
+  "name": "supacrm",
+  "owner": { "name": "Alexandre Sarfati", "url": "https://supacrm.ai" },
+  "metadata": { "description": "supacrm for Claude Code: a memory for the people you deal with." },
+  "plugins": [
+    {
+      "name": "supacrm",
+      "source": "./plugin",
+      "description": "The CRM that fills itself. Ask who somebody is before you talk, say what happened after. It never sends a message.",
+      "category": "productivity"
+    }
+  ]
+}

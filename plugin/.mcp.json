@@ -1,0 +1,1 @@
+{ "mcpServers": { "supacrm": { "type": "http", "url": "https://mcp.supacrm.ai/mcp" } } }

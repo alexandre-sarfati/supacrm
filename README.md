@@ -36,6 +36,14 @@ Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Ask: *"Who 
 set up supacrm - https://supacrm.ai/llms.txt
 ```
 
+**In Claude Code**, two lines, then `/mcp` to sign in. You also get `/supacrm:brief` (before you talk to somebody) and
+`/supacrm:remember` (after):
+
+```bash
+claude plugin marketplace add alexandre-sarfati/supacrm
+claude plugin install supacrm@supacrm
+```
+
 [Docs](https://supacrm.ai/docs) · [Every assistant](#connect-an-assistant-mcp) · [More on Docker](#try-it-with-docker) ·
 [From source](#self-host-in-a-minute) · [License: AGPL-3.0, the local kit MIT](#license)
 
@@ -232,6 +240,7 @@ The second answers `"ok":true`, and Sara's row on `/pipeline` says you called he
 | `packages/rules` | the fixed rules that rank a person; the product's name |
 | `packages/db` | the store, migrations, keys, OAuth, encrypted secrets |
 | `kit/` | the assistant's side: three skills, the collector, the guard, the mailbox server (MIT) |
+| `plugin/` | the Claude Code plugin: the server's address and two skills (MIT) |
 | `instances/example`, `instances/demo` | an invented workspace's files: owners, catalogue, sources, photos |
 
 The design, the feed a product serves and every connector: `docs/architecture.md`.
@@ -269,7 +278,7 @@ minutes, a watch every 5 and the errors' letter each morning. `GET /health` says
 - **The server and packages are AGPL-3.0** (`LICENSE`). You may run it, change it and use it at work, for free. If
   you let other people use a changed version over a network, you publish your changes under the same license.
   Running it unchanged, or changed for your own team only, asks nothing of you.
-- **`kit/` is MIT** (`kit/LICENSE`): the part that runs on your machine beside your assistant.
+- **`kit/` and `plugin/` are MIT** (`kit/LICENSE`, `plugin/LICENSE`): the part that runs on your machine beside your assistant.
 - **The name and logo** are not covered by either license (`TRADEMARK.md`): a fork takes another name.
 - The hosted app runs this code. Analytics are off by default in a self-hosted copy (`docs/analytics.md`).
 
