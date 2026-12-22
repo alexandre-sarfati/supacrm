@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, ListChecks, Play, Search, X } from "lucide-react";
-import { FILTERS, LISTS_PAGE, listsHref, SORTS, UNFILTERED } from "@gtmsync/core/view/lists";
+import { emailGate, FILTERS, LISTS_PAGE, listsHref, SORTS, UNFILTERED } from "@gtmsync/core/view/lists";
 import type { Facet, ListCounts, ListLine, ListMember, ListShow, ListStep, ListsQuery, ListsView, OpenList } from "@gtmsync/core/view/lists";
 import { count, dayWords, n } from "@gtmsync/core/view/words";
 import { agoShort } from "@gtmsync/core/web/page";
@@ -112,6 +112,12 @@ function Step({ s }: { s: ListStep }) {
   );
 }
 
+/** A row's written email in a word; nothing when none is. */
+function Written({ d }: { d: ListMember["data"] }) {
+  const gate = emailGate(d);
+  return gate && <span className="verdict" data-tone={gate === "safe" ? "go" : "hold"}>{gate === "safe" ? "Email written" : gate === "other" ? "Email written, another company" : "Email written, not proven"}</span>;
+}
+
 /** The reasons shown before the rest is asked for. */
 const REASONS = 5;
 
@@ -170,6 +176,15 @@ function Sieve({ q, open }: { q: ListsQuery; open: OpenList }) {
         <Link href={listsHref(q, { ...UNFILTERED, show: "ready" })} scroll={false} data-tone="go"><b>{n(s.ready)}</b><span>ready to write to</span></Link>
         {also.length > 0 && <p>{also.map((x) => <Link key={x.show} className="link" href={listsHref(q, { ...UNFILTERED, show: x.show })} scroll={false}>{n(x.n)} {x.words}</Link>)}</p>}
       </div>
+      {(open.emails.written > 0 || open.emails.safeAddress > 0) && (
+        <p className="sieve-emails">
+          <span>Of those ready:</span>
+          <span><b>{n(open.emails.safeAddress)}</b> with a safe email</span>
+          <span><b>{n(open.emails.written)}</b> with an email written (<Link className="link" href={listsHref(q, { ...UNFILTERED, show: "ready", written: "safe" })} scroll={false}>{n(open.emails.safeWritten)} safe to send</Link>)</span>
+          <span><b>{n(open.emails.linkedinOnly)}</b> LinkedIn only</span>
+          {open.line.counts.waiting > 0 && <Link className="link" href={listsHref(q, { ...UNFILTERED, show: "waiting" })} scroll={false}>{count(open.line.counts.waiting, "person waits", "people wait")} for us</Link>}
+        </p>
+      )}
       {(s.reasons.length > 0 || split.length > 0) && (
         <>
         {/* On a phone the two halves are asked for, so the people come first: a checkbox, no script. */}
@@ -252,8 +267,9 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
   const answerDay = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : dayWords(new Date(iso), now, v.timezone));
   const has: Record<ListShow, boolean> = { waiting: c.waiting > 0, ready: open.sieve.ready > 0, aside: open.sieve.aside > 0, emailed: c.emailed > 0, replied: c.replied > 0, interested: c.interested > 0, bounced: c.bounced > 0, known: open.sieve.known > 0, all: true };
   const select = (facet: string, title: string, value: string, all: string, allHref: string, choices: { value: string; label: string; href: string }[]) => ({ facet, title, value, choices: [{ value: "", label: all, href: allHref }, ...choices] });
-  const filters = (["persona", "country", "group", "source", "channel", "audit", "email", "site_fit", "site_state"] satisfies Facet[])
-    .filter((k) => q[k] !== null || open.options[k].some((o) => o.value))
+  const filters = (["persona", "country", "group", "source", "channel", "audit", "email", "written", "site_fit", "site_state"] satisfies Facet[])
+    // A list with no email written is not asked about them.
+    .filter((k) => q[k] !== null || open.options[k].some((o) => o.value && !(k === "written" && o.value === "none")))
     .map((k) => select(k, FILTER_TITLES[k], q[k] === null ? "" : q[k] || "-", "All", listsHref(q, { [k]: null }), [...open.options[k], ...(q[k] !== null && !open.options[k].some((o) => o.value === q[k]) ? [{ value: q[k]!, n: 0 }] : [])].map((o) => ({ value: o.value || "-", label: `${facetWords(k, o.value, open.names)} (${n(o.n)})`, href: listsHref(q, { [k]: o.value }) }))));
   if (open.found > 1) filters.push(select("sort", "Sort", q.sort ?? "", "Usual order", listsHref(q, { sort: null }), SORTS.map((s) => ({ value: s, label: SORT_WORDS[s], href: listsHref(q, { sort: s }) }))));
   // Those whose website says no are read with the site's reason, not the list's.
@@ -338,6 +354,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
                       <span>
                         <OpenLink href={listsHref(q, { row: r.id })} current={on} className="lst-row">{name}</OpenLink>
                         {(r.data.headline ?? r.role ?? (r.name ? r.email : null)) && <i>{r.data.headline ?? r.role ?? r.email}</i>}
+                        <Written d={r.data} />
                         {r.data.hold ? <span className="today-hold" data-tone="hold"><b>Hold:</b> {r.data.hold}</span> : r.data.owes === "us" && r.data.draft && <span className="verdict" data-tone="go">Reply written</span>}
                       </span>
                     </th>

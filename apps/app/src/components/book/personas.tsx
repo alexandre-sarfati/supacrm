@@ -223,7 +223,8 @@ function Day({ hours }: { hours: { at: string; what: string }[] }) {
 function Sequence({ steps }: { steps: NonNullable<PersonaCard["data"]["sequence"]> }) {
   return (
     <section className="pz-sec">
-      <h2>The sequence</h2>
+      <h2>Message ideas, not sent</h2>
+      <p className="pz-note">supaCRM does not send. Messages go out from your sending tool; what was sent and answered shows on each person.</p>
       <ol className="pz-sequence">
         {steps.map((s, i) => (
           <li key={i}>

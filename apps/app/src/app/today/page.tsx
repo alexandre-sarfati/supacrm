@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
+import { Lists } from "@/components/book/list-strip";
 import { WithPerson } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { Today } from "@/components/today";
@@ -17,7 +18,7 @@ export default async function TodayTab({ searchParams }: { searchParams: Promise
   const s = await screen("today", paramsOf(await searchParams), (await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   if (s.tab !== "today") return null;
-  const { today, person, p, me, owner } = s;
+  const { today, lists, person, p, me, owner } = s;
   const to = (key: string | null) => {
     const q = new URLSearchParams();
     if (owner) q.set("owner", owner);
@@ -41,6 +42,7 @@ export default async function TodayTab({ searchParams }: { searchParams: Promise
             </Segments>
           </div>
         )}
+        <Lists lists={lists} />
         <Today today={today} cur={p} open={(key) => to(key)} setup={today.nobody ? await setupLineHere() : ""} />
       </WithPerson>
     </AppShell>

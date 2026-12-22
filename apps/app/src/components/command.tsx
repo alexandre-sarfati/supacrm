@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Sunrise, Search, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { BookRow, BookView } from "@gtmsync/core/view/book";
+import type { ListFound } from "@gtmsync/core/view/lists";
 import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
 import { typing } from "@/lib/utils";
 import { Avatar } from "./ui/avatar";
@@ -60,6 +61,7 @@ export function Ask() {
   const [at, setAt] = useState(0);
   const [book, setBook] = useState<BookRow[] | null>(null);
   const [waiting, setWaiting] = useState<SupportLineView[] | null>(null);
+  const [listed, setListed] = useState<{ q: string; rows: ListFound[] }>({ q: "", rows: [] });
   const zone = useRef("UTC");
   const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -100,6 +102,20 @@ export function Ask() {
       .catch(() => live && setWaiting([]));
     return () => { live = false; };
   }, [aboutSupport, waiting]);
+
+  // The people on a list and not in the book: too many to hold here, so asked of the server once the typing stops.
+  const name = open ? q.trim() : "";
+  useEffect(() => {
+    if (name.length < 3 || name.endsWith("?")) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      fetch(`/view/lists/find?q=${encodeURIComponent(name)}`, { headers: { accept: "application/json" } })
+        .then((r) => (r.ok ? (r.json() as Promise<ListFound[]>) : []))
+        .then((rows) => live && setListed({ q: name, rows }))
+        .catch(() => {});
+    }, 200);
+    return () => { live = false; clearTimeout(timer); };
+  }, [name]);
 
   useEffect(() => {
     let g = 0;
@@ -164,8 +180,10 @@ export function Ask() {
     }
     // A name: the person, with where they are and what they said last.
     if (!answered) for (const r of people) out.push(person(r, "People", words ? <>{r.stage && <i className="chip">{r.stage}</i>}{plan(r) ?? said(r)}</> : said(r)));
+    const onLists = !answered && listed.q === q.trim() ? listed.rows : [];
+    for (const r of onLists) out.push({ id: `l:${r.list}:${r.id}`, group: "On your lists, not in the book", run: go(`/people/lists?list=${encodeURIComponent(r.list)}&show=all&r=${encodeURIComponent(r.id)}`), draw: <><Avatar name={r.name ?? r.email ?? ""} size={22} /><b>{r.name ?? r.email}</b><span className="truncate text-ink-3">{r.company ?? r.role}</span><span className="pal-fact">{r.listName}</span></> });
     // A word that names nobody says so: the sentence under it is then the only place left to ask.
-    if (words && book && !answered && !people.length && !PAGES.some((p) => p.title.toLowerCase().includes(words))) out.push({ id: "none", group: "People", run: go(`/people?q=${encodeURIComponent(q.trim())}`), draw: <><Search aria-hidden="true" /><span className="min-w-0 flex-1 truncate">Nobody here is called &ldquo;{q.trim()}&rdquo;</span><span className="text-ink-3">Search everything</span></> });
+    if (words && book && !answered && !people.length && !onLists.length && !PAGES.some((p) => p.title.toLowerCase().includes(words))) out.push({ id: "none", group: "People", run: go(`/people?q=${encodeURIComponent(q.trim())}`), draw: <><Search aria-hidden="true" /><span className="min-w-0 flex-1 truncate">Nobody here is called &ldquo;{q.trim()}&rdquo;</span><span className="text-ink-3">Search everything</span></> });
     out.push({
       id: "ask",
       group: "Ask your AI",
@@ -174,7 +192,7 @@ export function Ask() {
     });
     for (const p of PAGES.filter((p) => !words || p.title.toLowerCase().includes(words))) out.push({ id: p.href, group: "Go to", run: go(p.href), keys: p.keys, draw: <><p.icon aria-hidden="true" /><span>{p.title}</span></> });
     return out;
-  }, [q, book, waiting, path, router, close, copied]);
+  }, [q, book, waiting, listed, path, router, close, copied]);
   const on = Math.min(at, items.length - 1);
 
   function onInputKey(event: React.KeyboardEvent) {

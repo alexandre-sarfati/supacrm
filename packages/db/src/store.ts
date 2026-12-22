@@ -95,9 +95,9 @@ export type ListRowInput = { list: string; id: string; email?: string | null; li
 export type ListRow = { id: string; name: string; source: string; status: string | null; steps: string | null; created_at: string };
 export type ListRowRow = { list: string; id: string; email: string | null; linkedin: string | null; name: string | null; role: string | null; company: string | null; country: string | null; persona: string | null; person: string | null; state: ListState; step: number | null; first_at: string | null; last_at: string | null; mailbox: string | null; data: string };
 /** What narrows a list's rows; `null` leaves a part open, `""` means those with none. */
-export type ListFilter = { states: readonly string[] | null; persona: string | null; country: string | null; group: string | null; channel: string | null; reason: string | null; q: string; audit: string | null; email: string | null; source: string | null; site_fit: string | null; site_state: string | null; theme: string | null; /** Words dated from `from` (included) to `until` (excluded); `undated`: words with no date; `silent`: no words at all. */ fresh: { from: string | null; until: string | null; undated: boolean; silent: boolean } | null; /** Only the rows that know this: email, words, dated (a dated reason), sells, site, size. */ has: string | null; /** Only those who wait for our answer. */ waiting: boolean; /** Left out: who answered first, then the latest written to, then by rank. */ sort: "next" | "rank" | "fit" | "latest" | null };
+export type ListFilter = { states: readonly string[] | null; persona: string | null; country: string | null; group: string | null; channel: string | null; reason: string | null; q: string; audit: string | null; email: string | null; source: string | null; site_fit: string | null; site_state: string | null; written: string | null; theme: string | null; /** Words dated from `from` (included) to `until` (excluded); `undated`: words with no date; `silent`: no words at all. */ fresh: { from: string | null; until: string | null; undated: boolean; silent: boolean } | null; /** Only the rows that know this: email, words, dated (a dated reason), sells, site, size. */ has: string | null; /** Only those who wait for our answer. */ waiting: boolean; /** Left out: who answered first, then the latest written to, then by rank. */ sort: "next" | "rank" | "fit" | "latest" | null };
 /** How many rows of a list share these values. */
-export type ListFacet = { persona: string | null; country: string | null; group: string | null; channel: string | null; audit: string | null; email: string | null; source: string | null; /** What reading their website concluded, and whether it could be read. */ site_fit: string | null; site_state: string | null; reason: string | null; state: ListStanding; n: number };
+export type ListFacet = { persona: string | null; country: string | null; group: string | null; channel: string | null; audit: string | null; email: string | null; source: string | null; /** What reading their website concluded, and whether it could be read. */ site_fit: string | null; site_state: string | null; written: string; reason: string | null; state: ListStanding; n: number; /** Of these `n`: with an address proven their own, and with LinkedIn but no address. */ safe: number; linkedin_only: number };
 /** How a list's rows divide by what its report counts; `day` is the date of their words. */
 export type ListProfile = { persona: string | null; country: string | null; group: string | null; email: string | null; audit: string | null; source: string | null; themes: string | null; day: string | null; words: boolean; hasEmail: boolean; dated: boolean; sells: boolean; site: boolean; size: boolean; /** Why set aside. */ aside: string | null; /** `quality` (0-100) by twenties, 0 to 4. */ quality: number | null; /** `missing`, as written: comma separated. */ missing: string | null; state: ListStanding; n: number };
 export type PersonaRow = { id: string; name: string; data: string; updated_at: string; updated_by: string };
@@ -130,6 +130,8 @@ const WORDS = raw("coalesce(data->>'quote', data->>'comment','')<>''");
 /** The day of the latest dated reason to write to them (`triggers` [{what, day, link}]). */
 const TRIGGER = raw("(SELECT max(t->>'day') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(data->'triggers')='array' THEN data->'triggers' ELSE '[]'::jsonb END) t WHERE t->>'day' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}')");
 const HAS_EMAIL = raw("coalesce(email,'')<>''");
+/** An email written for the row, by whose the address is (`emailGate` of the lists view says the same of one row). */
+const WRITTEN = raw("(CASE WHEN coalesce(data->>'email_text','')='' THEN 'none' WHEN data->>'email_at'='Their own business' THEN 'safe' WHEN data->>'email_at'='Another company' THEN 'other' ELSE 'unproven' END)");
 const SELLS = raw("coalesce(data->>'sells','')<>''");
 const SITE = raw("coalesce(data->>'site', data->>'companySite','')<>''");
 const SIZE = raw("coalesce(data->>'size','')<>''");
@@ -677,7 +679,8 @@ export class Store {
     const keep = raw(`coalesce(excluded.email,r.email), coalesce(excluded.linkedin,r.linkedin), coalesce(excluded.name,r.name), coalesce(excluded.role,r.role), coalesce(excluded.company,r.company), coalesce(excluded.country,r.country), coalesce(excluded.persona,r.persona), ${state}, coalesce(excluded.step,r.step), coalesce(excluded.first_at,r.first_at), coalesce(excluded.last_at,r.last_at), coalesce(excluded.mailbox,r.mailbox)`);
     // The same draft said again keeps the date it was first given.
     const said = "(CASE WHEN excluded.data->>'draft'=r.data->>'draft' THEN excluded.data - 'draft_at' ELSE excluded.data END)";
-    const merged = raw(`CASE WHEN excluded.state='ready' AND r.state IN ('ready','skipped') THEN (r.data || ${said}) - 'aside' ELSE r.data || ${said} END`);
+    // A key said as null is taken off the row.
+    const merged = raw(`(CASE WHEN excluded.state='ready' AND r.state IN ('ready','skipped') THEN (r.data || ${said}) - 'aside' ELSE r.data || ${said} END) - ARRAY(SELECT e.key FROM jsonb_each(excluded.data) e WHERE e.value='null'::jsonb)`);
     const cols = raw("email, linkedin, name, role, company, country, persona, state, step, first_at, last_at, mailbox");
     const held = raw("r.email, r.linkedin, r.name, r.role, r.company, r.country, r.persona, r.state, r.step, r.first_at, r.last_at, r.mailbox");
     const written = await this.q`INSERT INTO list_row AS r (workspace_id, list, id, ${cols}, data, added_at, updated_at)
@@ -718,8 +721,14 @@ export class Store {
   }
 
   /** How many rows stand where: by list, persona, state and the step they answered. */
-  async listCounts(): Promise<{ list: string; persona: string | null; state: ListStanding; answered: number | null; n: number; waiting: number; added: string }[]> {
-    return this.q`SELECT list, ${PERSONA} AS persona, ${STANDING} AS state, (data->>'answeredStep')::int AS answered, count(*)::int AS n, count(*) FILTER (WHERE data->>'owes'='us')::int AS waiting, max(added_at) AS added FROM list_row WHERE workspace_id=${this.workspace} GROUP BY 1,2,3,4`;
+  async listCounts(): Promise<{ list: string; persona: string | null; state: ListStanding; answered: number | null; n: number; waiting: number; written: number; added: string }[]> {
+    return this.q`SELECT list, ${PERSONA} AS persona, ${STANDING} AS state, (data->>'answeredStep')::int AS answered, count(*)::int AS n, count(*) FILTER (WHERE data->>'owes'='us')::int AS waiting, count(*) FILTER (WHERE data->>'email_text'<>'')::int AS written, max(added_at) AS added FROM list_row WHERE workspace_id=${this.workspace} GROUP BY 1,2,3,4`;
+  }
+
+  /** People on a list the book does not hold, by name or company. */
+  async listPeople(q: string, limit: number): Promise<Pick<ListRowRow, "list" | "id" | "name" | "email" | "company" | "role">[]> {
+    const like = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
+    return this.q`SELECT list, id, name, email, company, role FROM list_row WHERE workspace_id=${this.workspace} AND person IS NULL AND concat_ws(' ', name, company) ILIKE ${like} ORDER BY name NULLS LAST, list, id LIMIT ${limit}`;
   }
 
   /** Whose signup, meeting and payment a list is read by: the rows the book holds as people, and those whose campaign says they met (`met`). */
@@ -760,6 +769,7 @@ export class Store {
       AND (${f.source}::text IS NULL OR coalesce(${SOURCE},'')=${f.source})
       AND (${f.site_fit}::text IS NULL OR coalesce(data->>'site_fit','')=${f.site_fit})
       AND (${f.site_state}::text IS NULL OR coalesce(data->>'site_state','')=${f.site_state})
+      AND (${f.written}::text IS NULL OR ${WRITTEN}=${f.written})
       AND (${f.theme}::text IS NULL OR ${f.theme}=ANY(regexp_split_to_array(trim(coalesce(data->>'themes','')), '\\s*,\\s*')))
       AND (${f.fresh === null}::boolean OR CASE WHEN ${f.fresh?.silent ?? false}::boolean THEN NOT ${WORDS} WHEN ${f.fresh?.undated ?? false}::boolean THEN ${WORDS} AND ${DAY} IS NULL ELSE ${WORDS} AND (${f.fresh?.from ?? null}::text IS NULL OR ${DAY}>=${f.fresh?.from ?? null}) AND (${f.fresh?.until ?? null}::text IS NULL OR ${DAY}<${f.fresh?.until ?? null}) AND ${DAY} IS NOT NULL END)
       AND (${f.has}::text IS NULL OR CASE ${f.has}::text WHEN 'email' THEN ${HAS_EMAIL} WHEN 'words' THEN ${WORDS} WHEN 'dated' THEN ${TRIGGER} IS NOT NULL WHEN 'sells' THEN ${SELLS} WHEN 'site' THEN ${SITE} WHEN 'size' THEN ${SIZE} END)
@@ -782,8 +792,8 @@ export class Store {
 
   /** How a list's rows divide, over the whole list: what its sieve and its filters are made of. */
   async listFacets(list: string): Promise<ListFacet[]> {
-    return this.q<ListFacet>`SELECT ${PERSONA} AS persona, country, data->>'group' AS "group", data->>'channel' AS channel, ${AUDIT} AS audit, ${EMAIL} AS email, ${SOURCE} AS source, data->>'site_fit' AS site_fit, data->>'site_state' AS site_state, CASE WHEN state='skipped' THEN data->>'aside' END AS reason, ${STANDING} AS state, count(*)::int AS n
-      FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} GROUP BY 1,2,3,4,5,6,7,8,9,10,11`;
+    return this.q<ListFacet>`SELECT ${PERSONA} AS persona, country, data->>'group' AS "group", data->>'channel' AS channel, ${AUDIT} AS audit, ${EMAIL} AS email, ${SOURCE} AS source, data->>'site_fit' AS site_fit, data->>'site_state' AS site_state, ${WRITTEN} AS written, CASE WHEN state='skipped' THEN data->>'aside' END AS reason, ${STANDING} AS state, count(*)::int AS n, count(*) FILTER (WHERE data->>'email_at'='Their own business' AND ${HAS_EMAIL})::int AS safe, count(*) FILTER (WHERE NOT ${HAS_EMAIL} AND linkedin IS NOT NULL)::int AS linkedin_only
+      FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12`;
   }
 
   /** What a list's report is made of. */
@@ -937,6 +947,12 @@ export class Store {
   /** A door's newest events, the newest first. */
   async inbox(channel: string, limit: number): Promise<InboxRow[]> {
     return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, mapped::text AS mapped, payload FROM inbox WHERE workspace_id=${this.workspace} AND channel=${channel} ORDER BY seq DESC LIMIT ${limit}`;
+  }
+
+  /** The events that wait because several people hold their only key, this person one of them; the newest first. */
+  async sharedWith(person: string, limit: number): Promise<{ channel: string; received_at: string; mapped: string; others: string[] }[]> {
+    return this.q`SELECT i.channel, i.received_at, i.mapped::text AS mapped, ARRAY(SELECT c FROM jsonb_array_elements_text(i.mapped::jsonb->'candidates') c WHERE c <> ${person}) AS others
+      FROM inbox i WHERE i.workspace_id=${this.workspace} AND i.status='stranger' AND i.mapped::jsonb->'candidates' @> to_jsonb(${person}::text) ORDER BY i.seq DESC LIMIT ${limit}`;
   }
 
   /** The events that wait, the oldest first: strangers (nobody holds their keys) or payloads no mapping read yet. */

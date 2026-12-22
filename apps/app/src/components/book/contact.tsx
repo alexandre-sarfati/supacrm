@@ -5,7 +5,7 @@
  * nothing.
  */
 import { ChevronLeft, ChevronRight, ExternalLink, Globe, Mail, Phone, TriangleAlert, X } from "lucide-react";
-import { draftToCopy, listsHref } from "@gtmsync/core/view/lists";
+import { draftToCopy, emailGate, listsHref } from "@gtmsync/core/view/lists";
 import type { ListData, ListSheet, ListsQuery, OpenList } from "@gtmsync/core/view/lists";
 import { themesOf } from "@gtmsync/core/view/list-report";
 import { safeHref } from "@gtmsync/core/web/page";
@@ -107,6 +107,38 @@ function Website({ d, day }: { d: ListData; day: (iso: string) => string }) {
   );
 }
 
+const UNSAFE = { other: "This address belongs to another company: do not use it", unproven: "Not proven to be theirs" } as const;
+const WHOSE = { safe: "Their own business", unproven: "Not proven to be theirs", other: "Another company’s address" } as const;
+
+/** The email written for them: ready to copy only when the address is proven theirs, else folded behind a warning. */
+function Email({ d }: { d: ListData }) {
+  const gate = emailGate(d);
+  if (!gate) return null;
+  const safe = gate === "safe";
+  const follows = ([["Step 2", d.email_follow_1], ["Step 3", d.email_follow_2]] as const).filter(([, v]) => v);
+  const copy = (text: string | number, label: string) => safe && <CopyButton text={String(text)} label={label} variant="outline" size="sm" />;
+  const body = (
+    <>
+      {d.email_subject && <><h4>Subject</h4><p>{d.email_subject}</p>{copy(d.email_subject, "Copy subject")}</>}
+      <h4>Text</h4>
+      <p>{d.email_text}</p>
+      {copy(d.email_text!, "Copy text")}
+      {d.email_tip && <><h4>What they get</h4><p>{d.email_tip}</p></>}
+      {follows.map(([title, text]) => <div key={title}><h4>{title}</h4><p>{text}</p>{copy(text!, `Copy ${title.toLowerCase()}`)}</div>)}
+    </>
+  );
+  return (
+    <section className="ct-email" aria-label="Email written">
+      {safe ? <><h3>Email ready</h3><div className="ct-opening">{body}</div></> : (
+        <>
+          <div className="ct-verdict ct-warn" data-tone="hold" role="note"><p><TriangleAlert aria-hidden="true" /><b>{UNSAFE[gate]}</b></p></div>
+          <details><summary>Show the email written</summary>{body}</details>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Everything known of one person, in the order to decide in. */
 export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open: OpenList; sheet: ListSheet; now: Date; timezone: string }) {
   const m = sheet.member!;
@@ -154,10 +186,13 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
           {linkedin && <li><a href={linkedin} {...out}><ExternalLink aria-hidden="true" />LinkedIn</a></li>}
           {site && <li><a href={web(site)} {...out}><Globe aria-hidden="true" />{bare(site)}</a></li>}
           {m.email && <li><a href={`mailto:${m.email}`}><Mail aria-hidden="true" />{m.email}</a></li>}
+          {m.email && d.email_at !== undefined && <li><span className="check-mark">{WHOSE[d.email_at === "Their own business" ? "safe" : d.email_at === "Another company" ? "other" : "unproven"]}</span></li>}
           {d.phone !== undefined && <li><a href={`tel:${String(d.phone).replace(/[^+\d]/g, "")}`}><Phone aria-hidden="true" />{d.phone}</a></li>}
           {check && <li><span className="check-mark" data-check={check}>{check === "none" ? "No email" : `Email ${(EMAIL_CHECK[check] ?? check).toLowerCase()}`}</span></li>}
         </ul>
       )}
+
+      <Email d={d} />
 
       {d.hold && <p className="ct-hold" data-tone="hold" role="note"><b>Hold:</b> {d.hold}</p>}
 

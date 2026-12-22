@@ -48,6 +48,7 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                        day, link}]: dated reasons to write now), quality (0-100: how complete and fresh the facts are) with
                        missing (comma separated), second_line, ps, li_note (a LinkedIn invitation note), buyers (people who could
                        buy from them, "Name, title, company, url | …"); \`city\` beside.
+                       To take a key off a row, say it as \`null\` in \`data\` or \`facts\`; a key left out stays.
                        \`state: "skipped"\` sets a person aside (with \`facts.aside\`), \`"ready"\` puts them back; a person
                        already written to keeps their state.
 - ${log} {personas}    persona cards [{id, name, data}], up to 20, alone: each replaces the whole card (the Personas page; SQL:

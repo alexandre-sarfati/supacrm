@@ -281,3 +281,16 @@
   .lx-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (pointer: coarse) { .lx-waiting { padding-block: 12px; } .rp-bars li > :is(a, span) { min-height: 44px; } .lst-chip { min-height: 44px; } }
+
+/* The lists, one click away from Today and People: scrolls sideways when they do not fit. */
+.strip { position: relative; display: flex; gap: var(--s-3); overflow-x: auto; margin-bottom: var(--s-4); padding: 1px var(--page-x); }
+.strip > a { display: grid; flex: none; gap: 2px; max-width: 80vw; padding: var(--s-3) var(--s-4); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-raise); }
+.strip b { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.strip svg { width: 14px; height: 14px; flex: none; color: var(--color-ink-3); }
+.strip span { font-size: var(--text-xs); color: var(--color-ink-2); }
+.sieve-emails { display: flex; flex-wrap: wrap; gap: 4px var(--s-4); padding: 0 var(--s-5) var(--s-3); font-size: var(--text-sm); color: var(--color-ink-2); }
+.sieve-emails b { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.on-lists { margin: var(--s-5) var(--page-x); font-size: var(--text-sm); }
+.on-lists h2 { margin-bottom: var(--s-3); font-weight: 600; }
+.on-lists li { display: flex; flex-wrap: wrap; gap: 4px var(--s-3); padding: 6px 0; }
+.on-lists li span { color: var(--color-ink-3); }

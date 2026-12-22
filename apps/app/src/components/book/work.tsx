@@ -1,7 +1,7 @@
 /** WORKING THROUGH A LIST: one person at a time, the whole page theirs, in the order and under the filters of the list. */
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
-import { draftToCopy, listsHref } from "@gtmsync/core/view/lists";
+import { draftToCopy, emailGate, listsHref } from "@gtmsync/core/view/lists";
 import type { ListsQuery, OpenList } from "@gtmsync/core/view/lists";
 import { n } from "@gtmsync/core/view/words";
 import { CopyButton } from "../copy";
@@ -13,6 +13,8 @@ export function Work({ q, open, chosen, busy, now, timezone }: { q: ListsQuery; 
   const sheet = open.sheet;
   const m = sheet?.member;
   const reply = draftToCopy(m?.data.draft, m?.data.hold);
+  // Their written email, only when the address is proven theirs.
+  const email = m && emailGate(m.data) === "safe" ? m.data : null;
   const position = sheet?.position;
   const back = listsHref(q, { work: false, row: null, page: position ? q.page : 1 });
   const prev = position?.prev ? listsHref(q, position.prev) : null;
@@ -36,8 +38,10 @@ export function Work({ q, open, chosen, busy, now, timezone }: { q: ListsQuery; 
             {step(next, "Next (→ or j)", <><span>Next</span><ChevronRight aria-hidden="true" /></>, "default")}
           </nav>
         </header>
-        {m && (reply || m.data.opening || m.data.li_note || m.linkedin) && (
+        {m && (email || reply || m.data.opening || m.data.li_note || m.linkedin) && (
           <div className="wk-actions" key={m.id}>
+            {email?.email_subject && <CopyButton text={String(email.email_subject)} label="Copy subject" variant="outline" size="sm" />}
+            {email && <CopyButton text={String(email.email_text)} label="Copy email" variant="outline" size="sm" />}
             {reply && <CopyButton text={reply} label="Copy reply" variant="outline" size="sm" />}
             {m.data.opening && <CopyButton text={String(m.data.opening)} label="Copy first line" variant="outline" size="sm" />}
             {m.data.li_note && <CopyButton text={String(m.data.li_note)} label="Copy invitation note" variant="outline" size="sm" />}

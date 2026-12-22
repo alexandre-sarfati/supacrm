@@ -102,8 +102,13 @@ async function land(store: Store, cfg: Config, channel: string, externalId: stri
   if (!m.line) return { status: "skipped", person: null, why: m.kind ? `the mapping leaves \`${m.kind}\` out` : "the mapping leaves this event out" };
   const refs = refsOf(channel, m);
   if (!refs.length) return { status: "skipped", person: null, why: "names nobody: no email, phone, LinkedIn address or handle read" };
-  const held = await Promise.all(refs.map(async (r) => ({ ...r, person: await store.findPerson(r.ref) })));
+  const held = await Promise.all(refs.map(async (r) => {
+    const holders = await store.whoHolds(r.ref);
+    return { ...r, holders, person: holders.length === 1 ? holders[0]! : null };
+  }));
   const people = [...new Set(held.flatMap((h) => (h.person ? [h.person] : [])))];
+  // All it says is what several people share (a switchboard's number): it is one of them, never somebody new.
+  if (!people.length && !held.some((h) => h.kind !== "handle" && !h.holders.length)) people.push(...new Set(held.flatMap((h) => h.holders)));
   // Nobody holds them and the workspace adds new people: they enter the book, and the event is theirs. Held by
   // several people is never settled here: a person chooses.
   if (!people.length && cfg.autoAdd) {

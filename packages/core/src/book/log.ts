@@ -120,6 +120,7 @@ export const logInput = {
         id: text.optional(),
         ...who,
         facts: z.record(z.string(), z.unknown()).optional().describe("Anything else known about them, kept as given. On a `list`, the keys the list page reads are said in the resource how-to."),
+        data: z.record(z.string(), z.unknown()).optional().describe("With `list` only: keys of their row, as in `facts`. An explicit `null` removes that key; a key left out stays as it is."),
         state: z.enum(["ready", "skipped"]).optional().describe("With `list` only: `skipped` sets them aside (say why in `facts.aside`), `ready` puts them back. Never changes somebody already written to."),
       }),
     )
@@ -421,11 +422,11 @@ async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people:
   if (campaign && people.some((p) => p.state)) return refuse("list_state", "`state` is for a list of yours: where somebody is in a campaign is the campaign tool's to say. Nothing was written.");
   const theirs = campaign ? await store.listIds(id, people.flatMap((p) => p.email ?? [])) : null;
   const rowNumbers = new Map<string, number>();
-  const rows = people.flatMap(({ id: given, email, linkedinUrl, name, role, company, country, persona, state, facts, ...rest }, i) => {
+  const rows = people.flatMap(({ id: given, email, linkedinUrl, name, role, company, country, persona, state, facts, data: keys, ...rest }, i) => {
     const key = theirs ? theirs.get(email?.toLowerCase() ?? "") : given ?? linkedinSlug(linkedinUrl) ?? ownLeadId({ email, name, company });
     if (!key) unnamed.push(i + 1);
     else if (state) rowNumbers.set(key, i + 1);
-    const data: Record<string, unknown> = { ...rest, ...facts };
+    const data: Record<string, unknown> = { ...rest, ...facts, ...keys };
     // A draft given with no answer day is dated by when it was given, so that only what goes out after it takes it away.
     if (data.draft) data.draft_at = data.answer_day ? "" : nowIso;
     return key ? [{ list: id, id: key, email, linkedinUrl, name, role, company, country, persona: persona ?? list.persona, state, data }] : [];

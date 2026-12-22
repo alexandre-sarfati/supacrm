@@ -1,3 +1,4 @@
+import { WRITTEN_WORDS } from "@gtmsync/core/view/lists";
 import { personaWords } from "@gtmsync/core/book/persona";
 import { count } from "@gtmsync/core/view/words";
 import type { Facet, Filter, Sort } from "@gtmsync/core/view/lists";
@@ -7,7 +8,7 @@ import type { Fresh, Known } from "@gtmsync/core/view/list-report";
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 export const countryWords = (code: string) => (/^[a-z]{2}$/i.test(code) ? (regions.of(code.toUpperCase()) ?? code) : code);
 
-export const FILTER_TITLES: Record<Filter, string> = { persona: "Persona", country: "Country", group: "Group", channel: "Channel", audit: "Second reader", email: "Email", source: "Found from", site_fit: "Fit by their site", site_state: "Website read", theme: "Theme", fresh: "Words dated", has: "Known", reason: "Set aside because" };
+export const FILTER_TITLES: Record<Filter, string> = { persona: "Persona", country: "Country", group: "Group", channel: "Channel", audit: "Second reader", email: "Email", source: "Found from", site_fit: "Fit by their site", site_state: "Website read", written: "Email written", theme: "Theme", fresh: "Words dated", has: "Known", reason: "Set aside because" };
 const CHANNEL: Record<string, string> = { email: "Email", linkedin: "LinkedIn only" };
 const SITE_FIT: Record<string, string> = { fits: "Fits", wrong: "Does not fit", unclear: "Unclear", "": "Not judged" };
 const SITE_STATE: Record<string, string> = { read: "Read", thin: "Says little", no_answer: "No answer", "": "Not read" };
@@ -28,6 +29,7 @@ export function facetWords(facet: Facet, value: string, names: Record<string, st
   if (facet === "source") return value || "Not said";
   if (facet === "site_fit") return SITE_FIT[value] ?? value;
   if (facet === "site_state") return SITE_STATE[value] ?? value;
+  if (facet === "written") return WRITTEN_WORDS[value as keyof typeof WRITTEN_WORDS] ?? value;
   if (!value) return facet === "persona" ? "No persona" : "Not said";
   if (facet === "persona") return names[value] ?? personaWords(value);
   if (facet === "country") return countryWords(value);

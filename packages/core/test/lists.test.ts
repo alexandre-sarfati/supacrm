@@ -4,11 +4,12 @@ import { testStore } from "@gtmsync/db/testing";
 import { pullInstantly } from "../src/connectors/instantly.ts";
 import { ask } from "../src/book/ask.ts";
 import { log } from "../src/book/log.ts";
+import type { LogArgs } from "../src/book/log.ts";
 import { loadPeople } from "../src/book/people.ts";
 import { pullAll } from "../src/book/pull.ts";
 import { takePush } from "../src/book/push.ts";
 import { boardQuery, boardView } from "../src/view/board.ts";
-import { listsCsv, listsQuery, listsView } from "../src/view/lists.ts";
+import { emailGate, listStrip, listsCsv, listsQuery, listsView } from "../src/view/lists.ts";
 import { personView } from "../src/view/person.ts";
 import { personasView } from "../src/view/personas.ts";
 import { account, config, NOW } from "./connectors/book.ts";
@@ -215,5 +216,37 @@ describe("lists and campaigns, beside the book", () => {
     assert.deepEqual((await open(store, { list: "big", q: "mail is dead" })).rows.map((r) => [r.name, r.data.quote]), [["Person 007", "Cold mail is dead"]]);
     const last = await open(store, { list: "big", page: "3", r: "person-000-co-0" });
     assert.deepEqual([last.rows.length, last.sheet!.position], [20, { at: 120, total: 120, prev: { row: "person-001-co-1", page: 3 }, next: null }]);
+  });
+});
+
+describe("a written email and whose address it goes to", () => {
+  it("is safe only when the address is proven their own; unproven, another company and none are not", async () => {
+    const store = await testStore();
+    const at = (name: string, facts: Record<string, string>) => ({ name, email: `${name.toLowerCase()}@acme.example`, facts });
+    const email = { email_subject: "An idea", email_text: "Hi,\nshort note." };
+    await log(store, cfg, { list: { name: "invented" }, people: [at("Safe", { ...email, email_at: "Their own business" }), at("Unproven", { ...email, email_at: "Not proven" }), at("Unsaid", email), at("Other", { ...email, email_at: "Another company" }), at("Bare", { email_at: "Their own business" })] } as LogArgs, cfg.actor, NOW);
+    const view = async (written?: string) => (await listsView(store, cfg, listsQuery(new URLSearchParams({ list: "invented", show: "all", ...(written ? { written } : {}) })), NOW)).open!;
+    const open = await view();
+    assert.deepEqual(Object.fromEntries(open.rows.map((r) => [r.name, emailGate(r.data)])), { Safe: "safe", Unproven: "unproven", Unsaid: "unproven", Other: "other", Bare: null });
+    // The filter and the counts say the same of each row as the gate.
+    for (const [written, names] of Object.entries({ safe: ["Safe"], unproven: ["Unproven", "Unsaid"], other: ["Other"], none: ["Bare"] })) assert.deepEqual((await view(written)).rows.map((r) => r.name).sort(), names, written);
+    assert.deepEqual(open.emails, { safeAddress: 2, written: 4, safeWritten: 1, linkedinOnly: 0 });
+    assert.deepEqual(await listStrip(store), [{ id: "invented", name: "invented", ready: 5, written: 4, waiting: 0 }]);
+    const csv = (await listsCsv(store, listsQuery(new URLSearchParams({ list: "invented", show: "all" })), NOW, "UTC"))!;
+    assert.match(csv, /Email subject,Email text/);
+    assert.doesNotMatch(csv.split("\r\n")[0]!, /email_|_/);
+    assert.match(csv, /Written, another company’s address/);
+    assert.deepEqual((await store.listPeople("unpro", 5)).map((r) => r.name), ["Unproven"]);
+  });
+
+  it("takes a key off a row when it is said as null, and leaves the others and the state", async () => {
+    const store = await testStore();
+    const who = { name: "Safe", email: "safe@acme.example" };
+    const send = (person: Record<string, unknown>) => log(store, cfg, { list: { name: "invented" }, people: [person] } as LogArgs, cfg.actor, NOW);
+    const row = async () => (await listsView(store, cfg, listsQuery(new URLSearchParams({ list: "invented", show: "all" })), NOW)).open!;
+    await send({ ...who, state: "skipped", facts: { email_subject: "An idea", email_text: "Hi", email_at: "Their own business" } });
+    await send({ ...who, data: { email_text: null } });
+    const open = await row();
+    assert.deepEqual([open.rows[0]!.data.email_text, open.rows[0]!.data.email_subject, open.rows[0]!.data.email_at, open.rows[0]!.standing, open.emails.written], [undefined, "An idea", "Their own business", "skipped", 0]);
   });
 });

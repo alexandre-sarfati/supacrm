@@ -79,3 +79,9 @@
 .ct-answer .ct-opening p { white-space: pre-line; }
 @media (max-width: 640px) { .ct { padding-inline: var(--s-4); } .ct-facts > div { grid-template-columns: 92px minmax(0, 1fr); } }
 @media (pointer: coarse) { .ct-links a { min-height: 44px; } }
+.ct-email { display: grid; gap: var(--s-3); margin-top: var(--s-4); }
+.ct-email h3 { font-size: var(--text-sm); font-weight: 600; }
+.ct-email p, .ct-email blockquote { overflow-wrap: anywhere; white-space: pre-line; font-size: var(--text-sm); }
+.ct-email h4 { font-size: var(--text-xs); color: var(--color-ink-3); }
+.ct-email summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-ink-2); }
+.ct-email details > * + * { margin-top: var(--s-3); }

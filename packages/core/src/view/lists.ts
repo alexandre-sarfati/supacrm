@@ -23,7 +23,7 @@ export type ListShow = keyof typeof SHOWS;
 export const STATE_WORDS: Record<ListStanding, string> = { ready: "Not written to yet", known: "Already one of your people", sending: "Being written to", finished: "No answer", replied: "Replied", interested: "Interested", no: "Said no", bounced: "Bounced", unsubscribed: "Unsubscribed", skipped: "Set aside" };
 
 /** The filters with a value each: `""` asks for the rows that have none. */
-export const FACETS = ["persona", "country", "group", "channel", "audit", "email", "source", "site_fit", "site_state"] as const;
+export const FACETS = ["persona", "country", "group", "channel", "audit", "email", "source", "site_fit", "site_state", "written"] as const;
 export type Facet = (typeof FACETS)[number];
 /** Every filter of the address: the facets, and what only the report or a chip sets. */
 export const FILTERS = [...FACETS, "theme", "fresh", "has", "reason"] as const;
@@ -32,7 +32,7 @@ export const SORTS = ["next", "rank", "fit", "latest"] as const;
 export type Sort = (typeof SORTS)[number];
 export type ListsQuery = { list: string | null; /** Left out: those waiting for us, else the people ready to be written to, or everybody on a campaign. */ show: ListShow | null; /** The list's report instead of its people. */ report: boolean; /** One person at a time, the whole page theirs. */ work: boolean; sort: Sort | null; q: string; page: number; /** The row open beside the list. */ row: string | null } & Record<Filter, string | null>;
 /** Every filter lifted. */
-export const UNFILTERED = { persona: null, country: null, group: null, channel: null, audit: null, email: null, source: null, site_fit: null, site_state: null, theme: null, fresh: null, has: null, reason: null, q: "" } satisfies Partial<ListsQuery>;
+export const UNFILTERED = { persona: null, country: null, group: null, channel: null, audit: null, email: null, source: null, site_fit: null, site_state: null, written: null, theme: null, fresh: null, has: null, reason: null, q: "" } satisfies Partial<ListsQuery>;
 /** What came of a list, or of one persona of it. `met`, `signedUp` and `paying` count only what came after the list wrote. */
 export type ListCounts = { people: number; ready: number; aside: number; /** Who wait for our answer. */ waiting: number; emailed: number; bounced: number; replied: number; interested: number; met: number; signedUp: number; paying: number };
 export type ListLine = { id: string; name: string; campaign: boolean; status: string | null; /** When somebody was last added. */ added: string | null; counts: ListCounts };
@@ -60,6 +60,8 @@ export type OpenList = {
   show: ListShow;
   /** The whole list: who was read, who was set aside and why, and how those ready divide. */
   sieve: { read: number; aside: number; known: number; written: number; ready: number; reasons: Option[]; split: Record<Facet, Option[]> };
+  /** Of those ready: who has an address proven their own, an email written (and safe to send), and only LinkedIn. */
+  emails: { safeAddress: number; written: number; safeWritten: number; linkedinOnly: number };
   /** Every value each filter can take on this list. */
   options: Record<Facet, Option[]>;
   found: number;
@@ -90,6 +92,7 @@ export function listsQuery(params: URLSearchParams): ListsQuery {
     source: one("source"),
     site_fit: one("site_fit"),
     site_state: one("site_state"),
+    written: one("written"),
     theme: one("theme"),
     fresh: (FRESH as readonly string[]).includes(fresh ?? "") ? fresh : null,
     has: (KNOWN as readonly string[]).includes(one("has") ?? "") ? one("has") : null,
@@ -150,6 +153,33 @@ export const member = (r: ListRowRow & { standing: ListStanding }): ListMember =
 /** What of a reply written may be copied: nothing while a `hold` on it is not lifted. */
 export const draftToCopy = (draft: string | number | null | undefined, hold: string | number | null | undefined): string | null => (hold || !draft ? null : String(draft));
 
+/** Whose the address of a written email is, as it decides whether to send it: `safe` only when proven their own business. */
+export type EmailGate = "safe" | "unproven" | "other";
+export const emailGate = (d: ListData): EmailGate | null => (!d.email_text ? null : d.email_at === "Their own business" ? "safe" : d.email_at === "Another company" ? "other" : "unproven");
+export const WRITTEN_WORDS: Record<EmailGate | "none", string> = { safe: "Written and safe", unproven: "Written, address not proven", other: "Written, another company’s address", none: "Not written" };
+
+/** A list somebody can write from: how many are ready and how many have their email written. */
+export type ListStrip = { id: string; name: string; ready: number; written: number; waiting: number }[];
+
+export type ListFound = Pick<ListRowRow, "list" | "id" | "name" | "email" | "company" | "role"> & { listName: string };
+/** Who a search finds on the lists and not in the book, each with the name of their list. */
+export async function findOnLists(store: Store, q: string): Promise<ListFound[]> {
+  if (!q) return [];
+  const [rows, lists] = await Promise.all([store.listPeople(q, 6), store.lists()]);
+  return rows.map((r) => ({ ...r, listName: lists.find((l) => l.id === r.list)?.name ?? r.list }));
+}
+export async function listStrip(store: Store): Promise<ListStrip> {
+  const [lists, counts] = await Promise.all([store.lists(), store.listCounts()]);
+  return lists
+    .map((l) => {
+      const own = counts.filter((c) => c.list === l.id);
+      const ready = own.filter((c) => c.state === "ready");
+      return { id: l.id, name: l.name, ready: ready.reduce((a, c) => a + c.n, 0), written: ready.reduce((a, c) => a + c.written, 0), waiting: own.reduce((a, c) => a + c.waiting, 0) };
+    })
+    .filter((l) => l.ready || l.written || l.waiting)
+    .sort((a, b) => b.written - a.written || b.ready - a.ready);
+}
+
 /** Where a row of a list stands, as `Store`'s own reads say it (`STANDING`), for a row read without it. */
 export const standingOf = (r: Pick<ListRowRow, "state" | "person" | "data">): ListStanding =>
   (JSON.parse(r.data) as { answer?: unknown }).answer && ["ready", "sending", "finished"].includes(r.state) ? "replied" : r.state === "ready" && r.person ? "known" : r.state;
@@ -163,7 +193,7 @@ function tally(facets: ListFacet[], key: Facet | "reason"): Option[] {
 }
 /** What a query narrows a list's rows to. */
 function filterOf(q: ListsQuery, show: ListShow, now: Date, timezone: string): ListFilter {
-  return { states: SHOWS[show], persona: q.persona, country: q.country, group: q.group, channel: q.channel, reason: q.reason, q: q.q, audit: q.audit, email: q.email, source: q.source, site_fit: q.site_fit, site_state: q.site_state, theme: q.theme, fresh: q.fresh === null ? null : freshRange(q.fresh as Fresh, now, timezone), has: q.has, waiting: show === "waiting", sort: q.sort };
+  return { states: SHOWS[show], persona: q.persona, country: q.country, group: q.group, channel: q.channel, reason: q.reason, q: q.q, audit: q.audit, email: q.email, source: q.source, site_fit: q.site_fit, site_state: q.site_state, written: q.written, theme: q.theme, fresh: q.fresh === null ? null : freshRange(q.fresh as Fresh, now, timezone), has: q.has, waiting: show === "waiting", sort: q.sort };
 }
 /** What an open list shows when the address does not say. */
 const showOf = (q: ListsQuery, line: { campaign: boolean; counts: { waiting: number; ready: number } }): ListShow => q.show ?? (line.counts.waiting ? "waiting" : line.campaign || !line.counts.ready ? "all" : "ready");
@@ -246,6 +276,7 @@ export async function listsView(store: Store, cfg: Config, q: ListsQuery, now: D
       names: Object.fromEntries(cards.map((c) => [c.id, c.name])),
       show,
       sieve: { read, aside: sum(aside), known, written: read - sum(aside) - known - sum(ready), ready: sum(ready), reasons: tally(aside, "reason"), split: splitOf(ready) },
+      emails: { safeAddress: ready.reduce((a, f) => a + f.safe, 0), written: sum(ready.filter((f) => f.written !== "none")), safeWritten: sum(ready.filter((f) => f.written === "safe")), linkedinOnly: ready.reduce((a, f) => a + f.linkedin_only, 0) },
       // A menu says how many each choice would leave in the tab shown.
       options: splitOf(states ? facets.filter((x) => states.includes(x.state)) : facets),
       found: order.length,
@@ -257,6 +288,8 @@ export async function listsView(store: Store, cfg: Config, q: ListsQuery, now: D
   }
 }
 
+/** A row's facts as a spreadsheet names them. */
+const CSV_FACTS = { email_at: "Whose address", email_subject: "Email subject", email_text: "Email text", email_tip: "What they get", email_follow_1: "Email 2", email_follow_2: "Email 3", email_check: "Email check", group: "Group", buyers: "Who could buy from them", rank: "Rank", fit: "Fit", channel: "Channel", why: "Why", aside: "Why set aside", doubt: "What could go wrong", quote: "Their words", quote_day: "Words dated", quote_link: "Words link", opening: "First line", audit: "Second reading", audit_reason: "Second reading reason", source: "Found by", from: "Found from", themes: "Themes", answer: "Their answer", answer_day: "Answered on", asks: "They ask", owes: "Who owes a message", draft: "Reply written", hold: "Hold on the reply", phone: "Phone", talks_about: "Talks about", quality: "Data quality", missing: "Missing", second_line: "Second line", ps: "P.S.", li_note: "LinkedIn invitation note" } as const;
 const CSV: [string, (m: ListMember) => string | number | null | undefined][] = [
   ["Name", (m) => m.name],
   ["Role", (m) => m.role],
@@ -267,8 +300,9 @@ const CSV: [string, (m: ListMember) => string | number | null | undefined][] = [
   ["State", (m) => m.state],
   ["Email", (m) => m.email],
   ["LinkedIn", (m) => m.linkedin && `https://www.linkedin.com/in/${m.linkedin}`],
-  ...(["email_check", "group", "buyers", "rank", "fit", "channel", "why", "aside", "doubt", "quote", "quote_day", "quote_link", "opening", "audit", "audit_reason", "source", "from", "themes", "answer", "answer_day", "asks", "owes", "draft", "hold", "phone", "talks_about", "quality", "missing", "second_line", "ps", "li_note"] as const).map((k): [string, (m: ListMember) => string | number | undefined] => [k, (m) => m.data[k]]),
-  ["triggers", (m) => m.triggers.map((t) => [t.day, t.what, t.link].filter(Boolean).join(" ")).join(" | ")],
+  ["Email written", (m) => WRITTEN_WORDS[emailGate(m.data) ?? "none"]],
+  ...Object.entries(CSV_FACTS).map(([k, head]): [string, (m: ListMember) => string | number | undefined] => [head, (m) => m.data[k]]),
+  ["Reasons to write now", (m) => m.triggers.map((t) => [t.day, t.what, t.link].filter(Boolean).join(" ")).join(" | ")],
 ];
 
 /** The people the address shows, every page of them, as a spreadsheet opens it; null: no such list. */

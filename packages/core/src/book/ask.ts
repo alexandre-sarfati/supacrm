@@ -3,6 +3,7 @@ import { fence, fenceDeep, FENCE_NOTE } from "@gtmsync/rules/fence";
 import { dealOf } from "./deal.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { askChannels } from "./any.ts";
+import type { Mapped } from "../connectors/any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, closestTo, dayIn, isCurrentBrief, localDay, named, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
@@ -273,6 +274,9 @@ async function listsOut(store: Store, ref: Parameters<Store["onLists"]>[0]) {
 }
 
 /** One person: who they are, their standing and its reasons, the play, money, use, signals, everything done, the brief. */
+/** How many events of a shared number an answer about one of its holders lists. */
+const SHARED_SHOWN = 10;
+
 export async function askPerson(store: Store, cfg: Config, ref: string, now: Date, actor?: string): Promise<unknown | Refusal> {
   const holders = await store.whoHolds(ref);
   const exact = holders.length === 1 ? holders[0]! : null;
@@ -312,6 +316,11 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const reach = await readContacts(store, key);
   const who = { ...id, email: reach.best.email?.value ?? id.email, linkedinUrl: reach.best.linkedin ? reach.best.linkedin.href : reach.refused.has(`linkedin\n${linkedinSlug(id.linkedinUrl)}`) ? null : id.linkedinUrl, phone: reach.best.phone?.value ?? null };
   const next = nextActionOf(facts.touches);
+  const nameOf = (k: string) => book.pipeline.rows.find((r) => r.key === k)?.name;
+  const shared = (await store.sharedWith(key, SHARED_SHOWN)).map((e) => {
+    const m = JSON.parse(e.mapped) as Mapped;
+    return { at: iso(m.at ?? e.received_at), channel: e.channel, ...(m.line?.outcome ? { outcome: m.line.outcome } : {}), ...(m.line?.note ? { note: fence(m.line.note) } : {}), orElse: e.others.map((k) => ({ person: k, ...(nameOf(k) ? { name: fence(nameOf(k)!) } : {}) })) };
+  });
   const supportLines = () => requests.map((t) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${fence(t.note)}` : ""} [line ${store.lineOf(t.id ?? "")}]`);
   const lists = await listsOut(store, { person: key, email: who.email, linkedinUrl: who.linkedinUrl });
   // A brief written before something was said personal may quote it: it is no longer shown.
@@ -401,6 +410,7 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
     ...(extra.said.length ? { sourceFacts: extra.said.map((s) => ({ source: s.source, facts: fenceDeep(s.facts) })) } : {}),
     ...(paid.length ? { paid: paid.map((p) => `${Math.round(p.total * 100) / 100} ${p.currency} in ${p.n} payment${p.n > 1 ? "s" : ""}, ${p.n > 1 ? `${dayOf(p.first)} to ${dayOf(p.last)}` : dayOf(p.last)}`) } : {}),
     signals: facts.signals.map(signalOut),
+    ...(shared.length ? { maybeTheirs: { note: "Came under a number or address several people hold: written on none of them. Say it exists and who else it may be, never that it is theirs.", events: shared } } : {}),
     ...(older.n ? { olderSignals: `${older.n} more, from ${dayOf(older.first!)}, not listed here: \`sql\` reads them (table \`signal\`, person = '${key}')` } : {}),
     ...((r) => (cfg.ranks || brief !== "none" ? r : { channels: r.channels }))(registerOut(cfg, brief, await store.histories(key))),
     brief,

@@ -28,7 +28,7 @@ We wanted to show that an assistant with plain exports mixes up two people of th
 
 - **A wrong total, said with confidence.** supacrm showed the payments of the last 90 days and did not say older ones existed, so the assistant added up what it saw: €1,338 for somebody who had paid €2,107. Fixed: the answer now carries `paid`, every payment added up.
 - **"Nobody has this number", when two people had it.** Fixed: the answer is now both of them.
-- **Still open: a call from a shared number is written on nobody.** supacrm does not guess whose it is, which is right, but the answer about either colleague says that no call is logged, which is not.
+- **Half open: a call from a shared number is written on nobody.** supacrm does not guess whose it is, which is right, but the answer about either colleague says that no call is logged, which is not. Fixed since for what a tool sends to a channel: the answer about each of them now lists it as `maybeTheirs`, with who else it may be. This test writes its calls by hand, where supacrm refuses and asks who is meant, so its 0 of 4 stands.
 - **By choice: a long message keeps its first twelve words.** That is what supacrm's webhook channels do, so what comes after is not in the book. Ask the mailbox for it.
 
 ## When the files are enough

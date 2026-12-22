@@ -50,8 +50,8 @@ import { failed } from "./errors.ts";
 import { digest, up, watch } from "./watch.ts";
 import { boardQuery, boardView } from "../view/board.ts";
 import { readBook } from "../book/people.ts";
-import { listsCsv, listsQuery, listsView } from "../view/lists.ts";
-import type { ListsQuery, ListsView } from "../view/lists.ts";
+import { findOnLists, listStrip, listsCsv, listsQuery, listsView } from "../view/lists.ts";
+import type { ListStrip, ListsQuery, ListsView } from "../view/lists.ts";
 import { personasView } from "../view/personas.ts";
 import type { PersonasView } from "../view/personas.ts";
 import { bookCsv, bookQuery, bookRows, bookView } from "../view/book.ts";
@@ -157,7 +157,7 @@ const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
   });
 };
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
-const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
+const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:5:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
 const readPersonas = (c: Ctx, id: string | null, now: Date) => lastGood(c.store.workspace, `personas:3:${id ?? ""}`, BOARD_FRESH_S, () => personasView(c.store, id, c.cfg.timezone));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
 const readToday = (c: Ctx, owner: string | null, now: Date) => lastGood(c.store.workspace, `today:1:${owner ?? ""}`, BOARD_FRESH_S, () => todayView(c.store, c.cfg, { owner }, now));
@@ -171,12 +171,12 @@ const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.w
 type Screen =
   | { redirect: string }
   | { tab: "pipeline"; board: BoardView; /** What the list knows of each person on the board, by key: a card's ring, logos and last line. */ rows: Record<string, BookRow>; person: PersonView | null; q: PageQuery; me: string | null }
-  | { tab: "people"; book: BookView; /** A list, a campaign or a persona is held: the page links to them. */ lists: boolean; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
+  | { tab: "people"; book: BookView; /** A list, a campaign or a persona is held: the page links to them. */ lists: boolean; strip: ListStrip; /** Who a search finds on the lists but not in the book. */ onLists: Awaited<ReturnType<Store["listPeople"]>>; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
   | { tab: "people/lists"; lists: ListsView; person: PersonView | null; p: string | null; me: string | null }
   | { tab: "people/personas"; personas: PersonasView; person: PersonView | null; p: string | null; me: string | null }
   | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null; me: string | null }
   | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null; me: string | null }
-  | { tab: "today"; today: TodayView; person: PersonView | null; p: string | null; me: string | null; /** Whose list is shown, as the address says; null for everybody's. */ owner: string | null };
+  | { tab: "today"; today: TodayView; lists: ListStrip; person: PersonView | null; p: string | null; me: string | null; /** Whose list is shown, as the address says; null for everybody's. */ owner: string | null };
 export async function screen(tab: "today" | "pipeline" | "people" | "people/lists" | "people/personas" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
   const rest = new URLSearchParams(params);
   const token = rest.get("token");
@@ -189,8 +189,8 @@ export async function screen(tab: "today" | "pipeline" | "people" | "people/list
   const person = p ? readPerson(c, p, now) : null;
   if (tab === "today") {
     const owner = params.get("owner");
-    const [today, open] = await Promise.all([readToday(c, owner, now), person]);
-    return { tab, today, person: open, p, me: c.who.member, owner };
+    const [today, lists, open] = await Promise.all([readToday(c, owner, now), listStrip(c.store), person]);
+    return { tab, today, lists, person: open, p, me: c.who.member, owner };
   }
   if (tab === "activity") {
     const [activity, open] = await Promise.all([readActivity(c, activityQuery(params), now), person]);
@@ -209,8 +209,9 @@ export async function screen(tab: "today" | "pipeline" | "people" | "people/list
     return { tab, personas, person: open, p, me: c.who.member };
   }
   if (tab === "people") {
-    const [book, held, cards, open] = await Promise.all([readBookList(c, bookQuery(params), now), c.store.lists(), c.store.personas(), person]);
-    return { tab, book, lists: held.length > 0 || cards.length > 0, person: open, p, me: c.who.member };
+    const query = bookQuery(params);
+    const [book, strip, cards, onLists, open] = await Promise.all([readBookList(c, query, now), listStrip(c.store), c.store.personas(), query.q ? c.store.listPeople(query.q, 20) : [], person]);
+    return { tab, book, lists: strip.length > 0 || cards.length > 0, strip, onLists, person: open, p, me: c.who.member };
   }
   const q = { ...boardQuery(params), p };
   // The board by stage, and beside each card what the list knows of that person (their ways, their last line).
@@ -223,6 +224,7 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
   if (path === "/view/board") return json(await readBoard(c, url.searchParams, now));
   if (path === "/view/support") return json(await readSupport(c, now));
   if (path === "/view/lists") return json(await readLists(c, listsQuery(url.searchParams), now));
+  if (path === "/view/lists/find") return json(await findOnLists(c.store, url.searchParams.get("q")?.trim() ?? ""));
   if (path === "/view/lists.csv") {
     const csv = await listsCsv(c.store, listsQuery(url.searchParams), now, c.cfg.timezone);
     return csv === null ? json({ error: "no_list", message: "No list has this address." }, 404) : new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="list-${now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store" } });

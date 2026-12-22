@@ -10,6 +10,7 @@ import { PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
 import { handle } from "../src/http/app.ts";
 import { channelsScreen } from "../src/http/channels.ts";
 import { sessionCookie } from "../src/http/session.ts";
+import { askPerson } from "../src/book/ask.ts";
 import { log } from "../src/book/log.ts";
 import { sheetOf } from "../src/http/sheet.ts";
 import { personView } from "../src/view/person.ts";
@@ -249,6 +250,29 @@ describe("add new people automatically", () => {
     const two = (await (await post("typeform", as(MAYA.email, "+14155550199", "r-two"))).json()) as { events: { status: string }[] };
     assert.equal(two.events[0]!.status, "stranger", "held by several people: a person chooses");
     assert.equal((await askChannels(store, cfg, NOW)).toConfirm.length, 2);
+  });
+
+  it("on, what comes under a number two people share makes nobody new, and is said to exist on both", async () => {
+    const { d, id, store, cfg, post } = await book();
+    await updateWorkspace(d, id, { config: { autoAdd: true } });
+    for (const n of ["ann", "bob"]) {
+      const key = await store.saveLead({ source: "founder", sourceId: `${n}@reed.example`, name: `${n} Reed`, email: `${n}@reed.example` }, NOW.toISOString());
+      await log(store, cfg, { person: key, contact: [{ kind: "phone", value: "+33155550100", source: "contacts", confidence: "sure", seenAt: "2026-11-01T08:00:00Z" }] }, "sam", NOW);
+    }
+    const people = async () => Number((await store.query("SELECT count(*) n FROM person", 1)).rows[0]!.n);
+    const before = await people();
+    const came = (await (await post("typeform", as("", "+33155550100", "r-shared"))).json()) as { events: { status: string }[] };
+    assert.equal(came.events[0]!.status, "stranger");
+    assert.equal(await people(), before);
+    for (const [who, other] of [["ann", "bob"], ["bob", "ann"]]) {
+      const said = (await askPerson(store, cfg, `${who}@reed.example`, NOW)) as Record<string, any>;
+      assert.equal(said.maybeTheirs.events.length, 1);
+      assert.match(JSON.stringify(said.maybeTheirs.events[0].orElse), new RegExp(`${other} Reed`, "i"));
+    }
+    assert.equal(((await askPerson(store, cfg, MAYA.email, NOW)) as Record<string, any>).maybeTheirs, undefined);
+    // An address nobody holds, beside the shared number, is somebody new: a colleague behind the same switchboard.
+    await post("typeform", as("cy@reed.example", "+33155550100", "r-new"));
+    assert.equal(await people(), before + 1);
   });
 
   it("off (a workspace made before the setting), nobody is added", async () => {
