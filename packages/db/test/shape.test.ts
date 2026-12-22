@@ -47,8 +47,13 @@ describe("a statement that runs once a person reads an index", () => {
     const b = await store.saveLead({ source: "other", sourceId: "b", name: "A. Brandt", linkedinUrl: "https://www.linkedin.com/in/ada-brandt" }, now);
     await store.saveContacts([{ person: b, kind: "email", value: "ada@juniper-labs.example", source: "gmail", externalId: "m1", confidence: "likely", seenAt: now }], "t", "human", now);
     // A book big enough for the planner to tell an index that finds the row from one that lists the workspace.
-    await store.tx(async () => { for (let i = 0; i < 300; i++) await store.saveLead({ source: "file", sourceId: `row-${i}`, name: `Person ${i}`, email: `person.${i}@pebble-works.example`, phone: `+4477009${String(10000 + i)}`, linkedinUrl: `https://www.linkedin.com/in/person-${i}` }, now); });
-    await store.db.pool.query("ANALYZE record");
+    await store.tx(async () => {
+      for (let i = 0; i < 300; i++) {
+        const person = await store.saveLead({ source: "file", sourceId: `row-${i}`, name: `Person ${i}`, email: `person.${i}@pebble-works.example`, phone: `+4477009${String(10000 + i)}`, linkedinUrl: `https://www.linkedin.com/in/person-${i}` }, now);
+        await store.saveContacts([{ person, kind: "email", value: `second.${i}@pebble-works.example`, source: "gmail", externalId: `row-${i}`, confidence: "likely", seenAt: now }], "t", "human", now);
+      }
+    });
+    await store.db.pool.query("ANALYZE record, contact");
     const points = [{ kind: "email", value: "ada@juniper-labs.example" }, { kind: "phone", value: "+447700900111" }, { kind: "linkedin", value: "ada-brandt" }];
     let held = new Map<string, string[]>();
     const [statement] = (await sent(async () => { held = await store.holders(points, b); })).filter((s) => s.text.includes("SELECT DISTINCT k, person"));

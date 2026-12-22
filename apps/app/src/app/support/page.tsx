@@ -3,11 +3,9 @@ import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
 import { n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { BesideSheet, OpenProvider } from "@/components/book/open";
-import { PersonSheet } from "@/components/book/person";
+import { WithPerson } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
 import { Support } from "@/components/support";
-import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
 import { setupLineHere } from "@/lib/setup";
 
@@ -24,21 +22,18 @@ export default async function SupportTab({ searchParams }: { searchParams: Promi
   const to = (key: string | null) => (key ? `/support?p=${encodeURIComponent(key)}` : "/support");
   return (
     <AppShell tab="support">
-      <OpenProvider>
-        <BesideSheet open={Boolean(p)} room={besideSheet}>
-          <PageHead title="Support">
-            {open.length > 0 && (
-              <>
-                <span className={onUs ? "font-medium text-ink" : undefined}>{n(onUs)} waiting on us</span>
-                <span aria-hidden="true">·</span>
-                <span>{n(open.length - onUs)} waiting on them</span>
-              </>
-            )}
-          </PageHead>
-          <Support support={support} cur={p} open={(key) => to(key)} setup={support.nobody ? await setupLineHere() : ""} />
-        </BesideSheet>
-        <PersonSheet p={p} person={person} order={open.map((l) => l.key)} to={to} me={me} />
-      </OpenProvider>
+      <WithPerson p={p} person={person} order={open.map((l) => l.key)} to={to} me={me}>
+        <PageHead title="Support">
+          {open.length > 0 && (
+            <>
+              <span className={onUs ? "font-medium text-ink" : undefined}>{n(onUs)} waiting on us</span>
+              <span aria-hidden="true">·</span>
+              <span>{n(open.length - onUs)} waiting on them</span>
+            </>
+          )}
+        </PageHead>
+        <Support support={support} cur={p} open={to} setup={support.nobody ? await setupLineHere() : ""} />
+      </WithPerson>
     </AppShell>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { screen } from "@gtmsync/core/http/app";
@@ -5,10 +6,8 @@ import { boardOrder, href } from "@gtmsync/core/web/page";
 import { count, n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { Board } from "@/components/book/board";
-import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
-import { PersonSheet } from "@/components/book/person";
+import { WithPerson } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
-import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
 import { setupLineHere } from "@/lib/setup";
 
@@ -29,23 +28,19 @@ export default async function Pipeline({ searchParams }: { searchParams: Params 
   const k = board.counts;
   return (
     <AppShell tab="pipeline">
-      <OpenProvider>
-        <BesideSheet open={Boolean(q.p)} room={besideSheet} className="fill">
-          <BookKeys open={Boolean(q.p)} />
-          <PageHead title="Pipeline">
-            {k.everybody > 0 && (
-              <>
-                <span>{count(k.everybody, "person", "people")}</span>
-                <span aria-hidden="true">·</span>
-                <span className={k.dueToday ? "inline-flex items-center gap-1.5 font-medium text-rule-ink" : undefined}>{k.dueToday > 0 && <span aria-hidden="true" className="size-1.5 rounded-full bg-rule" />}{count(k.dueToday, "reminder", "reminders")} today</span>
-                {k.overdue > 0 && <><span aria-hidden="true">·</span><span className="font-medium text-rule-ink">{n(k.overdue)} late</span></>}
-              </>
-            )}
-          </PageHead>
-          <Board board={board} q={q} me={me} setup={k.everybody === 0 ? await setupLineHere() : ""} c={{ now, tz: board.timezone, cur: q.p, open: (key) => to(key), rows, first: board.columns[0]?.title ?? "" }} />
-        </BesideSheet>
-        <PersonSheet p={q.p} person={person} order={order} to={to} me={me} />
-      </OpenProvider>
+      <WithPerson p={q.p} person={person} order={order} to={to} me={me} className="fill">
+        <PageHead title="Pipeline">
+          {k.everybody > 0 && (
+            <>
+              <span>{count(k.everybody, "person", "people")}</span>
+              <span aria-hidden="true">·</span>
+              <span className={k.dueToday ? "inline-flex items-center gap-1.5 font-medium text-rule-ink" : undefined}>{k.dueToday > 0 && <span aria-hidden="true" className="size-1.5 rounded-full bg-rule" />}{count(k.dueToday, "reminder", "reminders")} today</span>
+              {k.overdue > 0 && <><span aria-hidden="true">·</span><Link href="/today" className="font-medium text-rule-ink underline-offset-2 hover:underline">{n(k.overdue)} late</Link></>}
+            </>
+          )}
+        </PageHead>
+        <Board board={board} q={q} me={me} setup={k.everybody === 0 ? await setupLineHere() : ""} c={{ now, tz: board.timezone, cur: q.p, open: to, rows, first: board.columns[0]?.title ?? "" }} />
+      </WithPerson>
     </AppShell>
   );
 }

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SETUP_LINE } from "@/lib/install";
+import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SELF_HOST_TRY, SETUP_LINE } from "@/lib/install";
 import { isCrawler } from "@/lib/motion";
 import { LLMS_FULL_TXT, LLMS_TXT } from "@/lib/llms";
 import { BOOK_CALL_URL, FOUNDER_PROFILES, FOUNDER_URL, MCP_URL } from "@/lib/site";
@@ -179,7 +179,7 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   // The files a line reads are there, and the compose file has the services the lines start.
   for (const f of [".env.example", "docker-compose.yml", "Dockerfile", "instances/demo/story.json", "instances/example/config.json", "scripts/local-db.sh"]) expect(statSync(join(repo, f)).isFile(), f).toBe(true);
   const compose = at("docker-compose.yml");
-  expect(named(/docker compose up -d ([a-z]+)/g).filter((s) => !new RegExp(`^  ${s}:$`, "m").test(compose))).toEqual([]);
+  expect(named(/docker compose up -d --wait ([a-z]+)/g).filter((s) => !new RegExp(`^  ${s}:$`, "m").test(compose))).toEqual([]);
   expect(named(/docker compose exec ([a-z]+)/g).filter((s) => !new RegExp(`^  ${s}:$`, "m").test(compose))).toEqual([]);
 
   // One port for the app and one for Postgres, the same in every file that names them.
@@ -201,4 +201,8 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   // The docs page shows the README's block, line for line, without its comments.
   const block = /## Self-host in a minute[\s\S]*?```bash\n([\s\S]*?)```/.exec(readme)![1]!;
   expect(block.trim().split("\n").map((l) => l.replace(/\s+#.*$/, "")).join("\n")).toBe(SELF_HOST);
+
+  // The first thing a visitor pastes is the block llms.txt gives.
+  const first = /```bash\n([\s\S]*?)```/.exec(readme)![1]!;
+  expect(first.trim().split("\n").map((l) => l.replace(/\s+#.*$/, "")).join("\n")).toBe(SELF_HOST_TRY);
 });

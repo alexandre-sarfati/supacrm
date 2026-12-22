@@ -6,10 +6,8 @@ import type { ActivityQuery } from "@gtmsync/core/view/activity";
 import { count, n } from "@gtmsync/core/view/words";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { ActivityList } from "@/components/activity";
-import { BesideSheet, BookKeys, OpenProvider } from "@/components/book/open";
-import { PersonSheet } from "@/components/book/person";
+import { WithPerson } from "@/components/book/person";
 import { AppShell, PageHead } from "@/components/shell";
-import { besideSheet } from "@/components/ui/sheet";
 import { paramsOf } from "@/lib/params";
 import { setupLineHere } from "@/lib/setup";
 
@@ -39,17 +37,13 @@ export default async function ActivityTab({ searchParams }: { searchParams: Prom
   const to = (key: string | null) => at(a.q, key);
   return (
     <AppShell tab="activity">
-      <OpenProvider>
-        <BesideSheet open={Boolean(p)} room={besideSheet}>
-          <BookKeys open={Boolean(p)} />
-          <PageHead title="Activity">
-            {a.total > 0 && <span>{count(a.total, "line", "lines")}, newest first</span>}
-            {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} match</span></>}
-          </PageHead>
-          <ActivityList a={a} cur={p} open={(key) => to(key)} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />
-        </BesideSheet>
-        <PersonSheet p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} me={me} />
-      </OpenProvider>
+      <WithPerson p={p} person={person} order={[...new Set(a.lines.map((l) => l.key))]} to={to} me={me}>
+        <PageHead title="Activity">
+          {a.total > 0 && <span>{count(a.total, "line", "lines")}, newest first</span>}
+          {a.found !== a.total && <><span aria-hidden="true">·</span><span>{n(a.found)} match</span></>}
+        </PageHead>
+        <ActivityList a={a} cur={p} open={to} filter={(patch) => at(a.q, null, patch)} setup={a.total ? "" : await setupLineHere()} />
+      </WithPerson>
     </AppShell>
   );
 }

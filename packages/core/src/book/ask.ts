@@ -4,9 +4,9 @@ import { dealOf } from "./deal.ts";
 import type { Refusal } from "@gtmsync/rules/fence";
 import { askChannels } from "./any.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, closestTo, isCurrentBrief, localDay, named, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
+import { brokenInvariants, channelsRead, customerProofOf, INVARIANT_WORDS, PLAIN_BROKEN, closestTo, dayIn, isCurrentBrief, localDay, named, needsDecision, nextActionOf, openDealOf, personUrl, planWords, playById, proposalAmount, rank, sideOf, supportLane, topUpWords } from "@gtmsync/rules";
 import type { PipelineRow, Ranked, Rulebook, Score, Signal, SupportCase, Touch } from "@gtmsync/rules";
-import { loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
+import { listsOf, loadPeople, readBook, supportSideOf, whollyPersonal } from "./people.ts";
 import type { Book } from "./people.ts";
 import { readContacts } from "./contacts.ts";
 import type { ContactPoint } from "./contacts.ts";
@@ -104,6 +104,9 @@ function dayListOf(book: Book, cfg: Config, now: Date, asker: string) {
   return { touchesOf, follow, people, over };
 }
 
+/** WHO IS DUE, one definition for every screen and the assistant: 0 late, 1 today, past an owner's daily cap neither (`dayList`). */
+export const dueOf = (book: Book, cfg: Config, now: Date) => new Map<string, 0 | 1>(dayList(book, cfg, now, cfg.actor).people.flatMap((p) => (p.group <= 1 ? [[p.r.key, p.group as 0 | 1]] : [])));
+
 const BROKEN = new WeakMap<Book, ReturnType<typeof brokenInvariants>>();
 /** Everything broken in the book now (`rules/invariants.ts`), as the to-do, the repair list and the board say it: worked out once a book. */
 export function brokenOf(book: Book, cfg: Config, now: Date) {
@@ -119,8 +122,8 @@ export function brokenOf(book: Book, cfg: Config, now: Date) {
 async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
   const book = await readBook(store, cfg, now);
   const { rows } = book.pipeline;
-  const today = now.toLocaleDateString("en-CA", { timeZone: cfg.timezone });
-  const { touchesOf, follow, people, over } = dayList(book, cfg, now, asker);
+  const today = dayIn(now, cfg.timezone);
+  const { touchesOf, people, over } = dayList(book, cfg, now, asker);
   const groups = cfg.ranks ? TODO_GROUPS : PLAIN_GROUPS;
   const rowOut = ({ r, why, next, last, group }: (typeof people)[number]) => {
     const row = {
@@ -142,7 +145,7 @@ async function shortList(store: Store, cfg: Config, now: Date, asker: string) {
     const { why: _w, score: _s, reasons: _r, hasBrief: _b, churnRisk: _c, ...plain } = row;
     return held(plain);
   };
-  return { book, rows, today, touchesOf, follow, people, over, groups, rowOut };
+  return { book, rows, today, touchesOf, people, over, groups, rowOut };
 }
 
 /** What is planned for a later day, in the to-do's order: the rows the short list counts and leaves out, a page at a time after the key `after` names. */
@@ -170,7 +173,7 @@ async function askLater(store: Store, cfg: Config, now: Date, asker: string, aft
  * and what is broken in it. What is planned for a later day is only counted: `later` names the call that lists it.
  */
 export async function askTodo(store: Store, cfg: Config, now: Date, asker: string = cfg.actor) {
-  const { book, rows, today, touchesOf, follow, people, over, groups, rowOut } = await shortList(store, cfg, now, asker);
+  const { book, rows, today, touchesOf, people, over, groups, rowOut } = await shortList(store, cfg, now, asker);
   const due = rows.filter((r) => r.priority === "P1" || r.priority === "P2");
   // Every proposal out and unanswered, wherever its next step falls: the longest silence first.
   const deals = rows
@@ -262,6 +265,13 @@ function registerOut(cfg: Config, brief: ReturnType<typeof briefOut>, past: Hist
   };
 }
 
+/** Where somebody is on each list and campaign, in words the assistant can say. */
+async function listsOut(store: Store, ref: Parameters<Store["onLists"]>[0]) {
+  return (await listsOf(store, ref)).map(({ row: r, list, steps }) =>
+    held({ list: fence(list.name), campaign: steps !== null, name: r.name && fence(r.name), company: r.company && fence(r.company), role: r.role && fence(r.role), persona: r.persona, state: r.state, emails: steps !== null && r.step ? `${r.step} of ${steps} sent` : null, last: r.last_at && iso(new Date(r.last_at)), mailbox: r.mailbox }),
+  );
+}
+
 /** One person: who they are, their standing and its reasons, the play, money, use, signals, everything done, the brief. */
 export async function askPerson(store: Store, cfg: Config, ref: string, now: Date, actor?: string): Promise<unknown | Refusal> {
   const exact = await store.findPerson(ref);
@@ -281,6 +291,9 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const one = key ? await loadPeople(store, now, key) : null;
   const facts = one?.facts[0];
   if (!key || !facts) {
+    // Not in the book, but on a list or in a campaign: said so, with what the list knows.
+    const lists = await listsOut(store, { email: ref, linkedinUrl: ref });
+    if (lists.length) return { note: FENCE_NOTE, kind: "on a list, not in the book", lists, enters: `They enter the book when they answer or sign up, or now: \`${PRODUCT.tool.log}\` with \`lead\` and what happened.` };
     const fix = nobodyFix(ref, book.pipeline.rows, cfg);
     return { ok: false, error: "nobody", message: `Nobody in the book matches "${ref}" (a key, an email, a LinkedIn address, a name or a company).${fix.closest ? " `fix.closest` lists the nearest names: none is taken for them. Ask again with the key of the one the user meant." : ""}`, fix } satisfies Refusal;
   }
@@ -298,6 +311,8 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const reach = await readContacts(store, key);
   const who = { ...id, email: reach.best.email?.value ?? id.email, linkedinUrl: reach.best.linkedin ? reach.best.linkedin.href : reach.refused.has(`linkedin\n${linkedinSlug(id.linkedinUrl)}`) ? null : id.linkedinUrl, phone: reach.best.phone?.value ?? null };
   const next = nextActionOf(facts.touches);
+  const supportLines = () => requests.map((t) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${fence(t.note)}` : ""} [line ${store.lineOf(t.id ?? "")}]`);
+  const lists = await listsOut(store, { person: key, email: who.email, linkedinUrl: who.linkedinUrl });
   // A brief written before something was said personal may quote it: it is no longer shown.
   const brief = briefOut((await store.briefs(key)).filter((b) => !extra.personal || b.at > extra.personal.at)[0]);
   const deal = await dealOf(store, key, now);
@@ -336,19 +351,21 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
       pointParts: ranked.score.parts.map((p) => `${p.label} (+${p.points})`),
       onTheShortList: row?.focus ?? "no",
     }), play: playOut(book.rulebook, ranked.playId) } : {}),
+    // The campaigns that wrote to them and the lists they are on: what was sent, never a line of `done`.
+    ...(lists.length ? { lists } : {}),
     next: nextOut(next, cfg.owners),
     // Each line ends with the stored line's id: what a correction names.
     done: facts.touches.filter((t) => !isNext(t)).map((t) => `${doneOut(t)} [line ${store.lineOf(t.id ?? "")}]`),
     // The support story, apart from what was done to sell: the request and where it stands, the two proofs, every line of it oldest first.
     ...(requests.length && !cfg.ranks
-      ? { support: { request: open ? { ...requestOut(open, false), lane: "Support tab: off the short list while it is open" } : null, lines: requests.map((t) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${fence(t.note)}` : ""} [line ${store.lineOf(t.id ?? "")}]`) } }
+      ? { support: { request: open ? { ...requestOut(open, false), lane: "Support tab: off the short list while it is open" } : null, lines: supportLines() } }
       : (requests.length || row?.churnRisk) && cfg.ranks
       ? {
           support: {
             request: open ? { ...requestOut(open), lane: proof.verified ? "Support tab: no card on the sales board while it is open, however long it waits" : "Support tab, under \"customer unverified\": no card on the sales board while it is open" } : null,
             proof,
             ...(open && !proof.verified ? { flag: "customer unverified" } : {}),
-            lines: requests.map((t) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${fence(t.note)}` : ""} [line ${store.lineOf(t.id ?? "")}]`),
+            lines: supportLines(),
             // While the request is open: the tag on their line of the Support tab. Once closed: why they are a card on the board.
             churnRisk: open ? open.churnRisk : (row?.churnRisk ?? null),
           },
@@ -454,12 +471,12 @@ export const SQL_READING = {
   names: "`person` holds only the id. Who they are is `record` (a row a source): `data->>'name'`, `data->>'company'`, `data->>'role'`, with `email`, `linkedin`, `phone` beside; a later `fact` of that `field` corrects it.",
   moments: "Every moment is ISO text in UTC: compare it as `at::timestamptz >= now() - interval '7 days'`.",
   lines: "`touch` is everything done and planned with a person. A line stands when `removed = 0` and no other line names its `seq` in `supersedes`. `at` is when it happened, `logged_at` when it was written here. `outcome = 'planned'` is a reminder as it was planned; any other outcome is a thing done.",
+  lists: "`list` is a prospect list or an email campaign (`steps`: what each email says; none on a list of the user's) and `list_row` who is on it, most of them not in the book: `state` is ready, sending, finished, replied, interested, no, bounced, unsubscribed or skipped (set aside, why in data->>'aside'); `persona`, whose card is `persona` (id, name, data jsonb); `person` once the book holds them.",
   notStored: `Which reminder stands is worked out when asked (a person has one: a newer plan or a thing done after it replaces it, and the old line stays). So who has a reminder, who is due, overdue or new today, and any stage or score are never a SELECT: \`${PRODUCT.tool.ask} {}\` lists who is due, \`{"lane": "later"}\` the reminders to come, \`{"person"}\` one person's.`,
   example: "Who was talked to in the last 7 days: SELECT t.at, t.channel, t.outcome, (SELECT r.data->>'name' FROM record r WHERE r.person = t.person ORDER BY r.seq LIMIT 1) AS name FROM touch t WHERE t.outcome <> 'planned' AND t.removed = 0 AND NOT EXISTS (SELECT 1 FROM touch s WHERE s.supersedes = t.seq) AND t.at::timestamptz >= now() - interval '7 days' ORDER BY t.at DESC",
 };
 
 export async function ask(store: Store, cfg: Config, args: AskArgs, actor: string, now: Date): Promise<unknown> {
-  await store.visit(actor, now.toISOString());
   // Found on the live connector, 7 Dec: a client that sends every field (strict schemas) fills the ones it means to
   // leave out with blanks and always picks a lane. A blank is not asked, and a person named is the question, whatever lane came with it.
   const sql = args.sql?.trim() ? args.sql : undefined;

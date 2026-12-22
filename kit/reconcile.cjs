@@ -472,10 +472,11 @@ async function main() {
 		}
 	}
 	writeJson("reconcile.json", decisions);
-	if (!WRITE) return console.log(JSON.stringify({ mode: "dry run: decisions in reconcile.json, nothing written to the book, or discarded.json; the questions reach his today.md with next.cjs --due", decided: todo.length - failed, failed, model: MODEL, ...Object.fromEntries(["attach", "create", "discard", "ask"].map(k => [k, Object.values(decisions).filter(d => d.decision === k).length])) }, null, 1));
+	const counts = Object.fromEntries(["attach", "create", "discard", "ask"].map(k => [k, Object.values(decisions).filter(d => d.decision === k).length]));
+	const summary = { decided: todo.length - failed, failed, model: MODEL, ...counts };
+	if (!WRITE) return console.log(JSON.stringify({ mode: "dry run: decisions in reconcile.json, nothing written to the book, or discarded.json; the questions reach his today.md with next.cjs --due", ...summary }, null, 1));
 	writeJson("discarded.json", discarded);
-	const count = k => Object.values(decisions).filter(d => d.decision === k).length;
-	console.log(JSON.stringify({ mode: WRITE ? "write" : "dry run: nothing written to the book", decided: todo.length - failed, failed, model: MODEL, attach: count("attach"), create: count("create"), discard: count("discard"), ask: count("ask"), written, files: STATE }, null, 1));
+	console.log(JSON.stringify({ mode: "write", ...summary, written, files: STATE }, null, 1));
 }
 
 module.exports = { read, evidence, doorItems, apply, ask, settle, system, propose, sameName, written, RULES, openQuestions, answered };

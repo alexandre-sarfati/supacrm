@@ -25,7 +25,7 @@ const CSS_RULES: [RegExp, string][] = [
 // A box that scrolls sideways is positioned: an absolute child of an unpositioned scroller (a `sr-only` word in a column)
 // is laid out against the page, so the page itself grows as wide as the scroller's content and a phone scrolls sideways.
 const scrollerFault = (line: string, css: boolean): string | null =>
-  css ? (/overflow(?:-x)?:\s*(?:auto|scroll)/.test(line) && /overflow-x:\s*(?:auto|scroll)/.test(line) && !/position:\s*(?:relative|absolute|fixed|sticky)/.test(line) ? "overflow-x" : null)
+  css ? (/overflow-x:\s*(?:auto|scroll)/.test(line) && !/position:\s*(?:relative|absolute|fixed|sticky)/.test(line) ? "overflow-x" : null)
     : /\boverflow-x-(?:auto|scroll)\b/.test(line) && !/\b(?:relative|absolute|fixed|sticky)\b/.test(line) ? "overflow-x-auto" : null;
 
 const files = (dir: string): string[] =>

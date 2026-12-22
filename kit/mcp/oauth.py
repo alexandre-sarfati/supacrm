@@ -3,7 +3,7 @@
 login <name> <mcp-url> <port>: dynamic registration; prints the approval URL, waits for the callback, saves tokens.
 google-login <name> <port> <login-hint> <scope>...: same for Google, with the static client in <name>.client.json.
 header <name>: prints "Bearer <token>", refreshing when needed (used by mcp.json)."""
-import sys, json, os, time, base64, hashlib, secrets, urllib.request, urllib.parse, http.server
+import sys, json, os, time, base64, hashlib, secrets, urllib.error, urllib.request, urllib.parse, http.server
 D = os.environ.get("KIT_TOKENS") or os.path.dirname(os.path.abspath(__file__))
 def post(url, data, js=False):
     body = json.dumps(data).encode() if js else urllib.parse.urlencode(data).encode()
@@ -13,7 +13,11 @@ def get(url):
     return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"user-agent": "omp-mcp-oauth"}), timeout=30))
 def path(n): return os.path.join(D, n + ".json")
 def save(n, s):
-    with open(os.open(path(n), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(s, f)
+    # Written beside, then moved into place: two refreshes at once (the collector, a run, a session) truncating the
+    # same file left one extra brace in gmail.json on 2026-12-12, and every Gmail read failed for three days.
+    tmp = f"{path(n)}.{os.getpid()}.tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: json.dump(s, f)
+    os.replace(tmp, path(n))
 def stamp(s, t):
     s["access_token"] = t["access_token"]
     if t.get("refresh_token"): s["refresh_token"] = t["refresh_token"]
@@ -61,7 +65,8 @@ def header(n):
     if not os.path.exists(path(n)): sys.exit("no sign-in yet for %s: no %s" % (n, path(n)))
     s = json.load(open(path(n)))
     if s["expires_at"] - time.time() < 120 and s.get("refresh_token"):
-        stamp(s, post(s["token_endpoint"], {"grant_type": "refresh_token", "refresh_token": s["refresh_token"], "client_id": s["client_id"], **secret(s)})); save(n, s)
+        try: stamp(s, post(s["token_endpoint"], {"grant_type": "refresh_token", "refresh_token": s["refresh_token"], "client_id": s["client_id"], **secret(s)})); save(n, s)
+        except urllib.error.HTTPError as e: sys.exit("the %s sign-in expired (%s): sign in again" % (n, e.code))
     sys.stdout.write("Bearer " + s["access_token"])
 if sys.argv[1] == "login": login(sys.argv[2], sys.argv[3], int(sys.argv[4]))
 elif sys.argv[1] == "google-login": google_login(sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5:])

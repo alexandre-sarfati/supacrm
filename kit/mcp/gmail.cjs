@@ -55,7 +55,7 @@ async function mapLimited(items, fn, width = 6) {
 	const out = new Array(items.length);
 	let next = 0;
 	await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => {
-		while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+		while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); }
 	}));
 	return out;
 }
@@ -239,7 +239,7 @@ async function createDraft({ to, cc, subject, body, threadId, signature, replace
 }
 
 // The team's own addresses (the instance's `inside_domains`): mail between them is no sales conversation.
-const INSIDE = { test: a => (INSTANCE.inside_domains ?? []).some(d => String(a).toLowerCase().endsWith(`@${d.toLowerCase()}`)) };
+const INSIDE = { test: a => (names.instance().inside_domains ?? []).some(d => String(a).toLowerCase().endsWith(`@${d.toLowerCase()}`)) };
 const outside = s => addresses(s).filter(a => !INSIDE.test(a));
 /** One line appended to a file of the state folder (drafts.jsonl, sends.jsonl): what the review reads. Never fails the call. */
 function keep(file, line) {
@@ -396,5 +396,5 @@ function serve() {
 }
 
 if (require.main === module) serve();
-module.exports = { trimQuoted, htmlToText, TOOLS, api: (...a) => api(...a), header, addresses, bodyOf, outside, INSIDE,
+module.exports = { mapLimited, trimQuoted, htmlToText, TOOLS, api: (...a) => api(...a), header, addresses, bodyOf, outside, INSIDE,
 	__test: { set api(fn) { api = fn; }, set crm(c) { crm = c; }, set click(fn) { click = fn; }, set check(fn) { check = fn; }, set token(value) { held = { at: Date.now(), value }; }, gmailApi, createDraft, sendDraft, ownerClick } };

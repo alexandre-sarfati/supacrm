@@ -52,6 +52,9 @@ export function isOverdue(next: Pick<Touch, "at">, now: Date, timeZone: string):
   return localDay(next.at, timeZone) < localDay(now, timeZone);
 }
 
+/** What a column is read from; `churnRisk` only says where a paying customer with nothing done yet is shown. */
+type ColumnRow = Pick<PipelineRow, "stage" | "priority" | "deadline"> & Partial<Pick<PipelineRow, "churnRisk">>;
+
 /**
  * The column of one person, or null when nothing is going on with them. `touches` are theirs, newest first; a
  * "skipped" or a "let_be" is a founder passing and a "planned" is not done yet: none is a conversation, but a plan puts the
@@ -65,7 +68,7 @@ export function isOverdue(next: Pick<Touch, "at">, now: Date, timeZone: string):
  *   to contact  due today, planned or briefed, nothing done yet
  * A paying row's deadline is its scheduled cancel (`priority.ts`): none means no cancel.
  */
-export function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
+export function columnOf(book: Rulebook, row: ColumnRow, touches: readonly BoardTouch[], briefedAt: Date | null, now: Date): BoardColumn | null {
   const since = now.getTime() - BOARD_DAYS * 86_400_000;
   const recent = touches.filter((t) => t.outcome !== "skipped" && t.outcome !== "let_be" && t.outcome !== "planned" && t.at.getTime() >= since);
   const last = recent[0];
@@ -73,7 +76,11 @@ export function columnOf(book: Rulebook, row: Pick<PipelineRow, "stage" | "prior
   if (!last) {
     const due = row.priority === "P1" || row.priority === "P2";
     const planned = touches.some((t) => t.outcome === "planned" && t.at.getTime() >= since);
-    return due || planned || (briefedAt !== null && briefedAt.getTime() >= since) ? "to_contact" : null;
+    // A customer is never somebody to contact for the first time: they are won, or in conversation while at risk or
+    // with a reminder standing (a card there stays in front of you, a won line does not).
+    if (!(due || planned || (briefedAt !== null && briefedAt.getTime() >= since))) return null;
+    if (row.stage !== "paying") return "to_contact";
+    return row.churnRisk || nextActionOf(touches) ? "talking" : "won";
   }
   const answer = recent.find((t) => ANSWERED[t.outcome]);
   const reached = answer ? ANSWERED[answer.outcome]! : "contacted";
@@ -99,7 +106,7 @@ export const boardSince = (now: Date) => new Date(now.getTime() - (Math.max(BOAR
  * done, or what was done is older than the board keeps. Only the touches are dated: the stage is today's, so a
  * payment or a departure this week counts when a touch of this week goes with it.
  */
-export function movedFrom(book: Rulebook, row: Pick<PipelineRow, "stage" | "priority" | "deadline">, touches: readonly BoardTouch[], now: Date): BoardColumn | null {
+export function movedFrom(book: Rulebook, row: ColumnRow, touches: readonly BoardTouch[], now: Date): BoardColumn | null {
   const today = columnOf(book, row, touches, null, now);
   if (!today || today === "to_contact") return null;
   const then = new Date(now.getTime() - MOVED_DAYS * 86_400_000);

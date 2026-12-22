@@ -27,7 +27,7 @@ async function hosted({ empty = false } = {}) {
   const id = await createWorkspace(d, { ...inst, config: { ...inst.config, sources: [] } });
   for (const a of inst.assets) await putAsset(d, id, a.path, a.type, a.bytes);
   const store = new Store(d, id);
-  if (!empty) await store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [account("a1"), account("a2"), account("a3", { signals: [{ kind: "checkout_opened", source: "product", at: "2026-12-02T08:00:00Z" }] })] }, NOW.toISOString());
+  if (!empty) await store.saveFeed({ source: "shop", readAt: NOW.toISOString(), people: [account("a1"), account("a2"), account("a3", { signals: [{ kind: "checkout_opened", source: "product", at: new Date(Date.now() - 86_400_000).toISOString() }] })] }, NOW.toISOString());
   const [own, look] = [await createKey(d, id, "alexandre", "personal"), await createKey(d, id, null, "read")];
   const call = (path: string, init: RequestInit & { key?: string } = {}) => handle(new Request(`${AT}${path}`, { ...init, headers: { ...(init.key ? { authorization: `Bearer ${init.key}` } : {}), ...init.headers } }), d);
   const rpc = (key: string, name: string, args: unknown) => call("/mcp", { method: "POST", key, headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
@@ -105,7 +105,7 @@ describe("over HTTP", () => {
     assert.deepEqual(await screen("pipeline", new URLSearchParams("e=signup"), null, d), { redirect: "/login?next=%2Fpipeline%3Fe%3Dsignup" });
     assert.deepEqual(await screen("pipeline", new URLSearchParams(`token=${look}&e=signup`), null, d), { redirect: `/open?token=${look}&next=%2Fpipeline%3Fe%3Dsignup` });
     assert.deepEqual(await screen("pipeline", new URLSearchParams(), `${cookie}x`, d), { redirect: "/login?next=%2Fpipeline" }, "a cookie that was touched is nobody");
-    assert.equal((await call("/")).headers.get("location"), "/pipeline");
+    assert.equal((await call("/")).headers.get("location"), "/today");
     assert.match(await (await call("/login")).text(), /<link rel="icon" href="\/icon\.svg"/, "the page names its icon: no request for /favicon.ico");
     const typed = await call("/login", { method: "POST", body: new URLSearchParams({ key: own, next: "/pipeline?e=cold" }) });
     assert.deepEqual([typed.status, typed.headers.get("location")], [303, "/pipeline?e=cold"]);

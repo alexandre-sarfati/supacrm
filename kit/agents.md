@@ -1,6 +1,6 @@
 # The hourly run: scripts, one session when judgment is needed, one place for the founder
 
-A run is started by a clock or by the founder, never by another run: `run.sh` (launchd, each hour, Monday to Friday 08:00 to 19:00 in the instance's time zone). It is a chain of scripts. A model session runs only for what needs judgment (`hourly.md`); a quiet hour has none. [owner, 2026-12-07: "move every step a script can do out of the prompt"]
+A run is started by a clock or by the founder, never by another run: `run.sh` (launchd, each hour, Monday to Saturday 08:00 to 19:00 in the instance's time zone). It is a chain of scripts. A model session runs only for what needs judgment (`hourly.md`); a quiet hour has none. [owner, 2026-12-07: "move every step a script can do out of the prompt"]
 
 The split is the one Claude Ship uses on a pull request: one finds, one fixes, and the last step stays with the human. [method, T2: code.claude.com/docs/en/claude-ship, read 2026-12-03] Here the last step is the send, the call and the booking, and the human takes it in one place: `today.md`, which his own assistant reads to him in chat. The brief and the next action are this local layer, on his Mac; the book only keeps the people and their lines.
 

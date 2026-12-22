@@ -4,7 +4,7 @@
       the run's report: a digest of 6 short lines at most (new, prepared, broken), whether or not a session ran; the
       detail is in today.md. Broken names each MCP server that failed the session. A session that died: in live mode each person whose subagent did not finish is one attempt
       (attempts.json) and a `failed` ledger line
-  runs.py record <runs.jsonl> <day> <at> <mode> <exit> <report file> [<state folder>]
+  runs.py record <runs.jsonl> <day> <at> <mode> <exit> <report file> <state folder>
       one line of the run ledger; with the state folder it also holds the doctor's result, the findings REVIEW had
       before the run and has after it, what was fixed, what waits in today.md, the broken invariants
   runs.py digest <state folder>                            the last 7 days in 5 lines
@@ -223,18 +223,17 @@ def main(a):
     if a[0] == "report":
         print(report(*a[1:9]))
     elif a[0] == "record":
-        f, day, at, mode, rc, rep = a[1:7]
+        f, day, at, mode, rc, rep, state = a[1:8]
         row = {"day": day, "at": at, "mode": mode, "exit": int(rc),
                "report": open(rep).read().strip().splitlines()[:6]}
-        if len(a) > 7:
-            row.update(chain(a[7]))
-            # The inbound step's watermark per source (`sweep.md`, section 0), kept in the ledger run by run.
-            mark = os.path.join(a[7], "inbound.json")
-            if os.path.exists(mark):
-                row["inbound"] = load(mark, {})
-            # What became of the day's sweep in this run (run.sh): `missed` makes the next run sweep again.
-            if os.environ.get("KIT_SWEEP"):
-                row["sweep"] = os.environ["KIT_SWEEP"]
+        row.update(chain(state))
+        # The inbound step's watermark per source (`sweep.md`, section 0), kept in the ledger run by run.
+        mark = os.path.join(state, "inbound.json")
+        if os.path.exists(mark):
+            row["inbound"] = load(mark, {})
+        # What became of the day's sweep in this run (run.sh): `missed` makes the next run sweep again.
+        if os.environ.get("KIT_SWEEP"):
+            row["sweep"] = os.environ["KIT_SWEEP"]
         open(f, "a").write(json.dumps(row, ensure_ascii=False) + "\n")
     elif a[0] == "digest":
         print(digest(a[1]))

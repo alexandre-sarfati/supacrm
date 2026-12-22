@@ -1,4 +1,4 @@
-// THE SCHEMA, as numbered steps applied once each, in order (`migrate.ts`). A step is never edited after it ran
+// THE SCHEMA, as numbered steps applied once each, in order (`pool.ts`, `migrate`). A step is never edited after it ran
 // somewhere: a change is a new step.
 //
 //   workspace, member      a team and the people who work its book (a founder is a member; two founders, two members)
@@ -7,7 +7,7 @@
 //   oauth_*                the MCP connector's OAuth 2.1 (clients that registered themselves, one-use codes, tokens)
 //   secret                 a workspace's tokens for its sources and channels, encrypted (AES-256-GCM, `secrets.ts`)
 //   asset                  a workspace's own small files (the members' photos, and a person's own under `people/<random>`)
-//   record … visit         THE BOOK, one per workspace: every row carries `workspace_id`, every key starts with it
+//   record … list_row      THE BOOK, one per workspace: every row carries `workspace_id`, every key starts with it
 //
 // Instants are ISO 8601 text in UTC (`2026-12-03T10:00:00.000Z`), compared as text in the C collation: the same order
 // in SQL and in the rules, to the millisecond, with no zone to get wrong. Outside JSON is `json`, kept as written.
@@ -17,7 +17,7 @@
 // the one named by the setting `book.scope`, which is the workspace id and a hash of it with a secret only the
 // table owner reads (`door`). A statement may change the setting; it cannot sign another workspace's id.
 export const READER = "book_reader";
-export const BOOK_TABLES = ["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "contact", "call", "history"] as const;
+export const BOOK_TABLES = ["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "contact", "call", "history", "list", "list_row", "persona"] as const;
 const readable = (t: string) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY; CREATE POLICY one_workspace ON ${t} FOR SELECT TO ${READER} USING (workspace_id = book_scope()); GRANT SELECT ON ${t} TO ${READER};`;
 
 const T = `TEXT COLLATE "C"`;
@@ -220,5 +220,30 @@ ${["person", "alias", "record", "signal", "touch", "brief", "fact", "sync", "con
 CREATE INDEX record_name ON record(workspace_id, lower(translate(coalesce(data->'identity'->>'name', data->>'name'), 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝ', 'aaaaaaceeeeiiiinooooouuuuyyAAAAAACEEEEIIIINOOOOOUUUUY')));
 CREATE INDEX api_key_member ON api_key(workspace_id, member);
 CREATE INDEX oauth_token_member ON oauth_token(workspace_id, member);
+`,
+  // LISTS (22 Dec): who may be written to, or is in a campaign, held beside the book and never in it. A `list` is a list
+  // of the user's or a campaign of an outside tool with its steps; a `list_row` is one human on it, where they are in it
+  // (`state`) and, once the book holds them, their `person`. The book reads every person at once; it never reads these.
+  `
+CREATE TABLE list (workspace_id ${T} NOT NULL, id ${T} NOT NULL, name TEXT NOT NULL, source ${T} NOT NULL, status TEXT, steps JSON, created_at ${T} NOT NULL, updated_at ${T} NOT NULL, PRIMARY KEY (workspace_id, id));
+CREATE TABLE list_row (workspace_id ${T} NOT NULL, list ${T} NOT NULL, id ${T} NOT NULL, email ${T}, linkedin ${T}, name TEXT, role TEXT, company TEXT, country TEXT, persona TEXT, person ${T}, state ${T} NOT NULL, step INTEGER, first_at ${T}, last_at ${T}, mailbox TEXT, data JSONB NOT NULL, added_at ${T} NOT NULL, updated_at ${T} NOT NULL, PRIMARY KEY (workspace_id, list, id));
+CREATE INDEX list_row_email ON list_row(workspace_id, email);
+CREATE INDEX list_row_person ON list_row(workspace_id, person);
+CREATE INDEX list_row_linkedin ON list_row(workspace_id, linkedin) WHERE person IS NULL;
+${readable("list")}
+${readable("list_row")}
+CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON list FOR EACH STATEMENT EXECUTE FUNCTION book_changed();
+CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON list_row FOR EACH STATEMENT EXECUTE FUNCTION book_changed();
+`,
+  // CONTRACT (22 Dec): a line was written at each question asked, and nothing read them. The code before this step stopped.
+  `
+DROP TABLE visit;
+`,
+  // PERSONAS (22 Dec): the card of one kind of person lists are written to (`core/book/persona.ts`), `list_row.persona`
+  // naming it. Written whole, signed; never a person of the book.
+  `
+CREATE TABLE persona (workspace_id ${T} NOT NULL, id ${T} NOT NULL, name TEXT NOT NULL, data JSONB NOT NULL, updated_at ${T} NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (workspace_id, id));
+${readable("persona")}
+CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON persona FOR EACH STATEMENT EXECUTE FUNCTION book_changed();
 `,
 ];

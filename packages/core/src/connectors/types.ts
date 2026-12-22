@@ -1,4 +1,4 @@
-import type { LeadInput } from "@gtmsync/db";
+import type { LeadInput, ListInput, ListRowInput } from "@gtmsync/db";
 import type { PushedCall } from "./calls.ts";
 import type { Feed } from "@gtmsync/rules/feed";
 
@@ -21,6 +21,8 @@ export type Pulled = {
   accounts?: Feed;
   /** Somebody seen outside, with what they did. */
   leads?: { lead: LeadInput; signals: SignalInput[] }[];
+  /** Lists and campaigns, and who is on them: held beside the book, nobody enters it by them. */
+  lists?: { lists: ListInput[]; rows: ListRowInput[] };
   /** What the next pass starts from; null keeps the one before. */
   cursor: string | null;
   /** Recorded calls read, kept and matched as a pushed call is (`core/book/calls.ts`). */

@@ -3,13 +3,14 @@
  * (the ring a page draws around them), and the last thing that happened. No score, no due day, no next step: the book
  * remembers, the assistant decides. Pure over the store's reads; a page words the dates in its reader's day.
  */
+import { dueOf } from "../book/ask.ts";
 import { readBook } from "../book/people.ts";
 import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { BOARD_COLUMNS, localDay, namedBy } from "@gtmsync/rules";
 import type { BoardColumn, Channel, Touch } from "@gtmsync/rules";
-import { among, cardsOf, companyOf, nameOf, nextView, ownerKeyOf, ownerView } from "./board.ts";
+import { among, cardsOf, companyOf, nameOf, nextView, ownerKeyOf, ownerView, shownOf } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { gistOf, isTheirs, lineWords, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
@@ -65,6 +66,8 @@ export type BookRow = {
   stage: string | null;
   /** Their reminder, when one stands; `today`: due this day. */
   next: (NextView & { today: boolean }) | null;
+  /** On the to-do: 0 late, 1 today, past the daily cap or later neither (`dueOf`). */
+  due: 0 | 1 | null;
   /** Whose they are: the member of the reminder, else of the last thing done. */
   owner: OwnerView | null;
   /** Their photo, when the book keeps one. */
@@ -98,7 +101,7 @@ const STAGES = [...BOARD_COLUMNS, "support", "none"] as const;
 /** The filters and the order of an address; anything else in it is dropped. Words alone (the old call) are a search. */
 export function bookQuery(asked: URLSearchParams | string): BookQuery {
   const params = typeof asked === "string" ? new URLSearchParams({ q: asked }) : asked;
-  const [owner, way, shown] = [params.get("owner") ?? "", params.get("way") ?? "", Number(params.get("shown"))];
+  const [owner, way] = [params.get("owner") ?? "", params.get("way") ?? ""];
   return {
     q: (params.get("q") ?? "").trim().slice(0, 100),
     stage: among(STAGES, params.get("stage")),
@@ -107,7 +110,7 @@ export function bookQuery(asked: URLSearchParams | string): BookQuery {
     way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null,
     sort: among(BOOK_SORTS, params.get("sort")) ?? "last",
     flip: params.get("dir") === "flip",
-    shown: Number.isInteger(shown) && shown > BOOK_PAGE ? Math.min(Math.ceil(shown / BOOK_PAGE), 100) * BOOK_PAGE : BOOK_PAGE,
+    shown: shownOf(params, BOOK_PAGE, 100),
   };
 }
 
@@ -140,6 +143,7 @@ async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<s
   const cards = new Map(board.filter((c) => !book.support.has(c.row.key)).map((c) => [c.row.key, c]));
   const words = vocabularyOf(cfg, book.pipeline.rows.some((r) => r.stage !== "cold"));
   const today = localDay(now, cfg.timezone);
+  const due = dueOf(book, cfg, now);
   const held = (only ? people.facts.filter((f) => only.has(f.key)) : people.facts).map((f): Held => {
     const id = f.identity;
     const lines = doneOf(people, f);
@@ -161,6 +165,7 @@ async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<s
       column,
       stage: column === "support" ? "Support" : column ? words.columns[column].title : null,
       next: card?.next ? { ...nextView(card.next, now, cfg.timezone), today: localDay(card.next.at, cfg.timezone) === today } : null,
+      due: due.get(f.key) ?? null,
       owner: ownerView(cfg.owners, card?.owner ?? top?.by),
       avatar: people.extra.get(f.key)?.avatar ?? null,
       t: top?.at.getTime() ?? 0,
@@ -187,7 +192,7 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
   const q = { ...asked, owner: ownerKeyOf(cfg.owners, asked.owner) };
   const { held: all, words, rowOf } = await heldOf(store, cfg, now);
   const named = q.q ? namedBy(q.q) : null;
-  const nextIs = (r: Held, state: NonNullable<BookQuery["next"]>) => (state === "missing" ? r.column !== null && r.column !== "support" && r.column !== "won" && r.column !== "lost" && !r.next : state === "late" ? r.next?.late === true : r.next?.today === true);
+  const nextIs = (r: Held, state: NonNullable<BookQuery["next"]>) => (state === "missing" ? r.column !== null && r.column !== "support" && r.column !== "won" && r.column !== "lost" && !r.next : r.due === (state === "late" ? 0 : 1));
   // Every filter but the stage's: what the stage pills count.
   const base = all.filter((r) => (!named || named(r.who)) && (!q.owner || r.owner?.key === q.owner) && (!q.next || nextIs(r, q.next)) && (!q.way || r.ways.includes(q.way)));
   const found = base.filter((r) => !q.stage || (r.column ?? "none") === q.stage);
@@ -222,7 +227,7 @@ async function bookViewOf(store: Store, cfg: Config, asked: BookQuery, now: Date
 }
 
 /** A cell of a CSV: quoted when it must be, and never read as a formula by a spreadsheet. */
-const cell = (v: string | null | undefined) => {
+export const cell = (v: string | null | undefined) => {
   const s = (v ?? "").replace(/^([=+\-@\t\r])/, "'$1");
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };

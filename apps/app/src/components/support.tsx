@@ -44,7 +44,7 @@ export function Support({ support: s, cur, open, setup = "" }: { support: Suppor
   const now = new Date(s.at);
   const table = (lines: SupportLineView[], label: string) => (
     <div className="ppl sup" role="table" aria-label={label}>
-      <div className="ppl-head sup-head" role="row">
+      <div className="ppl-head" role="row">
         {["Who", "Request", "Waiting on", "Waited", "Opened", "Tags"].map((h) => <span key={h} role="columnheader">{h}</span>)}
         <span role="columnheader" className="ppl-owner">By</span>
       </div>

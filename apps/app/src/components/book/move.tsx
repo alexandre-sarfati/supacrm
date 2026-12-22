@@ -4,11 +4,11 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import type { PeopleAction, PeopleResult } from "@gtmsync/core/http/people";
 import type { MoveChoice } from "@/lib/moves";
-import { cn } from "@/lib/utils";
+import { cn, typing } from "@/lib/utils";
 import { buttonVariants } from "../ui/button";
 
 type Act = (a: PeopleAction) => Promise<PeopleResult>;
-const WHERE: [string, string][] = [["email", "Email"], ["call", "Call"], ["linkedin", "LinkedIn"], ["whatsapp", "WhatsApp"], ["meeting", "In a meeting"]];
+export const WHERE: [string, string][] = [["email", "Email"], ["call", "Call"], ["linkedin", "LinkedIn"], ["whatsapp", "WhatsApp"], ["meeting", "In a meeting"]];
 
 /** MOVE TO A STAGE: the stage, where it happened, one line each, dated now and signed by the member. */
 export function MoveForm({ who, moves, to, busy, onMove }: { who: string; moves: MoveChoice[]; /** The stage picked first. */ to?: string; busy: boolean; onMove: (to: string, channel: string) => void }) {
@@ -28,7 +28,7 @@ export function MoveForm({ who, moves, to, busy, onMove }: { who: string; moves:
 }
 
 /** Esc and a press outside close what `open` holds; the keyboard's place goes back to `back` once it is gone. */
-function useDismiss(open: boolean, close: () => void, back: () => HTMLElement | null | undefined) {
+export function useDismiss(open: boolean, close: () => void, back: () => HTMLElement | null | undefined) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -47,21 +47,26 @@ function useDismiss(open: boolean, close: () => void, back: () => HTMLElement | 
 }
 
 /** M, typed outside a field and with no modifier: the key that opens Move. */
-const isMoveKey = (e: KeyboardEvent) => e.key === "m" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable));
+const isMoveKey = (e: KeyboardEvent) => e.key === "m" && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
 
-/** What a move answered, for a few seconds. */
-function Said({ said }: { said: PeopleResult }) {
+/** What a change answered, kept for `ms`. */
+export function useSaid(ms: number) {
+  const [said, setSaid] = useState<PeopleResult | null>(null);
+  useEffect(() => { if (!said) return; const t = window.setTimeout(() => setSaid(null), ms); return () => window.clearTimeout(t); }, [said, ms]);
+  return [said, setSaid] as const;
+}
+
+export function Said({ said }: { said: PeopleResult }) {
   return <p role="status" className="bulk-said" data-bad={said.ok ? undefined : ""}>{said.ok && <Check aria-hidden="true" />}{said.ok ? said.said : said.message}</p>;
 }
 
 /** The panel's Move: one press, the next stage already picked. */
 export function MovePerson({ act, k, first, moves, to }: { act: Act; k: string; /** Their first name. */ first: string; moves: MoveChoice[]; to?: string }) {
   const [open, setOpen] = useState(false);
-  const [said, setSaid] = useState<PeopleResult | null>(null);
+  const [said, setSaid] = useSaid(5000);
   const [busy, start] = useTransition();
   const button = useRef<HTMLButtonElement>(null);
   const box = useDismiss(open, () => setOpen(false), () => button.current);
-  useEffect(() => { if (!said) return; const t = window.setTimeout(() => setSaid(null), 5000); return () => window.clearTimeout(t); }, [said]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (isMoveKey(e)) { e.preventDefault(); setSaid(null); setOpen(true); } };
     window.addEventListener("keydown", key);
@@ -87,12 +92,11 @@ export function MovePerson({ act, k, first, moves, to }: { act: Act; k: string; 
  */
 export function QuickMove({ act, moves, root }: { act: Act; moves: MoveChoice[]; /** The list it reads: `.board`, `.ppl`. */ root: string }) {
   const [drop, setDrop] = useState<{ k: string; name: string; to: string } | null>(null);
-  const [said, setSaid] = useState<PeopleResult | null>(null);
+  const [said, setSaid] = useSaid(5000);
   const [busy, start] = useTransition();
   // The card or row it was asked from, for the keyboard to come back to.
   const opener = useRef<HTMLAnchorElement | null>(null);
   const box = useDismiss(Boolean(drop), () => setDrop(null), () => opener.current);
-  useEffect(() => { if (!said) return; const t = window.setTimeout(() => setSaid(null), 5000); return () => window.clearTimeout(t); }, [said]);
   useEffect(() => {
     const board = document.querySelector<HTMLElement>(root);
     if (!board) return;

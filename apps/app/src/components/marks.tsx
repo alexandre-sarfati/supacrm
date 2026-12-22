@@ -92,9 +92,9 @@ export function Mark({ way, className = "" }: { way: string; className?: string 
 }
 
 /** A way's mark on a white tile (the site's `Tile`). */
-export function Tile({ way, size = 32, className = "" }: { way: string; size?: number; className?: string }) {
+export function Tile({ way, size = 32 }: { way: string; size?: number }) {
   return (
-    <span className={`tile ${className}`} title={markOf(way).name} style={{ "--s": `${size}px` } as CSSProperties}>
+    <span className="tile" title={markOf(way).name} style={{ "--s": `${size}px` } as CSSProperties}>
       <Mark way={way} />
     </span>
   );

@@ -90,12 +90,13 @@ const QUOTED = /["“«]\s?([^"“”«»\n]{1,300}?)\s?["”»]/g; // every pai
 const FUTURE = /\b(would|will|could|wouldn't|won't|serait|ferait|pourrait|voudrait|aimerait|accepterait|reviendrait)\b|'d\b/i;
 const PAST = /\b(did|didn't|has|have|had|was|were|a-t-il|a-t-elle|as-tu|avez-vous|avait|était)\b/i; // a question on a past fact may quote a "would"
 
+const bare = id => String(id ?? "").replace(/[[\]]/g, "");
 /** What code can check of the model's answer: ids that exist, quotes that are in the message they name, quoted spans that are somewhere in the record. */
 function gate(out, byId, haystack, bookText) {
 	const failures = [];
 	let verified = 0, book = 0;
 	for (const ev of out.evidence ?? []) {
-		const id = String(ev.id ?? "").replace(/[[\]]/g, "");
+		const id = bare(ev.id);
 		if (id === "book") { book++; if (!norm(ev.quote) || !haystack.includes(norm(ev.quote))) failures.push(`quote not in the book's facts: "${clip(ev.quote, 90)}"`); continue; }
 		const m = byId.get(id);
 		if (!m) failures.push(`evidence names no message: ${id}`);
@@ -111,7 +112,7 @@ function gate(out, byId, haystack, bookText) {
 		if (q.split(/\.\.\.|…/).filter(p => norm(p).length >= 10).some(p => !haystack.includes(norm(p)))) failures.push(`quoted words found nowhere in the record: "${clip(q, 90)}"`);
 	}
 	for (const o of out.open ?? []) {
-		const m = byId.get(String(o.id ?? "").replace(/[[\]]/g, ""));
+		const m = byId.get(bare(o.id));
 		if (!m) failures.push(`an open line names no message: ${o.id}`);
 		else if (!norm(o.quote) || !norm(m.text).includes(norm(o.quote))) failures.push(`open quote not in ${o.id} (${m.channel} ${day(m.at)}): "${clip(o.quote, 90)}"`);
 		else verified++;
@@ -134,8 +135,8 @@ function gate(out, byId, haystack, bookText) {
 		for (const m of String(text).matchAll(/(?:\[(?:m\d+|book)\]\s*)+/g)) { check(where, String(text).slice(from, m.index), [...m[0].matchAll(/m\d+/g)].map(i => i[0])); from = m.index + m[0].length; }
 		check(where, String(text).slice(from), cited); // what follows the last source rests on the block's sources
 	}
-	for (const o of out.open ?? []) check("open", o.what, [String(o.id ?? "").replace(/[[\]]/g, "")]);
-	for (const ev of out.evidence ?? []) check(`evidence (${ev.block})`, ev.claim, [String(ev.id ?? "").replace(/[[\]]/g, "")].filter(id => id !== "book"));
+	for (const o of out.open ?? []) check("open", o.what, [bare(o.id)]);
+	for (const ev of out.evidence ?? []) check(`evidence (${ev.block})`, ev.claim, [bare(ev.id)].filter(id => id !== "book"));
 	// The test of a hypothesis is a question on what they already did (brief.md): "would", "will", "could" ask for an opinion on the future, which costs them nothing to give.
 	const test = String(out.hypothesis ?? "").match(/[^.?!]*\?/g)?.find(s => FUTURE.test(s) && !PAST.test(s));
 	if (test) failures.push(`the hypothesis tests with a question on the future: "${clip(test.trim(), 90)}"; ask what they already did instead`);
@@ -151,9 +152,8 @@ function gate(out, byId, haystack, bookText) {
 function repoint(out, byId) {
 	const ids = [...byId.keys()];
 	let texts;
-	const clean = id => String(id ?? "").replace(/[[\]]/g, "");
 	const move = item => {
-		const id = clean(item.id), q = norm(item.quote);
+		const id = bare(item.id), q = norm(item.quote);
 		if (id === "book" || q.length < 12 || (byId.has(id) && norm(byId.get(id).text).includes(q))) return null;
 		texts ??= ids.map(i => norm(byId.get(i).text));
 		let holders = ids.filter((_, i) => texts[i].includes(q));
@@ -165,7 +165,7 @@ function repoint(out, byId) {
 	for (const o of out.open ?? []) move(o);
 	for (const ev of out.evidence ?? []) {
 		const moved = move(ev);
-		if (!moved || (out.evidence ?? []).some(e => e !== ev && e.block === ev.block && clean(e.id) === moved[0])) continue;
+		if (!moved || (out.evidence ?? []).some(e => e !== ev && e.block === ev.block && bare(e.id) === moved[0])) continue;
 		const swap = t => typeof t === "string" ? t.replaceAll(`[${moved[0]}]`, `[${moved[1]}]`) : t;
 		if (ev.block === "holds") for (const c of Object.keys(out.holds ?? {})) out.holds[c] = swap(out.holds[c]);
 		else if (ev.block !== "open" && ev.block in out) out[ev.block] = swap(out[ev.block]);
@@ -312,20 +312,18 @@ async function compose(found, got, today = new Date().toISOString().slice(0, 10)
 	const check = () => gate(out, byId, haystack, bookText);
 	let calls = 0;
 	// Always one call: with no conversation, the book's dated lines and signals still give why_now and the hypothesis.
-	{
-		const prompt = `BOOK (who they are, product use, money, what was done, signals):\n${JSON.stringify(facts)}\n\n${stored ? `WHO, as an earlier reading of their site and profile gave it (kept as it is; do not write "who"):\n${stored}\n\n` : ""}CONVERSATIONS, raw, read now:\n${text || "none on any channel read: every block rests on the book alone."}`;
-		const answer = async p => { calls++; return x.jsonOf((await x.claude(p, SYSTEM(today), MODEL)).result); };
-		out = await answer(prompt);
-		repoint(out, byId);
-		// What the gate refused is given back once: the same answer with each refused statement put right or taken out.
-		const first = check();
-		if (!first.passed) { out = await answer(`${prompt}\n\nYOUR ANSWER, which code refused:\n${JSON.stringify(out)}\n\nREFUSED, each line one fault:\n${first.failures.map(f => `- ${f}`).join("\n")}\n\nAnswer the whole JSON again with only those faults put right: cite the message that really holds the figure or the words, or take the figure or the statement out. Change nothing else.`); repoint(out, byId); }
-	}
+	const prompt = `BOOK (who they are, product use, money, what was done, signals):\n${JSON.stringify(facts)}\n\n${stored ? `WHO, as an earlier reading of their site and profile gave it (kept as it is; do not write "who"):\n${stored}\n\n` : ""}CONVERSATIONS, raw, read now:\n${text || "none on any channel read: every block rests on the book alone."}`;
+	const answer = async p => { calls++; return x.jsonOf((await x.claude(p, SYSTEM(today), MODEL)).result); };
+	out = await answer(prompt);
+	repoint(out, byId);
+	// What the gate refused is given back once: the same answer with each refused statement put right or taken out.
+	const first = check();
+	if (!first.passed) { out = await answer(`${prompt}\n\nYOUR ANSWER, which code refused:\n${JSON.stringify(out)}\n\nREFUSED, each line one fault:\n${first.failures.map(f => `- ${f}`).join("\n")}\n\nAnswer the whole JSON again with only those faults put right: cite the message that really holds the figure or the words, or take the figure or the statement out. Change nothing else.`); repoint(out, byId); }
 	const modelMs = Date.now() - t;
 	const g = check();
 	const cut = [];
 	// What is open, the newest first, as many whole lines as the block holds.
-	const open = (out.open ?? []).map(o => ({ ...o, id: String(o.id ?? "").replace(/[[\]]/g, "") })).sort((a, b) => (byId.get(b.id)?.at ?? "").localeCompare(byId.get(a.id)?.at ?? ""))
+	const open = (out.open ?? []).map(o => ({ ...o, id: bare(o.id) })).sort((a, b) => (byId.get(b.id)?.at ?? "").localeCompare(byId.get(a.id)?.at ?? ""))
 		// A call's text is the report written after it, never their words: the line says so before the quote.
 		.map(o => ({ ...o, line: `- ${o.kind} by ${o.by}: ${cite(`${String(o.what).replace(/\s*\[(m\d+|book)\]/g, "")}: ${byId.get(o.id)?.channel === "calls" ? "the call report: " : ""}"${clip(o.quote, 110)}" [${o.id}]`, byId)}` }));
 	let openText = "";
@@ -343,7 +341,7 @@ async function compose(found, got, today = new Date().toISOString().slice(0, 10)
 		person: found.key, name: crm.unfence(found.identity?.name ?? ""), asOf: new Date().toISOString(), model: MODEL, blocks,
 		channels: units.map(u => ({ channel: u.channel, account: u.account.startsWith("whatsapp:") ? x.mask(u.account) : u.account, messages: u.events.length, newest: u.events.at(-1).at, lastWord: u.events.at(-1).out ? "founder" : "them" })),
 		open: open.map(({ line, ...o }) => { const m = byId.get(o.id); return { ...o, ...(m ? { channel: m.channel, at: m.at, externalId: m.externalId } : {}) }; }),
-		evidence: (out.evidence ?? []).map(e => { const m = byId.get(String(e.id).replace(/[[\]]/g, "")); return { ...e, ...(m ? { channel: m.channel, at: m.at, externalId: m.externalId } : {}) }; }),
+		evidence: (out.evidence ?? []).map(e => { const m = byId.get(bare(e.id)); return { ...e, ...(m ? { channel: m.channel, at: m.at, externalId: m.externalId } : {}) }; }),
 		gate: { ...g, cut },
 	};
 	return { brief, calls, modelMs, promptChars: text.length };

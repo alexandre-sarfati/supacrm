@@ -222,7 +222,8 @@ function notesText(body) {
 
 /** The notes of a meeting held become one `meeting talked` line (meet:<the meeting's id>) on each outside guest of the
  *  cal.com booking that carries the same Meet link: the mail names nobody's address, the booking does. A meeting no
- *  booking carries is left unread and looked up again at the next passes. The notes' sender is never a stranger. */
+ *  booking carries is left unread and looked up again at the next passes, and so are all when cal.com does not answer:
+ *  its expired sign-in is the calendar's failure to say, and stopped every mail from being read for four days. The notes' sender is never a stranger. */
 async function meetNotes(conversations, me, from, seen) {
 	const out = new Map();
 	const found = [];
@@ -232,7 +233,7 @@ async function meetNotes(conversations, me, from, seen) {
 		const a = meetArtifact(gmail.header(m, "X-Meet-Artifact-Email-Metadata"));
 		if (!a.code) continue;
 		const t = Date.parse(e.at);
-		const got = await crm.callTool("calcom", "get_bookings", { afterStart: new Date(t - 24 * HOUR).toISOString(), beforeEnd: new Date(t + HOUR).toISOString(), take: 250 });
+		const got = await crm.callTool("calcom", "get_bookings", { afterStart: new Date(t - 24 * HOUR).toISOString(), beforeEnd: new Date(t + HOUR).toISOString(), take: 250 }).catch(() => null);
 		const b = (got?.data ?? []).find(b => b.status !== "cancelled" && String(b.meetingUrl ?? b.location ?? "").endsWith(`meet.google.com/${a.code}`));
 		if (!b) continue;
 		const local = new Date(b.start).toLocaleString("sv-SE", { timeZone: TZ }).slice(0, 16);
@@ -277,8 +278,7 @@ async function calendarSince(since) {
 async function campaignsSince(since) {
 	const key = names.secret("INSTANTLY_API_KEY");
 	if (!key) throw x.notRead("no Instantly key that may read emails yet (INSTANTLY_API_KEY in the Keychain)");
-	const company = (names.instance().inside_domains ?? []).map(d => d.split(".")[0].toLowerCase());
-	const ours = box => company.some(c => String(box).toLowerCase().split("@")[1]?.includes(c));
+	const ours = x.ourBoxes();
 	const by = new Map();
 	for (let after = "", page = 0; page < 20; page++) {
 		const res = await fetch(`https://api.instantly.ai/api/v2/emails?limit=100${after ? `&starting_after=${after}` : ""}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(30000) });
@@ -311,8 +311,8 @@ const READERS = {
 		const held = await meetNotes(conversations, account.slice(6), from, seen);
 		return [...conversations.filter(c => c.events.length), ...booked, ...held];
 	},
-	calendar: since => calendarSince(since),
-	campaigns: since => campaignsSince(since),
+	calendar: calendarSince,
+	campaigns: campaignsSince,
 	linkedin: async () => {
 		const li = x.linkedin();
 		if (!li) throw x.notRead("no LinkedIn reader (linkedin.cjs) beside the kit");

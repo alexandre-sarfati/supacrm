@@ -56,12 +56,12 @@ function Row({ r, c }: { r: BookRow; c: Ctx }) {
 }
 
 /** A column's head: a press orders the list by it, a second turns the order round. */
-function Head({ q, sort, className, children }: { q: BookQuery; sort: BookSort; className: string; children: React.ReactNode }) {
+function Head({ q, sort, className, name, children }: { q: BookQuery; sort: BookSort; className: string; /** What it orders by, where the head is more than a word. */ name?: string; children: React.ReactNode }) {
   const on = q.sort === sort;
   const Arrow = q.flip ? ArrowUp : ArrowDown;
   return (
     <span className={className} role="columnheader" aria-sort={on ? (q.flip ? "descending" : "ascending") : undefined}>
-      <Link href={bookHref(q, { sort, flip: on ? !q.flip : false })} scroll={false} title={on ? "Turn the order round" : `Order by ${String(children).toLowerCase()}`}>{children}{on && <Arrow aria-hidden="true" />}</Link>
+      <Link href={bookHref(q, { sort, flip: on ? !q.flip : false })} scroll={false} title={on ? "Turn the order round" : `Order by ${name ?? String(children).toLowerCase()}`}>{children}{on && <Arrow aria-hidden="true" />}</Link>
     </span>
   );
 }
@@ -124,7 +124,7 @@ export function People({ book, c, me, setup = "" }: { book: BookView; c: Ctx; /*
               <Head q={q} sort="stage" className="ppl-stage">Stage</Head>
               <Head q={q} sort="due" className="ppl-next">Reminder</Head>
               <span className="ppl-last" role="columnheader">Last line</span>
-              <Head q={q} sort="owner" className="ppl-owner"><span className="sr-only">Owner</span><span aria-hidden="true">By</span></Head>
+              <Head q={q} sort="owner" className="ppl-owner" name="owner"><span className="sr-only">Owner</span><span aria-hidden="true">By</span></Head>
               <Head q={q} sort="last" className="ppl-when">Last</Head>
             </div>
             <ol role="rowgroup">{book.rows.map((r) => <Row key={r.key} r={r} c={c} />)}</ol>

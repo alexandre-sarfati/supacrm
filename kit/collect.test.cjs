@@ -88,6 +88,9 @@ test("the notes Google Meet mails after a meeting are the line of the meeting he
 	assert.deepEqual(got[0].events, [{ externalId: "gmail:g1", at, skip: true }, { externalId: "meet:heldA", at, channel: "meeting", outcome: "talked",
 		note: "Held 2026-12-08 11:30 Europe/Paris with Ada (Google Meet, cal.com booking b1). Notes by Gemini, read in ada@ours.io: Summary Jane wants a pilot in January. Document: https://docs.google.com/document/d/doc1" }]);
 	assert.equal(asked.length, 1, "a mail read already is not looked up again");
+	crm.callTool = async () => { throw new Error("the calcom sign-in expired"); };
+	const later = { handles: notes.handles, events: [{ externalId: "gmail:g2", gmailId: "g2", at, out: false }] };
+	assert.deepEqual(await meetNotes([later], "ada@ours.io", 0, new Set()), [], "cal.com silent: the notes wait, the rest of the mailbox is read");
 });
 
 test("nobody our outreach wrote to is judged before they answer, and a verdict made while they were silent falls at their first answer", () => {

@@ -87,7 +87,7 @@ async function reviewGmail(since, skip, findings, sources) {
 	const about = new Map(); // key -> { who, lines, sent: [], replied: [] }
 	const unknown = new Map(); // address -> { sent: n, received: n, subjects, threads }
 	const note = (addr, kind, m) => { const u = unknown.get(addr) ?? { sent: 0, received: 0, subjects: new Set(), threads: new Set() }; u[kind]++; u.subjects.add(m.subject); u.threads.add(m.threadId); unknown.set(addr, u); };
-	const file = (p, kind, m) => { const a = about.get(p.key) ?? { who: plain([p.identity?.name, p.identity?.company].filter(Boolean).join(", ")) || p.identity?.email || p.key, lines: p.done ?? [], next: p.next, sent: [], replied: [] }; a[kind].push(m); about.set(p.key, a); };
+	const file = (p, kind, m) => { const a = about.get(p.key) ?? { who: plain([p.identity?.name, p.identity?.company].filter(Boolean).join(", ")) || p.identity?.email || p.key, lines: p.done ?? [], sent: [], replied: [] }; a[kind].push(m); about.set(p.key, a); };
 	await mapLimited(ours, async m => {
 		const found = (await Promise.all(m.to.map(person))).find(Boolean);
 		if (found) file(found, "sent", m); else note(m.to[0], "sent", m);
@@ -117,7 +117,7 @@ async function reviewGmail(since, skip, findings, sources) {
 			detail: `${u.sent} sent, ${u.received} received, not in the pipeline; subjects: ${[...u.subjects].slice(0, 3).map(s => `"${s}"`).join(", ")}; threads ${[...u.threads].slice(0, 3).join(", ")}`,
 			fixBy: "steward", how: "first search the mailbox for this name: a person the pipeline holds under another address gets the line there (`person` = their key). Then sweep.md sections 2 to 5: a deal enters as a founder lead with its dated story and a next action; anything else: review.cjs skip <address> \"<why>\"" });
 	}
-	return { held, about };
+	return held;
 }
 
 async function reviewBookings(since, findings, sources) {
@@ -197,7 +197,7 @@ async function reviewInvariants(todo, findings, sources, sendsBroken) {
 async function review(since) {
 	const findings = [], sources = {}, skip = readJson("not-sales.json", []);
 	let gmailHeld = 0, bookingsHeld = 0;
-	try { gmailHeld = (await reviewGmail(since, skip, findings, sources)).held; } catch (e) { sources.gmail = `NOT READ: ${String(e.message).slice(0, 200)}`; }
+	try { gmailHeld = await reviewGmail(since, skip, findings, sources); } catch (e) { sources.gmail = `NOT READ: ${String(e.message).slice(0, 200)}`; }
 	try { bookingsHeld = await reviewBookings(since, findings, sources); } catch (e) { sources.calcom = `NOT READ: ${String(e.message).slice(0, 200)}`; }
 	// The book fetches the recorded calls itself (a `calls` source): a line on whoever holds the call's number or email, else nothing kept.
 	sources.calls = "not read here: the book takes the recorded calls itself";
@@ -222,7 +222,7 @@ function summary(out) {
 	const lines = [`REVIEW ${out.reviewedAt}: ${out.findings.length} findings (${out.counts.high} high, ${out.counts.medium} medium, ${out.counts.low} low); ${out.held.mailLines} mails and ${out.held.bookingLines} bookings already hold their line; invariants broken: ${out.invariants.broken}`];
 	for (const [k, v] of Object.entries(out.sources)) lines.push(`  ${k}: ${v}`);
 	for (const [k, v] of Object.entries(out.invariants)) if (k !== "broken") lines.push(`  invariant ${k}: ${v.unread ? `not checked (${v.unread})` : `${v.broken} broken of ${v.checked}`}`);
-	for (const f of out.findings) lines.push(`  [${f.severity}] ${f.kind} · ${f.who} · ${f.detail} · fix by ${f.fixBy}${f.status !== "open" ? ` · ${f.status}` : ""}`);
+	for (const f of out.findings) lines.push(`  [${f.severity}] ${f.kind} · ${f.who} · ${f.detail} · fix by ${f.fixBy}`);
 	return lines.join("\n");
 }
 

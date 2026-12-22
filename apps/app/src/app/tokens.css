@@ -2,12 +2,14 @@
    a screen that needs one more asks here first. The brand's paper, ink and red come from the site (apps/site/app/
    globals.css, "THE DESIGN SYSTEM"); the type and the rhythm are the product's own, never the landing's.
 
-   - Type: five sizes, each with its line. xs 12 (meta, counts, labels), sm 13 (the interface), base 14 (reading,
-     names), lg 16 (a page's title, a field on a phone), xl 20 (a lone heading). On a phone small print stops at 13.
+   - Type: six sizes, each with its line. xs 12 (meta, counts, labels), sm 13 (the interface), base 14 (reading,
+     names), lg 16 (a page's title, a field on a phone), xl 20 (a lone heading), figure 30 (a count that is read first,
+     a persona's name). On a phone small print stops at 13.
      Hanken Grotesk at 400, 500 and 600; DM Mono for ids, counts and keys.
    - Colour: paper, surface and wash under the ink in three steps; a hairline (line) and a field's edge (input).
      ONE accent, the red (rule): what waits on you, the focus ring, the id that is theirs. Never a button: actions
-     wear the ink. hover and selected are the ink at 5% and 9%, for every row, tab and menu item.
+     wear the ink. Verdicts alone wear two more, on a list and a persona: go (green, write to them) and hold (amber,
+     set aside, unsure). hover and selected are the ink at 5% and 9%, for every row, tab and menu item.
    - Radii: sm 4 (a chip, a tag, a key), md 8 (a control: button, field, row, card on the board), lg 12 (a panel,
      a popover, a table's frame). rounded-full only on a true circle.
    - Heights: 28 a compact control (segments, chips you press), 32 a control (buttons, fields, tabs), 44 under a
@@ -27,6 +29,8 @@
   --text-lg--line-height: 24px;
   --text-xl: 20px;
   --text-xl--line-height: 28px;
+  --text-figure: 30px;
+  --text-figure--line-height: 36px;
 
   --color-action: #141311;
   --color-action-hover: #2b2925;
@@ -47,6 +51,12 @@
   --color-rule: #d4470f;
   --color-rule-soft: #fbe9df;
   --color-rule-ink: #a8380a;
+  --color-go: #2f8a57;
+  --color-go-soft: #e4f2e9;
+  --color-go-ink: #1d6b40;
+  --color-hold: #c98a12;
+  --color-hold-soft: #faefd6;
+  --color-hold-ink: #7f5600;
   --color-destructive: #b3261e;
   --color-destructive-content: #ffffff;
 
@@ -69,7 +79,7 @@
 
 :root {
   color-scheme: light;
-  --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 40px; --s-8: 56px; --s-9: 80px;
+  --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 40px; --s-8: 56px; --s-9: 80px;
   --page-x: max(12px, env(safe-area-inset-left));
   --ease: cubic-bezier(.2, .8, .2, 1);
   --top: 48px;
@@ -85,6 +95,8 @@ html[data-theme="dark"] {
   --color-line: rgb(255 255 255 / 9%); --color-input: rgb(255 255 255 / 20%);
   --color-ink: #f1eee8; --color-ink-2: #b9b3a9; --color-ink-3: #938d83;
   --color-rule: #ff7a45; --color-rule-soft: #38201a; --color-rule-ink: #ff9d73;
+  --color-go: #4cb27c; --color-go-soft: #152c20; --color-go-ink: #86d3a8;
+  --color-hold: #d9a032; --color-hold-soft: #322713; --color-hold-ink: #ecc270;
   --color-destructive: #ff6f66; --color-destructive-content: #141311;
   --color-action: #f1eee8; --color-action-hover: #ffffff; --color-action-content: #141311;
   --shadow-raise: 0 0 0 1px var(--color-line);

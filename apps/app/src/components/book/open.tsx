@@ -3,7 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useTransition, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { cn, typing } from "@/lib/utils";
+import { besideSheet, besideWideSheet, SheetSkeleton } from "../ui/sheet";
+
+export { SheetSkeleton };
 
 // Opening a person is a change of address (`?p=`): the board stays where it was (no scroll), and the panel shows
 // its skeleton from the click until the person is read.
@@ -41,9 +44,15 @@ export function SheetSlot({ open, children, skeleton }: { open: boolean; childre
 }
 
 /** The page beside the panel keeps its room for it on a laptop. */
-export function BesideSheet({ open, children, className, room }: { open: boolean; children: ReactNode; className?: string; room: string }) {
+export function BesideSheet({ open, wide, children, className }: { open: boolean; /** The sheet beside is the wide one. */ wide?: boolean; children: ReactNode; className?: string }) {
   const { pending } = useOpening();
-  return <div className={cn(className, (open || pending) && room)}>{children}</div>;
+  return <div className={cn(className, (open || pending) && (wide ? besideWideSheet : besideSheet))}>{children}</div>;
+}
+
+/** A new person is read from the top. */
+export function TopOn({ id }: { id: string }) {
+  useEffect(() => { window.scrollTo(0, 0); }, [id]); // braces: scrollTo answers a promise in some browsers
+  return null;
 }
 
 /** The panel's keys: Esc closes, → or j the next person, ← or k the previous one. */
@@ -51,9 +60,7 @@ export function PanelKeys({ close, prev, next }: { close: string; prev: string |
   const { go } = useOpening();
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
       const to = event.key === "Escape" ? close : event.key === "ArrowRight" || event.key === "j" ? next : event.key === "ArrowLeft" || event.key === "k" ? prev : null;
       if (!to) return;
       event.preventDefault();
@@ -93,9 +100,8 @@ export function BookKeys({ open }: { open: boolean }) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) {
-        if (event.key === "Escape") target.blur();
+      if (typing(event.target)) {
+        if (event.key === "Escape") event.target.blur();
         return;
       }
       if (event.key === "/") {
@@ -123,7 +129,7 @@ export function BookKeys({ open }: { open: boolean }) {
       }
       const step = event.key === "j" ? 1 : event.key === "k" ? -1 : 0;
       if (!step) return;
-      const rows = [...document.querySelectorAll<HTMLAnchorElement>(".ppl-row[href], .deal[href], .end-row[href], .act-row[href], .sup-row[href]")].filter((r) => !r.closest("[hidden]"));
+      const rows = [...document.querySelectorAll<HTMLAnchorElement>(".today-row[href], .ppl-row[href], .deal[href], .end-row[href], .act-row[href], .sup-row[href], .lst-row[href]")].filter((r) => !r.closest("[hidden]"));
       if (!rows.length) return;
       event.preventDefault();
       const at = rows.indexOf(document.activeElement as HTMLAnchorElement);

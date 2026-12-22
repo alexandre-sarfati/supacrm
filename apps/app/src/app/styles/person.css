@@ -7,8 +7,7 @@
 .story-dir { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--color-paper); box-shadow: 0 0 0 1px var(--color-line); color: var(--color-ink-2); }
 .story-dir > svg { width: 10px; height: 10px; }
 .story-line { min-width: 0; padding-top: 2px; font-size: var(--text-sm); line-height: 18px; }
-.story-line > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: start; margin: -6px -8px; padding: 6px 8px; border-radius: var(--radius-md); cursor: pointer; list-style: none; transition: background-color .2s; }
-.story-line > summary::-webkit-details-marker { display: none; }
+.story-line > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: start; margin: -6px -8px; padding: 6px 8px; border-radius: var(--radius-md); transition: background-color .2s; }
 .story-line > summary:hover { background: var(--color-wash); }
 .story-chev { width: 14px; height: 14px; margin-top: 3px; color: var(--color-ink-3); transition: rotate .2s; }
 .story-line[open] .story-chev { rotate: 180deg; }

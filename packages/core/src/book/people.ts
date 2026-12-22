@@ -80,6 +80,17 @@ function group<T extends { person: string }>(rows: T[]): Map<string, T[]> {
   return by;
 }
 
+/** Every list and campaign somebody is on, each row with its list and how many emails it sends (null on a list of the user's). */
+export async function listsOf(store: Store, ref: Parameters<Store["onLists"]>[0]) {
+  const rows = await store.onLists(ref);
+  if (!rows.length) return [];
+  const lists = new Map((await store.lists()).map((l) => [l.id, l]));
+  return rows.map((row) => {
+    const list = lists.get(row.list)!;
+    return { row, list, steps: list.steps === null ? null : (JSON.parse(list.steps) as unknown[]).length };
+  });
+}
+
 /**
  * ONE PERSON, ONE SET OF FACTS, from everything the book holds: the product's account when they have one, the leads
  * the sources saw, the corrections written by hand, the signals and the touches of the ledger.

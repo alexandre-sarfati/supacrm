@@ -9,9 +9,10 @@ import { namesake, NAMESAKES_SHOWN, nobodyFix, whoOut } from "./ask.ts";
 import { APART_FIELD, COLLECTOR, PERSONAL_ALL, PERSONAL_FIELD, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
-import { MERGE_PLAY } from "@gtmsync/db";
+import { linkedinSlug, MERGE_PLAY } from "@gtmsync/db";
 import type { ContactInput, HistoryInput, Store, TouchRow } from "@gtmsync/db";
 import { logSource } from "./any.ts";
+import { PERSONA_ID, PERSONAS_MAX, personaData } from "./persona.ts";
 import { day, dealFacts, deciderShape, offerFault, offerShape, quoteShape, STANCES } from "./deal.ts";
 
 /** The channels a next action is planned on, and the outcomes a thing done has (`planned` is the next action's own; `resolved` closes a support request; `let_be` closes one without calling it resolved, or drops a next action resting on old history). */
@@ -114,11 +115,34 @@ export const logInput = {
     .optional()
     .describe("Somebody new, instead of `person`. Alone it adds them to the book; it may come with the `signal` that brought them, a `support` request they made themselves, or `done`, `next` or `brief` for the user's own conversation (somebody the user met, called or wrote to)."),
   people: z
-    .array(z.object({ id: text.optional(), ...who }))
+    .array(
+      z.object({
+        id: text.optional(),
+        ...who,
+        facts: z.record(z.string(), z.unknown()).optional().describe("Anything else known about them, kept as given. On a `list`, the keys the list page reads are said in the resource how-to."),
+        state: z.enum(["ready", "skipped"]).optional().describe("With `list` only: `skipped` sets them aside (say why in `facts.aside`), `ready` puts them back. Never changes somebody already written to."),
+      }),
+    )
     .min(1)
     .max(PEOPLE_MAX)
     .optional()
-    .describe(`A LIST TO ADD AT ONCE, instead of \`person\` or \`lead\`: up to ${PEOPLE_MAX} people a call (an attendee list, a CSV's rows), each with a name and an email, a LinkedIn address or a company. Somebody the book already holds by that email or address is left as they are and counted. One \`signal\` given with it is written on every one of them; nothing else comes with it.`),
+    .describe(`A LIST TO ADD AT ONCE, instead of \`person\` or \`lead\`: up to ${PEOPLE_MAX} people a call (an attendee list, a CSV's rows), each with a name and an email, a LinkedIn address or a company. Somebody the book already holds by that email or address is left as they are and counted. One \`signal\` given with it is written on every one of them; nothing else comes with it, but a \`list\`.`),
+  list: z
+    .object({ name: text.describe("The list's name, as the user says it: the same name again adds to it. The name of a campaign the book reads: what is said of its people (their `persona`) is kept on them, by email, and nobody is added."), persona: text.optional().describe("The persona's id, for every row that gives none.") })
+    .optional()
+    .describe("With `people` only: the people go on this LIST, beside the book, waiting to be written to (a prospect list, up to tens of thousands over several calls). They are on no board and no short list until they answer, sign up or something is planned with them. The answer counts those already written to and those already in the book."),
+  personas: z
+    .array(
+      z.object({
+        id: z.string().regex(PERSONA_ID).describe("The id rows carry in `persona`, such as `solo_expert`."),
+        name: text.max(80),
+        data: z.record(z.string(), z.unknown()).describe("The card, every key optional: line, who, situation (strings); day (a string, or hour by hour [{at, what}]); verdict (write | test | avoid: whether to write to this kind of person now), verdict_why; mindset, wants, fears, triggers, tried, never, wrong_if (lists of strings); words [{quote, who, day, link}]; objections [{says, answer}]; numbers [{label, value, note}]; angle, first_line, countries, sources, site_counts (strings), site_learned (what their websites showed, one finding a line); order (number); buying, words_use, words_avoid (lists of strings: how they decide to pay, words to say and not to); money (string or list: what a client is worth to them, their budget); channels [{channel, note}]; sequence [{day, channel, text}]; proof [{claim, n, of, source}] (n out of of; a source like \"all kinds: 7%\" compares the claim on the Personas page, and a claim starting \"Said yes\" is shown as the yes rate)."),
+      }),
+    )
+    .min(1)
+    .max(PERSONAS_MAX)
+    .optional()
+    .describe(`PERSONA CARDS, alone in their call: up to ${PERSONAS_MAX}. A card given again replaces the whole card (nothing is merged).`),
   signal: z
     .object({
       source: text.optional().describe(`Where it was seen: a connector's name. Left out, it is \`${BY_HAND}\`: the user's own word or conversation.`),
@@ -361,7 +385,7 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
     let added = 0;
     let alreadyInBook = 0;
     const unnamed: number[] = [];
-    for (const [i, { id, ...lead }] of people.entries()) {
+    for (const [i, { id, state: _state, ...lead }] of people.entries()) {
       const sourceId = id ?? ownLeadId(lead);
       let key = (lead.email && (await store.findPerson(lead.email))) || (lead.linkedinUrl && (await store.findPerson(lead.linkedinUrl))) || null;
       if (key) alreadyInBook++;
@@ -378,6 +402,42 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
       }
     }
     return { ok: true, given: people.length, added, alreadyInBook, ...(signal ? { signal: `\`${signal.kind}\` written on ${added + alreadyInBook}` } : {}), ...(unnamed.length ? { unnamed: { rows: unnamed, why: "No email, name or company: nobody to add. Rows are counted from 1." } } : {}) };
+  });
+}
+
+/**
+ * PEOPLE PUT ON A LIST (`list`, `list_row`): beside the book, to be written to later. Nobody enters the book by it. The
+ * answer says who is already in a campaign or in the book, so a list is never written to twice.
+ */
+async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people: NonNullable<LogArgs["people"]>, now: Date): Promise<unknown> {
+  const nowIso = now.toISOString();
+  const name = list.name.trim();
+  // The name of a list or a campaign already held is that one: a campaign takes what is said of its people, and nobody new.
+  const known = (await store.lists()).find((l) => l.name.toLowerCase() === name.toLowerCase());
+  const campaign = known !== undefined && known.steps !== null;
+  const id = known?.id ?? ownLeadId({ name });
+  if (!id) return refuse("list_name", `"${name}" has no letter or digit to name a list by. Nothing was written.`);
+  const unnamed: number[] = [];
+  if (campaign && people.some((p) => p.state)) return refuse("list_state", "`state` is for a list of yours: where somebody is in a campaign is the campaign tool's to say. Nothing was written.");
+  const theirs = campaign ? await store.listIds(id, people.flatMap((p) => p.email ?? [])) : null;
+  const rowNumbers = new Map<string, number>();
+  const rows = people.flatMap(({ id: given, email, linkedinUrl, name, role, company, country, persona, state, facts, ...rest }, i) => {
+    const key = theirs ? theirs.get(email?.toLowerCase() ?? "") : given ?? linkedinSlug(linkedinUrl) ?? ownLeadId({ email, name, company });
+    if (!key) unnamed.push(i + 1);
+    else if (state) rowNumbers.set(key, i + 1);
+    const data: Record<string, unknown> = { ...rest, ...facts };
+    // A draft given with no answer day is dated by when it was given, so that only what goes out after it takes it away.
+    if (data.draft) data.draft_at = data.answer_day ? "" : nowIso;
+    return key ? [{ list: id, id: key, email, linkedinUrl, name, role, company, country, persona: persona ?? list.persona, state, data }] : [];
+  });
+  return store.tx(async () => {
+    if (!known) await store.saveList({ id, name, source: BY_HAND }, nowIso);
+    const written = rowNumbers.size ? await store.listWritten(id, [...rowNumbers.keys()]) : new Set<string>();
+    await store.saveListRows(rows, nowIso, true);
+    await store.settleLists(nowIso);
+    const states: Record<string, number> = {};
+    for (const c of await store.listCounts()) if (c.list === id) states[c.state] = (states[c.state] ?? 0) + c.n;
+    return { ok: true, list: { id, name, people: Object.values(states).reduce((a, b) => a + b, 0), states, inBook: await store.listInBook(id) }, given: people.length, ...(written.size ? { stateKept: { rows: [...written].map((k) => rowNumbers.get(k)!).sort((a, b) => a - b), why: "Already written to: their state is not changed. Rows are counted from 1." } } : {}), ...(unnamed.length ? { unnamed: { rows: unnamed, why: `${campaign ? "Not in this campaign by that email: the campaign tool adds people to it, never this book." : "No email, LinkedIn address, name or company: nobody to add."} Rows are counted from 1.` } } : {}), means: "`ready`: never written to by a campaign this book reads. `known`: not written to either, but already a person of the book, so not a stranger. `skipped`: set aside, not to write to. Any other state is where their campaign has them: do not write to them again. `inBook`: already a person of the book." };
   });
 }
 
@@ -403,10 +463,22 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     if (given.length || args.lead) return refuse("source", "`source` comes alone, or with `person` to say whose a tool's `handle` is. Nothing was written.");
     return logSource(store, cfg, args.source, args.person, actor, now);
   }
+  if (args.personas) {
+    if (args.person !== undefined || args.lead || args.people || args.list || given.length) return refuse("personas", "`personas` comes alone. Nothing was written.");
+    const cards = args.personas.map((c) => ({ id: c.id, name: c.name, data: personaData.safeParse(c.data) }));
+    const bad = cards.flatMap((c) => (c.data.success ? [] : c.data.error.issues.map((i) => `${c.id}: ${i.path.join(".") || "data"}: ${i.message}`)));
+    if (bad.length) return refuse("persona_data", "A card has a key or a value the book does not read. Nothing was written.", { faults: bad.slice(0, 20) });
+    const changed = await store.savePersonas(cards.map((c) => ({ id: c.id, name: c.name, data: c.data.data })), actor, nowIso);
+    return { ok: true, personas: cards.map((c) => c.id), changed, means: "Each card was replaced whole; `changed` counts those that differ from what was held." };
+  }
   if (args.people) {
     if (args.person !== undefined || args.lead || given.some((g) => g !== "signal")) return refuse("people", "`people` comes alone or with one `signal` written on every one of them. Nothing was written.");
+    if (!args.list && args.people.some((p) => p.state)) return refuse("list_state", "`state` comes with `list`: nobody in the book is set aside. Nothing was written.");
+    if (args.list && args.signal) return refuse("list", "`list` and `signal` do not come together: nobody enters the book by a list. Nothing was written.");
+    if (args.list) return logList(store, args.list, args.people, now);
     return logPeople(store, args.people, args.signal, actor, now);
   }
+  if (args.list) return refuse("list", "`list` comes with `people`: who goes on it. Nothing was written.");
   if ((args.person === undefined) === (args.lead === undefined)) return refuse("who", "Say who this is about: exactly one of `person` or `lead`.");
   // A channel's past is written to somebody the book already holds: who a stranger is stays the founder's call.
   if (args.history && !args.person) return refuse("history_needs_person", "`history` is written to somebody already in the book: give `person`. Nothing was written.");
@@ -730,6 +802,7 @@ export const LOG_DESCRIPTION = [
   "`channel` is where it happened (`call`, `meeting`, `email`, `whatsapp`, `linkedin`, `chat`); `outcome` what came of it: `talked` (a call or a meeting held), `sent` (we wrote, no answer yet), `replied` (they wrote), `no_answer`, `booked` (a meeting is set), `declined` (they said no), `accepted` (they said yes: won). Give `at` when it was not just now. Add `next` (`channel`, `due`, `what`) in the same call when the user sets a reminder (\"…and I send her the price on Friday\") or says something is expected by a time (they want it next week, call back in a month): pick the day and say which you picked. When the user does not say where it happened, the channel of their last line, else ask.",
   `Somebody not in the book yet ("I met Jane Doe from Example Ltd"): \`lead\` instead of \`person\`, with their \`name\` and whatever is known (\`email\`, \`company\`, \`linkedinUrl\`), and the same \`done\` or \`next\`.`,
   "THE REST IS REFERENCE. One call may carry several of the parts below. A refused call writes nothing and says why (`error`), with the next valid call when there is one (`fix`).",
+  "Persona cards (the Personas page): `personas` `[{id, name, data}]`, alone in its call; each card given replaces the whole card.",
   "Who: `person`, somebody already in the book, or `lead`, somebody new, alone (they are added) or with the `signal` that brought them or a `support` request they made themselves. A whole list at once: `people`, up to 500 a call, alone or with one `signal` for all of them. A lead not in the book yet is added; one whose email or LinkedIn address the book already holds is that person. Logging the same lead or signal again changes nothing.",
   `The user's own conversation (a mail thread, a call, a meeting: signal source \`${BY_HAND}\`, or no signal at all) may enter as a \`lead\` with \`done\`, \`next\` or \`brief\` alone and without \`lead.id\`.`,
   "`next`: the reminder to take with them: the channel, the day it falls on and one line saying what and why. A person has one reminder: a new one replaces it.",

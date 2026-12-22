@@ -5,7 +5,7 @@ import { fence } from "@gtmsync/rules/fence";
 import type { Feed, FeedPerson } from "@gtmsync/rules/feed";
 import { nameKey, sameHuman } from "@gtmsync/rules/twin";
 import { hashKey as sha } from "./accounts.ts";
-import { reader } from "./pool.ts";
+import { reader, transaction } from "./pool.ts";
 import type { Db } from "./pool.ts";
 import { BOOK_TABLES } from "./schema.ts";
 
@@ -29,7 +29,7 @@ const UNTRUSTED = ["record.data", "signal.detail", "touch.note", "brief.blocks",
  */
 const OFF_THE_BOOK = /pg_|set_config|current_setting|_to_xml|ts_stat|ts_rewrite|dblink|U&\s*["']/i;
 
-export type RecordRow = { source: string; source_id: string; person: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; account_ref: string | null; data: string; first_seen_at: string; updated_at: string; read_at: string };
+export type RecordRow = { source: string; source_id: string; person: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; account_ref: string | null; data: string; first_seen_at: string; updated_at: string };
 type SignalRow = { seq: number; person: string; kind: string; source: string; at: string; count: number | null; detail: string | null; external_id: string; amount: string | null; currency: string | null };
 export type TouchRow = { seq: number; key: string; person: string; play: string; channel: string; outcome: string; note: string | null; owner: string; actor: string; by: string; at: string; written_at: string | null; external_id: string | null; supersedes: number | null; removed: number; logged_at: string };
 export type StoryRow = Pick<TouchRow, "seq" | "person" | "play" | "channel" | "outcome" | "note" | "owner" | "by" | "at" | "written_at" | "external_id">;
@@ -46,7 +46,7 @@ export type ContactInput = { person: string; kind: string; value: string; source
 type CallParticipant = { name?: string | null; email?: string | null; phone?: string | null };
 /** A recorded call as its recorder gave it (`core/book/calls.ts`): the evidence behind the `call` line of the same `externalId`. */
 type CallInput = { source: string; externalId: string; at: string; durationS: number | null; answered: boolean; title: string | null; summary: string | null; transcript: string | null; recording: string | null; participants: CallParticipant[] };
-export type CallRow = { seq: number; source: string; external_id: string; at: string; duration_s: number | null; answered: number; title: string | null; summary: string | null; transcript: string | null; recording: string | null; participants: CallParticipant[]; logged_at: string };
+type CallRow = { external_id: string; transcript: string | null; recording: string | null };
 
 /** A generic door of the workspace (`core/book/any.ts`): its mapping as saved, null while none is. */
 export type ChannelRow = { name: string; preset: string | null; mapping: string | null; created_by: string; created_at: string; updated_at: string };
@@ -84,18 +84,57 @@ export function linkedinSlug(ref: string | null | undefined): string | null {
   return m ? decodeURIComponent(m[1]!).toLowerCase() : null;
 }
 
+/** A list of the user's (no `steps`), or a campaign of an outside tool with its steps. */
+export type ListInput = { id: string; name: string; source: string; status?: string | null; steps?: unknown[] | null };
+/** Where somebody is in a list: waiting, being written to, or how it ended. */
+export type ListState = "ready" | "sending" | "finished" | "replied" | "interested" | "no" | "bounced" | "unsubscribed" | "skipped";
+/** Where a row of a list stands on its page: `known` when nobody wrote to them yet and they are already a person of the book. */
+export type ListStanding = ListState | "known";
+/** One human on one list. `state` is left out by a list of the user's: only a campaign says where they are. */
+export type ListRowInput = { list: string; id: string; email?: string | null; linkedinUrl?: string | null; name?: string | null; role?: string | null; company?: string | null; country?: string | null; persona?: string | null; state?: ListState; step?: number | null; firstAt?: string | null; lastAt?: string | null; mailbox?: string | null; data?: Record<string, unknown> };
+export type ListRow = { id: string; name: string; source: string; status: string | null; steps: string | null; created_at: string };
+export type ListRowRow = { list: string; id: string; email: string | null; linkedin: string | null; name: string | null; role: string | null; company: string | null; country: string | null; persona: string | null; person: string | null; state: ListState; step: number | null; first_at: string | null; last_at: string | null; mailbox: string | null; data: string };
+/** What narrows a list's rows; `null` leaves a part open, `""` means those with none. */
+export type ListFilter = { states: readonly string[] | null; persona: string | null; country: string | null; group: string | null; channel: string | null; reason: string | null; q: string; audit: string | null; email: string | null; source: string | null; site_fit: string | null; site_state: string | null; theme: string | null; /** Words dated from `from` (included) to `until` (excluded); `undated`: words with no date; `silent`: no words at all. */ fresh: { from: string | null; until: string | null; undated: boolean; silent: boolean } | null; /** Only the rows that know this: email, words, dated (a dated reason), sells, site, size. */ has: string | null; /** Only those who wait for our answer. */ waiting: boolean; /** Left out: who answered first, then the latest written to, then by rank. */ sort: "next" | "rank" | "fit" | "latest" | null };
+/** How many rows of a list share these values. */
+export type ListFacet = { persona: string | null; country: string | null; group: string | null; channel: string | null; audit: string | null; email: string | null; source: string | null; /** What reading their website concluded, and whether it could be read. */ site_fit: string | null; site_state: string | null; reason: string | null; state: ListStanding; n: number };
+/** How a list's rows divide by what its report counts; `day` is the date of their words. */
+export type ListProfile = { persona: string | null; country: string | null; group: string | null; email: string | null; audit: string | null; source: string | null; themes: string | null; day: string | null; words: boolean; hasEmail: boolean; dated: boolean; sells: boolean; site: boolean; size: boolean; /** Why set aside. */ aside: string | null; /** `quality` (0-100) by twenties, 0 to 4. */ quality: number | null; /** `missing`, as written: comma separated. */ missing: string | null; state: ListStanding; n: number };
+export type PersonaRow = { id: string; name: string; data: string; updated_at: string; updated_by: string };
+
 /** The play of the line a merge by hand leaves on the person who stays (`Store.merge`): a line of the ledger no rule reads. */
 export const MERGE_PLAY = "merge";
 
 type Raw = { raw: string };
 const raw = (text: string): Raw => ({ raw: text });
 const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && "raw" in v;
-const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at, read_at");
+const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at");
 const BRIEF = raw("seq, person, blocks::text AS blocks, actor, by, model, at");
 const TOUCH = raw("seq, key, person, play, channel, outcome, note, owner, actor, by, at, written_at, external_id, supersedes, removed, logged_at");
 const STORY = raw("seq, person, play, channel, outcome, note, owner, by, at, written_at, external_id");
 /** `json` and `jsonb` cells of the assistant's SELECT come as the text the source wrote, to be fenced whole. */
 const AS_TEXT = { getTypeParser: (oid: number, format?: string) => (oid === 114 || oid === 3802 ? (v: string) => v : pg.types.getTypeParser(oid, format as "text")) } as pg.CustomTypesConfig;
+
+// `unknown` is how a row says nobody could tell: every read takes it as no persona.
+const PERSONA = raw("nullif(persona,'unknown')");
+const LIST_ROW = raw("list, id, email, linkedin, name, role, company, country, nullif(persona,'unknown') AS persona, person, state, step, first_at, last_at, mailbox, data::text AS data");
+// Who wrote to us (`data.answer`) has answered, whatever the list was told before.
+const STANDING = raw("(CASE WHEN coalesce(data->>'answer','')<>'' AND state IN ('ready','sending','finished') THEN 'replied' WHEN state='ready' AND person IS NOT NULL THEN 'known' ELSE state END)");
+const EMAIL = raw("nullif(data->>'email_check','')");
+const AUDIT = raw("nullif(data->>'audit','')");
+/** How they were found: the kind of search (`from`), else who or what led to them (`source`). */
+const SOURCE = raw("coalesce(nullif(data->>'from',''), nullif(data->>'source',''))");
+const QUALITY = raw("CASE WHEN data->>'quality' ~ '^[0-9]+([.][0-9]+)?$' THEN least(4, floor((data->>'quality')::numeric / 20))::int END");
+const DAY = raw("substring(coalesce(data->>'quote_day', data->>'comment_day') from '^[0-9]{4}-[0-9]{2}-[0-9]{2}')");
+const WORDS = raw("coalesce(data->>'quote', data->>'comment','')<>''");
+/** The day of the latest dated reason to write to them (`triggers` [{what, day, link}]). */
+const TRIGGER = raw("(SELECT max(t->>'day') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(data->'triggers')='array' THEN data->'triggers' ELSE '[]'::jsonb END) t WHERE t->>'day' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}')");
+const HAS_EMAIL = raw("coalesce(email,'')<>''");
+const SELLS = raw("coalesce(data->>'sells','')<>''");
+const SITE = raw("coalesce(data->>'site', data->>'companySite','')<>''");
+const SIZE = raw("coalesce(data->>'size','')<>''");
+const RANK = raw("CASE WHEN data->>'rank' ~ '^[0-9]+([.][0-9]+)?$' THEN (data->>'rank')::numeric END");
+const FIT = raw("CASE WHEN data->>'fit' ~ '^[0-9]+([.][0-9]+)?$' THEN (data->>'fit')::numeric END");
 
 export class Store {
   private client: PoolClient | undefined;
@@ -157,20 +196,15 @@ export class Store {
    */
   async tx<T>(run: () => Promise<T>): Promise<T> {
     if (this.client) return run();
-    const c = (this.client = await this.db.pool.connect());
-    try {
-      await c.query("BEGIN");
-      await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`book:${this.workspace}`]);
-      const out = await run();
-      await c.query("COMMIT");
-      return out;
-    } catch (err) {
-      await c.query("ROLLBACK").catch(() => {});
-      throw err;
-    } finally {
-      this.client = undefined;
-      c.release();
-    }
+    return transaction(this.db, async (c) => {
+      this.client = c;
+      try {
+        await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`book:${this.workspace}`]);
+        return await run();
+      } finally {
+        this.client = undefined;
+      }
+    });
   }
 
   /** Inside `tx`: what this store reads there is its own transaction's, not the book as everyone else sees it. */
@@ -259,7 +293,7 @@ export class Store {
     if (from === into) return;
     const w = this.workspace;
     await this.q`DELETE FROM history h WHERE workspace_id=${w} AND person=${from} AND EXISTS (SELECT 1 FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=${into} AND x.account=h.account AND x.checkpoint=h.checkpoint)`;
-    for (const table of ["record", "signal", "touch", "brief", "fact", "alias", "contact", "history"]) await this.q`UPDATE ${raw(table)} SET person=${into} WHERE workspace_id=${w} AND person=${from}`;
+    for (const table of ["record", "signal", "touch", "brief", "fact", "alias", "contact", "history", "list_row"]) await this.q`UPDATE ${raw(table)} SET person=${into} WHERE workspace_id=${w} AND person=${from}`;
     await this.q`INSERT INTO alias(workspace_id,alias,person) VALUES(${w},${from},${into}) ON CONFLICT(workspace_id,alias) DO UPDATE SET person=excluded.person`;
     await this.q`DELETE FROM person WHERE workspace_id=${w} AND id=${from}`;
   }
@@ -355,6 +389,7 @@ export class Store {
       const named = new Map<string, Row[]>();
       let rows: Row[] = [];
       let people = new Set<string>();
+      let seq = 0;
       const at = new Map<string, Row>();
       const by = { email: new Map<string, Row[]>(), linkedin: new Map<string, Row[]>(), phone: new Map<string, Row[]>() };
       const KEYS = ["email", "linkedin", "phone"] as const;
@@ -369,10 +404,11 @@ export class Store {
         people = new Set((await this.q<{ id: string }>`SELECT id FROM person WHERE workspace_id=${w}`).map((r) => r.id));
         at.clear(), by.email.clear(), by.linkedin.clear(), by.phone.clear(), named.clear();
         rows.forEach(index);
+        seq = rows.reduce((max, r) => Math.max(max, r.seq), 0);
       };
       await load();
       const same = (column: (typeof KEYS)[number], value: string | null, me: Row | undefined) =>
-        value ? [...(by[column].get(value) ?? [])].filter((r) => r !== me).sort((a, b) => Number(b.kind === "account") - Number(a.kind === "account") || (a.first_seen_at < b.first_seen_at ? -1 : a.first_seen_at > b.first_seen_at ? 1 : a.seq - b.seq))[0]?.person : undefined;
+        value ? by[column].get(value)?.filter((r) => r !== me).sort((a, b) => Number(b.kind === "account") - Number(a.kind === "account") || (a.first_seen_at < b.first_seen_at ? -1 : a.first_seen_at > b.first_seen_at ? 1 : a.seq - b.seq))[0]?.person : undefined;
 
       const pending = { people: [] as string[], records: [] as unknown[][], aliases: [] as [string, string][] };
       const flush = async () => {
@@ -389,7 +425,6 @@ export class Store {
       };
 
       let changed = 0;
-      let seq = rows.reduce((max, r) => Math.max(max, r.seq), 0);
       const seen = new Set<string>();
       for (const p of feed.people) {
         const hash = sha(JSON.stringify(p));
@@ -407,7 +442,6 @@ export class Store {
           await flush();
           await this.saveAccount(feed.source, p, nowIso, hash);
           await load();
-          seq = rows.reduce((max, r) => Math.max(max, r.seq), 0);
           continue;
         }
         seen.add(p.id);
@@ -602,6 +636,188 @@ export class Store {
       AND seq=(SELECT max(seq) FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=h.person AND x.account=h.account) ORDER BY channel, account`;
   }
 
+  // ---- lists
+
+  /** A list, or a campaign with its steps: the same id again updates it, and nothing is written when nothing changed. */
+  async saveList(l: ListInput, nowIso: string) {
+    await this.q`INSERT INTO list(workspace_id,id,name,source,status,steps,created_at,updated_at) VALUES(${this.workspace},${l.id},${l.name},${l.source},${l.status ?? null},${l.steps ? JSON.stringify(l.steps) : null},${nowIso},${nowIso})
+      ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name, status=excluded.status, steps=excluded.steps, updated_at=excluded.updated_at
+      WHERE (list.name, list.status, list.steps::text) IS DISTINCT FROM (excluded.name, excluded.status, excluded.steps::text)`;
+  }
+
+  /**
+   * People on lists, thousands in one statement: a row read again with nothing new is not written. A row that gives no
+   * `state` (a list of the user's) is `ready` when new and keeps the one it has after; a persona once known stays.
+   * `byHand` (the user's own write): a `state` given moves a row only between `ready` and `skipped`, never one already
+   * written to. A row back to `ready` loses its `aside`.
+   */
+  async saveListRows(rows: ListRowInput[], nowIso: string, byHand = false): Promise<number> {
+    // The same row twice in one statement is refused by Postgres: the last one said wins.
+    const once = [...new Map(rows.map((r) => [`${r.list}\n${r.id}`, r])).values()];
+    if (!once.length) return 0;
+    const given = once.map(({ linkedinUrl, email, data, ...r }) => ({ ...r, email: lower(email), linkedin: linkedinSlug(linkedinUrl), data: JSON.stringify(data ?? {}) }));
+    const state = byHand ? "CASE WHEN excluded.state<>'' AND r.state IN ('ready','skipped') THEN excluded.state ELSE r.state END" : "coalesce(nullif(excluded.state,''),r.state)";
+    const keep = raw(`coalesce(excluded.email,r.email), coalesce(excluded.linkedin,r.linkedin), coalesce(excluded.name,r.name), coalesce(excluded.role,r.role), coalesce(excluded.company,r.company), coalesce(excluded.country,r.country), coalesce(excluded.persona,r.persona), ${state}, coalesce(excluded.step,r.step), coalesce(excluded.first_at,r.first_at), coalesce(excluded.last_at,r.last_at), coalesce(excluded.mailbox,r.mailbox)`);
+    // The same draft said again keeps the date it was first given.
+    const said = "(CASE WHEN excluded.data->>'draft'=r.data->>'draft' THEN excluded.data - 'draft_at' ELSE excluded.data END)";
+    const merged = raw(`CASE WHEN excluded.state='ready' AND r.state IN ('ready','skipped') THEN (r.data || ${said}) - 'aside' ELSE r.data || ${said} END`);
+    const cols = raw("email, linkedin, name, role, company, country, persona, state, step, first_at, last_at, mailbox");
+    const held = raw("r.email, r.linkedin, r.name, r.role, r.company, r.country, r.persona, r.state, r.step, r.first_at, r.last_at, r.mailbox");
+    const written = await this.q`INSERT INTO list_row AS r (workspace_id, list, id, ${cols}, data, added_at, updated_at)
+      SELECT ${this.workspace}, x.list, x.id, x.email, x.linkedin, x.name, x.role, x.company, x.country, x.persona, coalesce(x.state,''), x.step, x."firstAt", x."lastAt", x.mailbox, x.data::jsonb, ${nowIso}, ${nowIso}
+      FROM json_to_recordset(${JSON.stringify(given)}::json) AS x(list text, id text, email text, linkedin text, name text, role text, company text, country text, persona text, state text, step int, "firstAt" text, "lastAt" text, mailbox text, data text)
+      ON CONFLICT(workspace_id,list,id) DO UPDATE SET (${cols}, data, updated_at) = (SELECT ${keep}, ${merged}, excluded.updated_at)
+      WHERE (${held}, r.data) IS DISTINCT FROM (${keep}, ${merged}) RETURNING 1`;
+    await this.q`UPDATE list_row SET state='ready' WHERE workspace_id=${this.workspace} AND state=''`;
+    return written.length;
+  }
+
+  /**
+   * WHAT THE LISTS LEARN FROM EACH OTHER AND FROM THE BOOK, after anything wrote either. A row whose email or LinkedIn
+   * address the book holds is that person (a signup, a customer). A human on a list of the user's who is in a campaign
+   * is where the campaign has them, and the campaign's row takes the persona the list gave.
+   */
+  async settleLists(nowIso: string) {
+    const w = this.workspace;
+    const mine = raw("(SELECT 1 FROM list l WHERE l.workspace_id=r.workspace_id AND l.id=r.list AND l.steps IS NULL)");
+    await this.q`UPDATE list_row r SET person=x.person, updated_at=${nowIso} FROM (
+        SELECT DISTINCT ON (y.list, y.id) y.list, y.id, y.person FROM (
+          SELECT a.list, a.id, b.person, b.kind, b.first_seen_at, b.seq FROM list_row a JOIN record b ON b.workspace_id=a.workspace_id AND b.email=a.email AND NOT EXISTS (SELECT 1 FROM contact c WHERE c.workspace_id=b.workspace_id AND c.person=b.person AND c.kind='email' AND c.value=b.email AND c.confidence='wrong') WHERE a.workspace_id=${w} AND a.person IS NULL
+          UNION ALL SELECT a.list, a.id, b.person, b.kind, b.first_seen_at, b.seq FROM list_row a JOIN record b ON b.workspace_id=a.workspace_id AND b.linkedin=a.linkedin AND NOT EXISTS (SELECT 1 FROM contact c WHERE c.workspace_id=b.workspace_id AND c.person=b.person AND c.kind='linkedin' AND c.value=b.linkedin AND c.confidence='wrong') WHERE a.workspace_id=${w} AND a.person IS NULL
+        ) y ORDER BY y.list, y.id, y.kind='account' DESC, y.first_seen_at, y.seq
+      ) x WHERE r.workspace_id=${w} AND r.list=x.list AND r.id=x.id`;
+    await this.q`UPDATE list_row r SET state=s.state, step=s.step, first_at=s.first_at, last_at=s.last_at, mailbox=s.mailbox, updated_at=${nowIso} FROM (
+        SELECT DISTINCT ON (c.email) c.email, c.state, c.step, c.first_at, c.last_at, c.mailbox FROM list_row c JOIN list l ON l.workspace_id=c.workspace_id AND l.id=c.list AND l.steps IS NOT NULL WHERE c.workspace_id=${w} AND c.email IS NOT NULL ORDER BY c.email, c.last_at DESC NULLS LAST, c.list
+      ) s WHERE r.workspace_id=${w} AND r.email=s.email AND EXISTS ${mine} AND (r.state, r.step, r.last_at) IS DISTINCT FROM (s.state, s.step, s.last_at)
+      AND NOT (r.state='skipped' AND s.state='ready')`;
+    await this.q`UPDATE list_row r SET persona=s.persona, updated_at=${nowIso} FROM (
+        SELECT DISTINCT ON (email) email, persona FROM list_row r WHERE workspace_id=${w} AND email IS NOT NULL AND persona IS NOT NULL AND EXISTS ${mine} ORDER BY email, updated_at DESC
+      ) s WHERE r.workspace_id=${w} AND r.email=s.email AND r.persona IS NULL`;
+  }
+
+  /** Every list, the newest first. */
+  async lists(): Promise<ListRow[]> {
+    return this.q<ListRow>`SELECT id, name, source, status, steps::text AS steps, created_at FROM list WHERE workspace_id=${this.workspace} ORDER BY created_at DESC, name`;
+  }
+
+  /** How many rows stand where: by list, persona, state and the step they answered. */
+  async listCounts(): Promise<{ list: string; persona: string | null; state: ListStanding; answered: number | null; n: number; waiting: number; added: string }[]> {
+    return this.q`SELECT list, ${PERSONA} AS persona, ${STANDING} AS state, (data->>'answeredStep')::int AS answered, count(*)::int AS n, count(*) FILTER (WHERE data->>'owes'='us')::int AS waiting, max(added_at) AS added FROM list_row WHERE workspace_id=${this.workspace} GROUP BY 1,2,3,4`;
+  }
+
+  /** Whose signup, meeting and payment a list is read by: the rows the book holds as people, and those whose campaign says they met (`met`). */
+  async listOutcomes(): Promise<{ list: string; persona: string | null; person: string | null; first_at: string | null; met: boolean }[]> {
+    return this.q`SELECT DISTINCT ON (list, coalesce(person, id)) list, ${PERSONA} AS persona, person, first_at, coalesce((data->>'met')::boolean, false) AS met FROM list_row WHERE workspace_id=${this.workspace} AND (person IS NOT NULL OR data ? 'met') AND state <> 'ready' ORDER BY list, coalesce(person, id), first_at`;
+  }
+
+  /** What each mailbox of ours that wrote to a list got back, the busiest first. */
+  async listMailboxes(list: string): Promise<{ mailbox: string; emailed: number; replied: number; bounced: number }[]> {
+    return this.q`SELECT mailbox, count(*)::int AS emailed, count(*) FILTER (WHERE state IN ('replied','interested','no'))::int AS replied, count(*) FILTER (WHERE state='bounced')::int AS bounced FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND mailbox IS NOT NULL AND state NOT IN ('ready','skipped') GROUP BY 1 ORDER BY 2 DESC, 1`;
+  }
+
+  /** Which row of a list each of these email addresses is. */
+  async listIds(list: string, emails: string[]): Promise<Map<string, string>> {
+    return new Map((await this.q<{ email: string; id: string }>`SELECT email, id FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND email=ANY(${emails.map((e) => lower(e))}::text[])`).map((r) => [r.email, r.id]));
+  }
+
+  /** How many people of one list the book holds. */
+  async listInBook(list: string): Promise<number> {
+    return (await this.q<{ n: number }>`SELECT count(DISTINCT person)::int AS n FROM list_row WHERE workspace_id=${this.workspace} AND list=${list}`)[0]!.n;
+  }
+
+  /**
+   * The ids of one list's rows the filters keep, in the order they are read: those who answered first, then the latest
+   * written to, then by `rank`. The page slices it and reads only its own rows.
+   */
+  async listOrder(list: string, f: ListFilter): Promise<string[]> {
+    const q = f.q.trim() ? `%${f.q.trim().replace(/[\\%_]/g, "\\$&")}%` : null;
+    return (await this.q<{ id: string }>`SELECT id FROM list_row WHERE workspace_id=${this.workspace} AND list=${list}
+      AND (${f.persona}::text IS NULL OR coalesce(${PERSONA},'')=${f.persona})
+      AND (${f.country}::text IS NULL OR coalesce(country,'')=${f.country})
+      AND (${f.group}::text IS NULL OR coalesce(data->>'group','')=${f.group})
+      AND (${f.channel}::text IS NULL OR coalesce(data->>'channel','')=${f.channel})
+      AND (${f.reason}::text IS NULL OR coalesce(data->>'aside','')=${f.reason})
+      AND (${f.states}::text[] IS NULL OR ${STANDING}=ANY(${f.states}))
+      AND (${f.audit}::text IS NULL OR coalesce(${AUDIT},'')=${f.audit})
+      AND (${f.email}::text IS NULL OR coalesce(${EMAIL},'')=${f.email})
+      AND (${f.source}::text IS NULL OR coalesce(${SOURCE},'')=${f.source})
+      AND (${f.site_fit}::text IS NULL OR coalesce(data->>'site_fit','')=${f.site_fit})
+      AND (${f.site_state}::text IS NULL OR coalesce(data->>'site_state','')=${f.site_state})
+      AND (${f.theme}::text IS NULL OR ${f.theme}=ANY(regexp_split_to_array(trim(coalesce(data->>'themes','')), '\\s*,\\s*')))
+      AND (${f.fresh === null}::boolean OR CASE WHEN ${f.fresh?.silent ?? false}::boolean THEN NOT ${WORDS} WHEN ${f.fresh?.undated ?? false}::boolean THEN ${WORDS} AND ${DAY} IS NULL ELSE ${WORDS} AND (${f.fresh?.from ?? null}::text IS NULL OR ${DAY}>=${f.fresh?.from ?? null}) AND (${f.fresh?.until ?? null}::text IS NULL OR ${DAY}<${f.fresh?.until ?? null}) AND ${DAY} IS NOT NULL END)
+      AND (${f.has}::text IS NULL OR CASE ${f.has}::text WHEN 'email' THEN ${HAS_EMAIL} WHEN 'words' THEN ${WORDS} WHEN 'dated' THEN ${TRIGGER} IS NOT NULL WHEN 'sells' THEN ${SELLS} WHEN 'site' THEN ${SITE} WHEN 'size' THEN ${SIZE} END)
+      AND (NOT ${f.waiting}::boolean OR coalesce(data->>'owes','')='us')
+      AND (${q}::text IS NULL OR concat_ws(' ', name, email, company, role, data->>'headline', data->>'city', data->>'why', data->>'sells', coalesce(data->>'quote', data->>'comment'), data->>'answer', data->>'asks') ILIKE ${q})
+      ORDER BY CASE WHEN ${f.waiting}::boolean AND ${f.sort}::text IS NULL THEN CASE WHEN coalesce(data->>'hold','')<>'' THEN 1 WHEN coalesce(data->>'draft','')<>'' THEN 0 ELSE 2 END END,
+        CASE WHEN ${f.sort}::text='next' THEN data->>'group' END NULLS LAST, CASE WHEN ${f.sort}::text='next' THEN ${TRIGGER} END DESC NULLS LAST, CASE WHEN ${f.sort}::text='next' THEN ${FIT} END DESC NULLS LAST,
+        CASE WHEN ${f.sort}::text IS NULL THEN coalesce(data->>'owes','')<>'us' END, CASE WHEN ${f.sort}::text IS NULL THEN array_position(ARRAY['interested','replied','no'], ${STANDING}) END NULLS LAST,
+        CASE WHEN ${f.sort}::text='fit' THEN ${FIT} END DESC NULLS LAST, CASE WHEN ${f.sort}::text='latest' THEN ${DAY} END DESC NULLS LAST, CASE WHEN ${f.sort}::text IS NULL THEN last_at END DESC NULLS LAST,
+        ${RANK} NULLS LAST, data->>'group' NULLS LAST, name, id`).map((r) => r.id);
+  }
+
+  /** These rows of one list, in the order asked. */
+  async listRows(list: string, ids: string[]): Promise<(ListRowRow & { standing: ListStanding })[]> {
+    if (!ids.length) return [];
+    const rows = await this.q<ListRowRow & { standing: ListStanding }>`SELECT ${LIST_ROW}, ${STANDING} AS standing FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND id=ANY(${ids}::text[])`;
+    const by = new Map(rows.map((r) => [r.id, r]));
+    return ids.flatMap((id) => by.get(id) ?? []);
+  }
+
+  /** How a list's rows divide, over the whole list: what its sieve and its filters are made of. */
+  async listFacets(list: string): Promise<ListFacet[]> {
+    return this.q<ListFacet>`SELECT ${PERSONA} AS persona, country, data->>'group' AS "group", data->>'channel' AS channel, ${AUDIT} AS audit, ${EMAIL} AS email, ${SOURCE} AS source, data->>'site_fit' AS site_fit, data->>'site_state' AS site_state, CASE WHEN state='skipped' THEN data->>'aside' END AS reason, ${STANDING} AS state, count(*)::int AS n
+      FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} GROUP BY 1,2,3,4,5,6,7,8,9,10,11`;
+  }
+
+  /** What a list's report is made of. */
+  async listProfiles(list: string): Promise<ListProfile[]> {
+    return this.q<ListProfile>`SELECT ${PERSONA} AS persona, country, data->>'group' AS "group", ${EMAIL} AS email, ${AUDIT} AS audit, ${SOURCE} AS source, data->>'themes' AS themes, ${DAY} AS day, ${WORDS} AS words, ${HAS_EMAIL} AS "hasEmail", ${TRIGGER} IS NOT NULL AS dated, ${SELLS} AS sells, ${SITE} AS site, ${SIZE} AS size, CASE WHEN state='skipped' THEN data->>'aside' END AS aside, ${QUALITY} AS quality, data->>'missing' AS missing, ${STANDING} AS state, count(*)::int AS n
+      FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18`;
+  }
+
+  /** Of these rows of a list, those already written to (their state is not the user's to change). */
+  async listWritten(list: string, ids: string[]): Promise<Set<string>> {
+    return new Set((await this.q<{ id: string }>`SELECT id FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND id=ANY(${ids}::text[]) AND state NOT IN ('ready','skipped')`).map((r) => r.id));
+  }
+
+  /** How many rows each persona has on each list. */
+  async personaCounts(): Promise<{ persona: string; list: string; state: ListStanding; n: number; verified: number }[]> {
+    return this.q`SELECT ${PERSONA} AS persona, list, ${STANDING} AS state, count(*)::int AS n, count(*) FILTER (WHERE ${EMAIL}='verified')::int AS verified FROM list_row WHERE workspace_id=${this.workspace} AND ${PERSONA} IS NOT NULL GROUP BY 1,2,3`;
+  }
+
+  /** The themes of one persona's people, those set aside left out. */
+  async personaThemes(persona: string): Promise<{ themes: string | null; n: number }[]> {
+    return this.q`SELECT data->>'themes' AS themes, count(*)::int AS n FROM list_row WHERE workspace_id=${this.workspace} AND ${PERSONA}=${persona} AND state<>'skipped' GROUP BY 1`;
+  }
+
+  /** The first of one persona still to write to, on every list: group, then rank. */
+  async personaReady(persona: string, limit: number): Promise<(ListRowRow & { standing: ListStanding })[]> {
+    return this.q<ListRowRow & { standing: ListStanding }>`SELECT ${LIST_ROW}, ${STANDING} AS standing FROM list_row WHERE workspace_id=${this.workspace} AND ${PERSONA}=${persona} AND ${STANDING}='ready' ORDER BY data->>'group' NULLS LAST, ${RANK} NULLS LAST, name, list, id LIMIT ${limit}`;
+  }
+
+  /** Persona cards, each replaced whole by the same id; a card said again as it is, is not written. */
+  async savePersonas(cards: { id: string; name: string; data: unknown }[], actor: string, nowIso: string): Promise<number> {
+    const once = [...new Map(cards.map((c) => [c.id, c])).values()].map((c) => ({ id: c.id, name: c.name, data: JSON.stringify(c.data) }));
+    return (await this.q`INSERT INTO persona AS p (workspace_id, id, name, data, updated_at, updated_by)
+      SELECT ${this.workspace}, x.id, x.name, x.data::jsonb, ${nowIso}, ${actor} FROM json_to_recordset(${JSON.stringify(once)}::json) AS x(id text, name text, data text)
+      ON CONFLICT(workspace_id,id) DO UPDATE SET name=excluded.name, data=excluded.data, updated_at=excluded.updated_at, updated_by=excluded.updated_by
+      WHERE (p.name, p.data) IS DISTINCT FROM (excluded.name, excluded.data) RETURNING 1`).length;
+  }
+
+  async personas(): Promise<PersonaRow[]> {
+    return this.q<PersonaRow>`SELECT id, name, data::text AS data, updated_at, updated_by FROM persona WHERE workspace_id=${this.workspace} ORDER BY name, id`;
+  }
+
+  /** Every list somebody is on: by their key, and by an email address or a LinkedIn one. */
+  async onLists(ref: { person?: string; email?: string | null; linkedinUrl?: string | null }): Promise<ListRowRow[]> {
+    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (person=${ref.person ?? null} OR email=${lower(ref.email)} OR linkedin=${linkedinSlug(ref.linkedinUrl)}) ORDER BY last_at DESC NULLS LAST, list`;
+  }
+
+  /** Every list row holding a draft or a hold on one, for a page that says who has them; matched to a person as `onLists` does. */
+  async replyRows(): Promise<ListRowRow[]> {
+    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (data->>'draft' <> '' OR data->>'hold' <> '') ORDER BY last_at DESC NULLS LAST, list`;
+  }
+
   // ---- recorded calls
 
   /** A call as its recorder gave it, once per `externalId`: true when it was new. */
@@ -611,10 +827,10 @@ export class Store {
       ON CONFLICT DO NOTHING RETURNING seq`).length === 1;
   }
 
-  /** The calls behind these external ids (`call:<id>`), transcript included. */
+  /** The recording and transcript of the calls behind these external ids (`call:<id>`). */
   async calls(externalIds: string[]): Promise<CallRow[]> {
     if (!externalIds.length) return [];
-    return this.q<CallRow>`SELECT * FROM call WHERE workspace_id=${this.workspace} AND external_id = ANY(${externalIds}::text[]) ORDER BY at`;
+    return this.q<CallRow>`SELECT external_id, transcript, recording FROM call WHERE workspace_id=${this.workspace} AND external_id = ANY(${externalIds}::text[]) ORDER BY at`;
   }
 
   /** Who else holds these phones, emails or LinkedIn profiles, in a record or as a sure or likely point, unless said not theirs (`wrong`): `kind\nvalue` → people. */
@@ -635,7 +851,7 @@ export class Store {
     return out;
   }
 
-  // ---- passes and visits
+  // ---- passes
 
   async recordSync(source: string, at: string, people: number, ms: number, error: string | null) {
     await this.q`INSERT INTO sync(workspace_id,source,at,people,ms,error) VALUES(${this.workspace},${source},${at},${people},${ms},${error})`;
@@ -737,9 +953,6 @@ export class Store {
     return (await this.findPerson(handle)) === person;
   }
 
-  async visit(actor: string, at: string) {
-    await this.q`INSERT INTO visit(workspace_id,actor,at) VALUES(${this.workspace},${actor},${at}) ON CONFLICT(workspace_id,actor) DO UPDATE SET at=excluded.at`;
-  }
 
   // ---- the assistant's own SELECT
 
@@ -808,19 +1021,10 @@ export class Store {
  * tables are this file's; every table that carries `workspace_id` is emptied of it, so a table added later is too.
  */
 export async function eraseWorkspace(d: Db, workspaceId: string): Promise<boolean> {
-  const c = await d.pool.connect();
-  try {
-    await c.query("BEGIN");
+  return transaction(d, async (c) => {
     const tables = (await c.query<{ table_name: string }>("SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name WHERE c.table_schema=current_schema() AND t.table_type='BASE TABLE' AND c.column_name='workspace_id' ORDER BY c.table_name")).rows;
     for (const { table_name } of tables) await c.query(`DELETE FROM "${table_name.replace(/"/g, "")}" WHERE workspace_id=$1`, [workspaceId]);
     await c.query("DELETE FROM login_link WHERE email=$1", [`open:${workspaceId}`]);
-    const gone = await c.query("DELETE FROM workspace WHERE id=$1", [workspaceId]);
-    await c.query("COMMIT");
-    return gone.rowCount === 1;
-  } catch (err) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw err;
-  } finally {
-    c.release();
-  }
+    return (await c.query("DELETE FROM workspace WHERE id=$1", [workspaceId])).rowCount === 1;
+  });
 }

@@ -11,13 +11,19 @@ import { MCP_URL, PRODUCT_NAME, REPO_URL, SITE_URL } from "@/lib/site";
 export const SELF_HOST = [
   `git clone ${REPO_URL} && cd ${PRODUCT_NAME}`,
   "pnpm install",
-  "docker compose up -d postgres",
+  "docker compose up -d --wait postgres",
   "cp .env.example .env",
   "pnpm cli migrate",
   "pnpm cli workspace demo --from instances/demo",
   "pnpm demo",
   "pnpm cli key demo alexandre",
   "pnpm dev",
+].join("\n");
+/** The shortest try, Docker only, with the invented people: the README's first block, without its comments. */
+export const SELF_HOST_TRY = [
+  `git clone ${REPO_URL} && cd ${PRODUCT_NAME}`,
+  "docker compose up -d --wait",
+  `docker compose exec ${PRODUCT_NAME} pnpm -s cli key demo alexandre`,
 ].join("\n");
 /** Where a copy somebody runs serves the two tools. */
 export const SELF_HOST_MCP = "http://localhost:3405/mcp";

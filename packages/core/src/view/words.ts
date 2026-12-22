@@ -123,7 +123,8 @@ const STEP_HEAD = /^(?:touch|step) \d+(?: \([^)]*\))?\s*:\s*/i;
  * number ("Call +33 6…"); "Call back Hugo" keeps its verb. What is stored is untouched.
  */
 export function withoutChannel(whole: string, channel: Channel): string {
-  const text = whole.replace(STEP_HEAD, "") || whole;
+  const clean = cleanMail(whole);
+  const text = clean.replace(STEP_HEAD, "") || clean;
   const rest = new RegExp(`^(?:${CHANNEL_HEAD[channel] ?? channel})(?:\\s*:\\s*|\\s+(?=[+\\d]))`, "i").exec(text);
   if (!rest || rest[0].length >= text.length) return text;
   const said = text.slice(rest[0].length);
@@ -160,7 +161,7 @@ export const n = (v: number): string => v.toLocaleString("en-GB");
 /** A count with its noun, never "1 people": "1 person", "37 people", "1,204 lines". */
 export const count = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
 
-const SIGN: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
+export const SIGN: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
 const PER: [RegExp, string][] = [[/^ a month$/, "/mo"], [/^ a year$/, "/yr"], [/^ for the first month$/, " first mo"]];
 
 /** Every amount in one form, whatever wrote it ("99 EUR", "EUR 1,440 a month", "CHF 900 for the first month"): "€99", "€1,440/mo", "CHF 900 first mo". */
@@ -222,11 +223,70 @@ const GIST_MAX = 70;
  * said is the gist, the subject is only its envelope. A collected mail or WhatsApp line is read the same way
  * (`mailSaid`, `whatsappSaid`). Any other note is read as it is.
  */
-const saidIn = (note: string): string => /; gist: (.+?)(?:; sent by |$)/s.exec(note)?.[1] ?? mailSaid(note) ?? whatsappSaid(note);
+export const saidIn = (note: string): string => cleanMail(/; gist: (.+?)(?:; sent by |$)/s.exec(note)?.[1] ?? mailSaid(note) ?? whatsappSaid(note));
+
+/** Where a mail quotes the one before it: "On <date> … wrote:", "Le <date> … a écrit :", an "Original Message" rule, a forwarded head. */
+const QUOTED = /(?:\bOn\b[^\n]{0,200}?\d[^\n]{0,200}?\bwrote\s?:|\bLe\b[^\n]{0,200}?\d[^\n]{0,200}?\ba écrit\s?:|-{2,}\s*(?:Original Message|Message d'origine)\s*-{2,}|^(?:From|De)\s?:[^\n]*\n(?:Sent|Envoyé|Date)\s?:).*/ms;
+/**
+ * WHAT A MAIL PROGRAM ADDS IS NOT THEIR WORDS: the quoted history, "[image: …]", "[cid:…]", "<https://…>" and the
+ * asterisks of bold. Cleaned as a page is made; what is stored is untouched. A cut note may leave a marker open.
+ */
+export const cleanMail = (text: string): string =>
+  text
+    .replace(QUOTED, "")
+    .replace(/^[ \t]*>.*(?:\n|$)/gm, "")
+    .replace(/\[(?:image|cid):[^\]\n]*\]?/gi, "")
+    .replace(/<(?:https?:\/\/|mailto:)[^>\s]*>?/gi, "")
+    .replace(/(?<![\w*])\*{1,2}(?=[^\s*])([^*\n]*?[^\s*])\*{1,2}(?![\w*])/g, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+
+/** A calendar's notice by its mail subject, or as the calendar's own line writes it: "Cancelled: …", "Accepted: …", "Invitation: … @ Tue 8 Dec". */
+const NOTICE = /^(?:Subject ")?(?:(?:Accepted|Tentatively accepted|Declined|Cancell?ed(?: event)?|Updated invitation(?: with note)?|Accepté|Acceptée|Refusé|Refusée|Invitation acceptée|Invitation refusée|Invitation mise à jour|Événement annulé|Annulé)\s?:|(?:Invitation|Updated)\s?:(?=[^\n]*(?: @ | - \S+ \d{1,2} \S+ \d{4})))/i;
+/**
+ * A LINE THAT IS SOMETHING THAT HAPPENED, not a message from them: a meeting cancelled or moved on their calendar, an
+ * invitation answered by mail, an invitation accepted on LinkedIn. Nobody owes it an answer.
+ */
+export const isNotice = (t: { channel: Channel; outcome: string; note?: string | null }): boolean =>
+  t.outcome === "replied" &&
+  (t.channel === "meeting" || (t.channel === "email" && NOTICE.test(t.note ?? "")) || (t.channel === "linkedin" && (t.note ?? "").startsWith("Accepted your invitation")));
+
+/** Said in a WhatsApp group, in any of the ways a line has named it: it was not said to us alone. */
+export const inGroup = (t: { channel: Channel; note?: string | null }): boolean =>
+  t.channel === "whatsapp" && /^\[group |\((?:[^()"”]*, )?group [^"”]*\)$|\bwrote in the group /.test(t.note ?? "");
+
+/** One part of a refusal, accents and punctuation gone. */
+const REFUSAL = /^(?:(?:and |but )?(?:no|nope|non|no thanks?|no thank you|non merci|not interested|not for me|(?:i m|i am|we re|we are) not interested|(?:non )?pas interesse(?:e|s|es)?|(?:je ne suis|je suis|nous ne sommes) pas interesse(?:e|s|es)?|(?:ca )?(?:ne )?m interesse pas|stop|unsubscribe(?: me)?|remove me(?: from (?:your|the|this) (?:mailing )?list)?|(?:me )?(?:desabonnez|desinscrivez)(?: moi)?|desinscription))(?: thanks| thank you| merci(?: beaucoup)?| sorry| for me)?$/;
+/** What may stand around a refusal without making it anything else. */
+const POLITE = /^(?:(?:hi|hello|hey|bonjour|salut)(?: \p{L}+)?|thanks?|thank you(?: very much)?|thanks anyway|merci(?: beaucoup| a vous| quand meme)?|sorry|desolee?|bonne (?:journee|soiree|continuation)|belle journee|good luck)$/u;
+/** A sign-off: what follows it is a signature. */
+const SIGNOFF = /^(?:best(?: regards)?|kind regards|regards|cheers|cordialement|bien a vous|sent from my .*|envoye de mon .*)$/;
+
+/**
+ * THE MESSAGE IS A PLAIN NO, the whole of it once the quoted history and the signature are gone: "no", "non merci",
+ * "not interested", "stop". Anything more ("No problem, Tuesday", "No, but call me in March") is not: it is answered.
+ */
+export function isRefusal(note: string): boolean {
+  const said = unquoted(saidIn(note).replace(/^\[group [^\]]*\]\s*/, "").replace(/^(?:WhatsApp|Email|E-mail|LinkedIn)\s?:\s*/i, ""));
+  // A signature under its "-- " line, or a name alone after a blank line.
+  const body = said.split(/^-- ?$| -- /m)[0]!.replace(/\n\s*\n\s*\p{Lu}[\p{L}'.-]*(?: \p{Lu}[\p{L}'.-]*){0,3}\s*$/u, "");
+  // Cut short, it is not the whole message.
+  if (/…$|\.{3}$/.test(body.trim())) return false;
+  let refused = false;
+  for (const part of body.split(/[.!?;,\n]+| [-–—] /)) {
+    const words = part.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!words) continue;
+    if (REFUSAL.test(words)) refused = true;
+    else if (refused && SIGNOFF.test(words)) return true;
+    else if (!POLITE.test(words) && !SIGNOFF.test(words)) return false;
+  }
+  return refused;
+}
 
 /** A mail as a collector writes it, `Subject "<subject>": "<its first words>"; mailbox <ours>`: the words, else the subject. Null for any other note. */
 function mailSaid(note: string): string | null {
-  const mail = /^Subject "(.*?)"(?:: (".*?"))?(?:; mailbox \S+)?$/s.exec(note);
+  // The kit writes the words in quote marks, a campaign's push without them.
+  const mail = /^Subject "(.*?)"(?:: (.*?))?(?:; mailbox \S+)?$/s.exec(note);
   return mail ? (mail[2] ?? mail[1]!) : null;
 }
 
@@ -268,12 +328,6 @@ const unquoted = (said: string): string => /^["“](.+)["”]$/s.exec(said)?.[1]
 const lowerFirst = (s: string) => s.slice(0, 1).toLowerCase() + s.slice(1);
 
 /**
- * A thing done in the voice of a person's page: who did what to whom, by their first name ("You called Maya", "Maya
- * wrote on WhatsApp", "Maya filled the demo form"), and what was said, word for word, as its own quote. `from` is
- * whose act it was (`them` or `us`); the quote is the note's first sentence, without the head a channel wrote before it,
- * and `quoted` says whether it is somebody's own words (a message) or a fact (a call's note, a proposal, a tool's record).
- */
-/**
  * Their own answer, in their words: what "They said" keeps. A reply always; a yes or a no only when its note is their
  * words, not our own note of how it ended ("Closed: …", "Parked: …").
  */
@@ -284,6 +338,12 @@ export function saidByThem(t: { channel: Channel; outcome: string; note: string 
   return quotable && !!t.note && !SAID_HEAD.test(firstSentence(t.note));
 }
 
+/**
+ * A thing done in the voice of a person's page: who did what to whom, by their first name ("You called Maya", "Maya
+ * wrote on WhatsApp", "Maya filled the demo form"), and what was said, word for word, as its own quote. `from` is
+ * whose act it was (`them` or `us`); the quote is the note's first sentence, without the head a channel wrote before it,
+ * and `quoted` says whether it is somebody's own words (a message) or a fact (a call's note, a proposal, a tool's record).
+ */
 export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | null | undefined }, first: string, from: "us" | "them" | "product"): { act: string; quote: string | null; quoted: boolean } {
   const said = t.note ? firstSentence(saidIn(t.note)) : "";
   const head = SAID_HEAD.exec(said);

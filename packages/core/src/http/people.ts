@@ -101,7 +101,7 @@ export async function peopleAct(cookie: string | null, a: PeopleAction, d: Db = 
   } else {
     const move = (MOVES as Record<string, (typeof MOVES)[Move]>)[a.to];
     if (!move) return { ok: false, message: "Pick a stage." };
-    if (!["email", "call", "linkedin", "whatsapp", "meeting"].includes(a.channel)) return { ok: false, message: "Pick where it happened." };
+    if (!["email", "call", "linkedin", "whatsapp", "meeting", "chat"].includes(a.channel)) return { ok: false, message: "Pick where it happened." };
     args = async (person) => ({ person, done: { channel: a.channel as "email", outcome: move.outcome }, by: "human" });
     done = (count) => `${people(count)} moved to ${move.title}: one line each, signed by you.`;
   }

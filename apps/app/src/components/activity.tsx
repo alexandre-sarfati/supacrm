@@ -16,7 +16,6 @@ const WAYS_SHOWN = 6;
 
 function Row({ l, time, cur, open }: { l: ActivityLine; time: string; cur: string | null; open: (key: string) => string }) {
   const mark = lineMark(l.tool, l.channel);
-  const said = l.quoted ? l.quote : null;
   return (
     <li>
       <OpenLink href={open(l.key)} current={cur === l.key} className="act-row">
@@ -24,7 +23,7 @@ function Row({ l, time, cur, open }: { l: ActivityLine; time: string; cur: strin
         <span className="act-who"><Avatar name={l.name} size={22} src={l.avatar && safeHref(l.avatar)} /><b className="truncate">{l.name}</b></span>
         <span className="act-line">
           <Mark way={mark} />
-          <span className="truncate"><span data-theirs={l.theirs ? "" : undefined}>{tidyLine(l.act)}</span>{(said ?? l.quote) && <span className="text-ink-2"> · {said ? <q>{tidyLine(said)}</q> : tidyLine(l.quote ?? "")}</span>}</span>
+          <span className="truncate"><span data-theirs={l.theirs ? "" : undefined}>{tidyLine(l.act)}</span>{l.quote && <span className="text-ink-2"> · {l.quoted ? <q>{tidyLine(l.quote)}</q> : tidyLine(l.quote)}</span>}</span>
         </span>
         <span className="act-sub truncate">{tidySub(l.sub)}</span>
         {l.owner ? <Avatar name={l.owner.name} src={l.owner.avatar && safeHref(l.owner.avatar)} size={20} labelled /> : <span />}

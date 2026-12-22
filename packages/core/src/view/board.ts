@@ -2,7 +2,7 @@
  * THE BOARD AS A PAGE DRAWS IT (docs/architecture.md, "The views and the pages"): everything computed, every word chosen, the filters applied. A page
  * (the product's own, or a customer's admin) lays it out and words the dates ("2 days ago") in its reader's day.
  */
-import { brokenOf, dayList } from "../book/ask.ts";
+import { brokenOf, dueOf } from "../book/ask.ts";
 import { readBook, whollyPersonal } from "../book/people.ts";
 import type { Book } from "../book/people.ts";
 import type { Store } from "@gtmsync/db";
@@ -89,6 +89,12 @@ const SEARCH_MAX = 30;
 export const among = <T extends string>(list: readonly T[], value: string | null): T | null => (list as readonly string[]).includes(value ?? "") ? (value as T) : null;
 
 /** The filters of an address; anything else in it is dropped. */
+/** `shown=`: the rows drawn, a whole number of pages, `most` of them at most. */
+export function shownOf(params: URLSearchParams, page: number, most: number): number {
+  const shown = Number(params.get("shown"));
+  return Number.isInteger(shown) && shown > page ? Math.min(Math.ceil(shown / page), most) * page : page;
+}
+
 export function boardQuery(params: URLSearchParams): BoardQuery {
   const owner = params.get("owner") ?? "";
   return {
@@ -197,9 +203,8 @@ async function boardViewOf(store: Store, cfg: Config, asked: BoardQuery, now: Da
   const all = cardsOf(book, now).filter((c) => !book.support.has(c.row.key) && !whollyPersonal(book.people.extra.get(c.row.key)?.personal));
   const kept = keep(all, q);
   const board = boardOf(kept);
-  // "Today" and "late" are the to-do's own (`dayList`): what is past an owner's daily cap, or due another day, is later.
-  const day = new Map(dayList(book, cfg, now, cfg.actor).people.map((p) => [p.r.key, p.group]));
-  const isDue = (c: BoardCard, group: number) => !isEnd(c.column) && c.next !== null && day.get(c.row.key) === group;
+  const due = dueOf(book, cfg, now);
+  const isDue = (c: BoardCard, group: 0 | 1) => due.get(c.row.key) === group;
   const later = new Set(kept.filter((c) => c.next && !isDue(c, 0) && !isDue(c, 1)).map((c) => c.row.key));
 
   const words = vocabularyOf(cfg, rows.some((r) => r.stage !== "cold"));

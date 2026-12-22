@@ -125,8 +125,7 @@ async function main(args = process.argv.slice(2)) {
 	}
 	if (mode !== "text" || !ref || !brief) { console.error("usage: node kit/rehearse.cjs score <call id | answer.json> [--brief F] | text <person> --brief F [--reps 3] [--only id,id]"); process.exit(2); }
 	const reps = Number(opt("reps") ?? 3);
-	const person = crm.unfence(JSON.stringify(await crm.askPerson(ref)));
-	const p = JSON.parse(person);
+	const p = crm.unfenceAll(await crm.askPerson(ref));
 	const card = (names.instance().cards ?? []).find(c => c.id === p.buyer?.persona?.value);
 	if (!card) { console.error(`no card for ${ref}'s persona`); process.exit(4); }
 	const lang = String(p.identity?.language ?? "fr").slice(0, 2);

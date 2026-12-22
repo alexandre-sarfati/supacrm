@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { transaction } from "./pool.ts";
 import type { Db } from "./pool.ts";
 import { seal, unseal } from "./secrets.ts";
 
@@ -16,9 +17,8 @@ export type Workspace = { id: string; slug: string; name: string; config: Record
 export type Caller = { workspace: string; member: string | null };
 
 export async function createWorkspace(d: Db, w: { slug: string; name: string; config: Record<string, unknown>; members: Member[] }): Promise<string> {
-  const held = await d.pool.query<{ id: string }>("SELECT id FROM workspace WHERE slug=$1", [w.slug]);
-  const id = held.rows[0]?.id ?? `w_${randomBytes(8).toString("hex")}`;
-  await d.pool.query("INSERT INTO workspace(id,slug,name,config,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET name=excluded.name, config=excluded.config", [id, w.slug, w.name, JSON.stringify(w.config), now()]);
+  const made = await d.pool.query<{ id: string }>("INSERT INTO workspace(id,slug,name,config,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(slug) DO UPDATE SET name=excluded.name, config=excluded.config RETURNING id", [`w_${randomBytes(8).toString("hex")}`, w.slug, w.name, JSON.stringify(w.config), now()]);
+  const id = made.rows[0]!.id;
   for (const [i, m] of w.members.entries()) {
     await d.pool.query("INSERT INTO member(workspace_id,key,name,emails,avatar,position,role) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(workspace_id,key) DO UPDATE SET name=excluded.name, emails=excluded.emails, avatar=excluded.avatar, position=excluded.position", [id, m.key, m.name, m.emails.map((e) => e.toLowerCase()), m.avatar, i, m.role ?? "member"]);
   }
@@ -37,23 +37,12 @@ export async function createWorkspace(d: Db, w: { slug: string; name: string; co
  */
 export async function openWorkspace(d: Db, w: { slug: string; name: string; config: Record<string, unknown>; owner: { key: string; name: string; email: string } }): Promise<string | null> {
   const id = `w_${randomBytes(8).toString("hex")}`;
-  const c = await d.pool.connect();
-  try {
-    await c.query("BEGIN");
+  return transaction(d, async (c) => {
     const made = await c.query("INSERT INTO workspace(id,slug,name,config,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(slug) DO NOTHING", [id, w.slug, w.name, JSON.stringify(w.config), now()]);
-    if (made.rowCount !== 1) {
-      await c.query("ROLLBACK");
-      return null;
-    }
+    if (made.rowCount !== 1) return null;
     await c.query("INSERT INTO member(workspace_id,key,name,emails,avatar,position,role) VALUES($1,$2,$3,$4,NULL,0,'owner')", [id, w.owner.key, w.owner.name, [w.owner.email.toLowerCase()]]);
-    await c.query("COMMIT");
     return id;
-  } catch (err) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw err;
-  } finally {
-    c.release();
-  }
+  });
 }
 
 export async function workspace(d: Db, idOrSlug: string): Promise<Workspace | null> {
@@ -141,28 +130,17 @@ export async function slugFree(d: Db, slug: string): Promise<boolean> {
  * going back to an old name of its own takes it out of the aliases. False when another workspace holds it.
  */
 export async function changeSlug(d: Db, workspaceId: string, slug: string): Promise<boolean> {
-  const c = await d.pool.connect();
-  try {
-    await c.query("BEGIN");
+  return transaction(d, async (c) => {
     const held = (await c.query<{ slug: string }>("SELECT slug FROM workspace WHERE id=$1 FOR UPDATE", [workspaceId])).rows[0];
     const other = await c.query("SELECT 1 FROM workspace WHERE slug=$1 AND id<>$2 UNION ALL SELECT 1 FROM workspace_alias WHERE slug=$1 AND workspace_id<>$2", [slug, workspaceId]);
-    if (!held || other.rowCount) {
-      await c.query("ROLLBACK");
-      return false;
-    }
+    if (!held || other.rowCount) return false;
     if (held.slug !== slug) {
       await c.query("DELETE FROM workspace_alias WHERE slug=$1", [slug]);
       await c.query("INSERT INTO workspace_alias(slug,workspace_id,created_at) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING", [held.slug, workspaceId, now()]);
       await c.query("UPDATE workspace SET slug=$2 WHERE id=$1", [workspaceId, slug]);
     }
-    await c.query("COMMIT");
     return true;
-  } catch (err) {
-    await c.query("ROLLBACK").catch(() => {});
-    throw err;
-  } finally {
-    c.release();
-  }
+  });
 }
 
 /** A member's name as the board and the lines show it. */

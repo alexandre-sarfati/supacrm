@@ -25,13 +25,33 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                        "channels": the channels any tool pushes to, the payloads that wait for a mapping, who waits to be confirmed.
                        "payments": who paid in the last 31 days: who, when, how much. "Who paid this week?" is this call.
 - ${ask} {person}      one person: identity, every id and where it was seen, money, use, signals, their reminder, everything done, the support story, brief.
-- ${ask} {sql}         one read-only SELECT over person, alias, record, signal, touch, brief, fact, sync, contact, call, history.
+- ${ask} {sql}         one read-only SELECT over person, alias, record, signal, touch, brief, fact, sync, contact, call, history, list, list_row, persona.
                        A name is record.data->>'name'; a moment is ISO text (at::timestamptz); a line of touch stands when
                        removed = 0 and no other line names it in supersedes. A SELECT that fails answers how the tables read.
 - ${log} {...}         one write about one person: signal, facts, brief, done (one or many), support, correct, next, contact.
 - ${log} {lead}        somebody new, alone: they are added. Nothing else is needed.
 - ${log} {people}      a whole list at once (an attendee list, a CSV's rows): up to 500 a call, alone or with one signal for all.
                        Somebody already in the book is left as they are and counted; a longer list goes in several calls.
+- ${log} {people, list} people to write to LATER (prospects): they go on the named list, beside the book, on no board. Each may carry
+                       a \`persona\`. The answer counts who a campaign already wrote to and who the book already holds. They enter
+                       the book by themselves when they answer or sign up. ${ask} {sql} over list and list_row reads them.
+                       The list page reads these \`facts\`, all optional: headline, about (their own LinkedIn text), sells,
+                       sells_to, why (why on the list), mindset, quote, quote_day, quote_link, opening, channel (email |
+                       linkedin), group (A first | B | C), rank, email_check (verified | unsure | none), size, industry, site,
+                       founded, offer, finds_clients, aside (why set aside), checked_at, from (where found), source (the post
+                       author or search that found them), fit (0-10), doubt, quote_kind (clients | trade), themes (ids, comma
+                       separated), audit (RIGHT | MOVE | DOUBT | WRONG, a second reading), audit_reason, audited_at; when they
+                       wrote to us: answer (their words), answer_day, asks (what they want, one line), owes (\`us\` while they
+                       wait for us, else \`them\`), draft (a reply to send by hand), hold (optional: one sentence on what must be settled
+                       before that draft goes, e.g. "Ask Sam if this call took place"; while it is said the draft cannot
+                       be copied; \`""\` lifts it); phone, talks_about (list), triggers ([{what,
+                       day, link}]: dated reasons to write now), quality (0-100: how complete and fresh the facts are) with
+                       missing (comma separated), second_line, ps, li_note (a LinkedIn invitation note), buyers (people who could
+                       buy from them, "Name, title, company, url | …"); \`city\` beside.
+                       \`state: "skipped"\` sets a person aside (with \`facts.aside\`), \`"ready"\` puts them back; a person
+                       already written to keeps their state.
+- ${log} {personas}    persona cards [{id, name, data}], up to 20, alone: each replaces the whole card (the Personas page; SQL:
+                       persona.data is the card). Keys of data are in the tool's own description.
 - signal kinds         any snake_case kind is kept (payment, github_star, webinar_attended, ticket_opened).
                        A payment: {kind: "payment", amount: 490, currency: "EUR"} (at and source are optional: now, by hand).
 

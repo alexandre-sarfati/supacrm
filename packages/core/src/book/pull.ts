@@ -35,6 +35,10 @@ async function write(store: Store, cfg: Config, source: SourceConfig, name: stri
       out.people++;
       for (const s of signals) if (await store.saveSignal({ ...s, person, source: name }, actor, nowIso)) out.signals++;
     }
+    if (pulled.lists) {
+      for (const l of pulled.lists.lists) await store.saveList(l, nowIso);
+      await store.saveListRows(pulled.lists.rows, nowIso);
+    }
     if (pulled.calls?.length) for (const c of await takeCalls(store, cfg, name, pulled.calls, now, typeof source.owner === "string" ? source.owner : undefined)) out.people += c.people.length;
     if (pulled.cursor !== null) await store.setMeta(`cursor:${name}`, pulled.cursor);
   });
@@ -63,5 +67,7 @@ export async function pullAll(store: Store, cfg: Config, now: Date, env: Record<
       reports.push({ name, people: 0, ms: Date.now() - t0, error: String((err as Error).message ?? err) });
     }
   }
+  // Whoever signed up, wrote or was added since is linked to the lists they are on.
+  await store.settleLists(now.toISOString());
   return reports;
 }

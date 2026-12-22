@@ -91,7 +91,7 @@ describe("Continue with Google", () => {
 
     // The same token again, without the page's nonce: nobody.
     const replay = await call("/login/google", { method: "POST", body: new URLSearchParams({ credential: googleToken({ nonce: "x", email: mine }) }) });
-    assert.match(replay.headers.get("location")!, /^\/login\?next=%2Fpipeline&error=google$/);
+    assert.match(replay.headers.get("location")!, /^\/login\?next=%2Ftoday&error=google$/);
 
     // Signed out, and a member who left is signed out with their session.
     const out = await call("/sign-out", { method: "POST", body: new URLSearchParams({ next: "/view/board" }) });
@@ -125,7 +125,7 @@ describe("Continue with Google", () => {
       assert.equal((await call("/view/board", { cookie: cookieIn(made, SESSION)! })).status, 200, "an empty board");
       await call("/login/create", { method: "POST", body: new URLSearchParams({ ticket, team: "Again", slug: `${slug}-2` }) });
       assert.equal((await membersOfEmail(d, stranger)).length, 1, "a second click makes nothing more");
-      assert.equal((await call("/login/create", { method: "POST", body: new URLSearchParams({ ticket: `${ticket}x`, team: "X", slug: `${slug}-3` }) })).headers.get("location"), "/login?next=%2Fpipeline&error=expired");
+      assert.equal((await call("/login/create", { method: "POST", body: new URLSearchParams({ ticket: `${ticket}x`, team: "X", slug: `${slug}-3` }) })).headers.get("location"), "/login?next=%2Ftoday&error=expired");
     } finally {
       delete process.env[SIGNUP];
     }

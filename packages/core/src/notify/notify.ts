@@ -16,7 +16,7 @@ import type { Store } from "@gtmsync/db";
 import { notifyOn } from "../config.ts";
 import type { Config } from "../config.ts";
 import { cardsOf } from "../view/board.ts";
-import { needsDecision, proposalAmount, proposalOf } from "@gtmsync/rules";
+import { dayIn, needsDecision, proposalAmount, proposalOf } from "@gtmsync/rules";
 import type { Standing, SupportCase } from "@gtmsync/rules";
 import { DONE_CLAIMS, doneEvent, donePost, doneToTell, eveningPost, isWorkingHour, morningPost, NEWS_MS, signalPost, signalsToTell, supportPost } from "./posts.ts";
 import type { DoneWritten, FreshSignal, SupportTold } from "./posts.ts";
@@ -62,7 +62,6 @@ async function claim(store: Store, what: string, nowIso: string): Promise<boolea
 }
 const release = (store: Store, what: string): Promise<void> => store.dropMeta(`told:${what}`);
 
-const day = (d: Date, timeZone: string) => d.toLocaleDateString("en-CA", { timeZone });
 
 type NotifyReport = { signals: number; done: number; support: number; morning: boolean; evening: boolean };
 
@@ -113,20 +112,20 @@ export async function notify(store: Store, cfg: Config, now: Date, post: Post, b
     }
   }
   // Things done first: a reply logged with its signal is told as the line a founder wrote, once.
-  out.done = await tell(doneToTell(written, now), (d) => DONE_CLAIMS[doneEvent(d)!].map((c) => `${c}:${d.key}:${day(d.at, tz)}`), (told) => donePost(origin, told, standings, language));
-  out.signals = await tell(signalsToTell(book.rulebook, fresh, now), (s) => [`${s.kind}:${s.key}:${day(s.at, tz)}`], (told) => signalPost(book.rulebook, origin, told, standings, language));
+  out.done = await tell(doneToTell(written, now), (d) => DONE_CLAIMS[doneEvent(d)!].map((c) => `${c}:${d.key}:${dayIn(d.at, tz)}`), (told) => donePost(origin, told, standings, language));
+  out.signals = await tell(signalsToTell(book.rulebook, fresh, now), (s) => [`${s.kind}:${s.key}:${dayIn(s.at, tz)}`], (told) => signalPost(book.rulebook, origin, told, standings, language));
 
   const asking = [...book.support.values()].filter((c) => c.proof.verified && rows.has(c.key));
   const told = (c: SupportCase): SupportTold => ({ ...who(c.key), asked: c.request.asked, severity: c.request.severity, kind: c.request.kind, decide: needsDecision(c.request), since: c.request.since, hoursWaiting: c.hoursWaiting, late: c.late });
   const opened = asking.filter((c) => !c.late && c.request.since.getTime() >= since);
   // Late is told while its claim is kept: a request waiting longer than that is not told a third time.
   const late = asking.filter((c) => c.late && c.request.movedAt.getTime() >= installed && now.getTime() - c.request.movedAt.getTime() < CLAIM_DAYS * 86_400_000);
-  out.support = await tell(opened, (c) => [`support:${c.key}:${day(c.request.since, tz)}`], (cases) => supportPost(origin, cases.map(told), tz, language));
-  out.support += await tell(late, (c) => [`support_late:${c.key}:${day(c.request.movedAt, tz)}`], (cases) => supportPost(origin, cases.map(told), tz, language));
+  out.support = await tell(opened, (c) => [`support:${c.key}:${dayIn(c.request.since, tz)}`], (cases) => supportPost(origin, cases.map(told), tz, language));
+  out.support += await tell(late, (c) => [`support_late:${c.key}:${dayIn(c.request.movedAt, tz)}`], (cases) => supportPost(origin, cases.map(told), tz, language));
 
   const daily = async (kind: "morning" | "evening", hour: number, build: () => Promise<Message | null>) => {
     if (!isWorkingHour(now, hour, tz)) return false;
-    const key = `${kind}:${day(now, tz)}`;
+    const key = `${kind}:${dayIn(now, tz)}`;
     if (!(await claim(store, key, nowIso))) return false;
     const message = await build();
     if (message && (await post(message, "team"))) return true;

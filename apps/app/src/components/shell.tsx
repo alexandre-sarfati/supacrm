@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { Activity, Eye, KanbanSquare, LifeBuoy, Settings, Users, Waypoints } from "lucide-react";
+import { Activity, Eye, KanbanSquare, LifeBuoy, Settings, Sunrise, Users, Waypoints } from "lucide-react";
 import { count } from "@gtmsync/core/view/words";
 import { embeddedSession, readOnlySession } from "@gtmsync/core/http/settings";
 import { Badge } from "./ui/badge";
@@ -9,6 +9,7 @@ import { Ask, Live, ThemeToggle } from "./command";
 import { CopyLine } from "./settings/copy-line";
 
 const TABS = [
+  { id: "today", title: "Today", icon: Sunrise, keys: "G then D" },
   { id: "pipeline", title: "Pipeline", icon: KanbanSquare, keys: "G then P" },
   { id: "people", title: "People", icon: Users, keys: "G then E" },
   { id: "activity", title: "Activity", icon: Activity, keys: "G then A" },
@@ -34,7 +35,7 @@ export async function AppShell({ tab, children }: { tab: (typeof TABS)[number]["
     <>
       <a href="#page" className="skip">Skip to the page</a>
       <header className="topbar">
-        {!embeddedSession(cookie) && <Link href="/pipeline" aria-label="Home" className="topbar-logo"><Logo /></Link>}
+        {!embeddedSession(cookie) && <Link href="/today" aria-label="Home" className="topbar-logo"><Logo /></Link>}
         <nav aria-label="Tabs" className="topnav">
           {TABS.map((t) => (
             <Link key={t.id} href={`/${t.id}`} aria-current={t.id === tab ? "page" : undefined} title={`${t.title} (${t.keys})`}>

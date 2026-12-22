@@ -11,10 +11,22 @@ import { Store } from "./store.ts";
 // test takes a workspace of its own: what isolates two customers isolates two tests. Every such database keeps the
 // door secret of `book_test`, so the one reader role of the cluster has the same password whichever migrated last.
 let held: Promise<Db> | undefined;
+const baseDb = () => openDb(process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/book_test", 1);
+
+/** One test process at a time: a migration sets the password of the cluster's one reader role, and two at once is "tuple concurrently updated". */
+export async function alone<T>(run: () => Promise<T>): Promise<T> {
+  const base = baseDb();
+  try {
+    await base.pool.query("SELECT pg_advisory_lock(1)"); // held by the pool's one connection, let go when it ends
+    return await run();
+  } finally {
+    await base.pool.end();
+  }
+}
 
 export function testDb(): Promise<Db> {
   return (held ??= (async () => {
-    const base = openDb(process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/book_test", 1);
+    const base = baseDb();
     const name = `book_test_${createHash("sha256").update(STEPS.join("\n")).digest("hex").slice(0, 12)}`;
     let secret: string | null = null;
     try {
@@ -27,8 +39,10 @@ export function testDb(): Promise<Db> {
     const url = new URL(base.url);
     url.pathname = `/${name}`;
     const d = openDb(url.toString());
-    await migrate(d);
-    if (secret && (await d.pool.query("UPDATE door SET secret = $1 WHERE secret <> $1", [secret])).rowCount) await migrate(d);
+    await alone(async () => {
+      await migrate(d);
+      if (secret && (await d.pool.query("UPDATE door SET secret = $1 WHERE secret <> $1", [secret])).rowCount) await migrate(d);
+    });
     return d;
   })());
 }

@@ -1,4 +1,4 @@
-import { ASSISTANTS } from "@/lib/install";
+import { ASSISTANTS, SELF_HOST_MCP, SELF_HOST_TRY } from "@/lib/install";
 import { CHANNEL_PAGES, CHANNELS_HUB, STACK, STACK_VIA, channelPath, channelText, updatedLine } from "@/lib/channel-pages";
 import { GUIDES, guideText } from "@/lib/guides";
 import { GLANCE, RIVAL_LIST, RIVALS, rivalPath, rivalText } from "@/lib/rivals";
@@ -58,6 +58,17 @@ line, and wait until they say they are in. Then check that the tools are listed.
 ### Any other client
 
 Add a remote MCP server with the address ${MCP_URL}, transport Streamable HTTP, OAuth sign-in. Then sign in.
+
+### On the human's own machine (only when they ask to self-host or to try it without an account)
+
+It needs Docker. It starts with ${PRODUCT_NAME} and 37 sample people:
+
+\`\`\`
+${SELF_HOST_TRY}
+\`\`\`
+
+The last line prints a key. The board is on ${SELF_HOST_MCP.replace("/mcp", "/login")}, and the MCP server to add is
+${SELF_HOST_MCP}: its sign-in page takes the same key.
 
 ## What to ask
 

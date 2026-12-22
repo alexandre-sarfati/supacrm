@@ -805,8 +805,13 @@ describe("who decides and what was quoted", () => {
 describe("the book read once", () => {
   it("is read again only once something was written, whoever wrote it", async () => {
     const { store, write } = await book();
-    const first = await readBook(store, cfg, NOW);
-    assert.equal(await readBook(store, cfg, NOW), first, "nothing written: the same book");
+    // The revision is one sequence for the whole database, and the other test files write to it while this one reads.
+    let first, again, before;
+    do {
+      before = await store.revision();
+      [first, again] = [await readBook(store, cfg, NOW), await readBook(store, cfg, NOW)];
+    } while ((await store.revision()) !== before);
+    assert.equal(again, first, "nothing written: the same book");
     await write({ lead: { id: "r-1", email: "rev@acme.fr" }, signal: { source: "map", kind: "public_post", at: "2026-12-01T08:00:00Z" } });
     const second = await readBook(store, cfg, NOW);
     assert.notEqual(second, first);

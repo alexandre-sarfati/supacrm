@@ -1,5 +1,9 @@
 # supacrm
 
+[![Release](https://img.shields.io/github/v/release/alexandre-sarfati/supacrm)](https://github.com/alexandre-sarfati/supacrm/releases)
+[![CI](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml/badge.svg)](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
+
 **The CRM that fills itself. Just ask your AI.**
 
 supacrm is an open-source CRM that your AI assistant reads and writes over MCP: one Postgres, one row per person,
@@ -10,19 +14,38 @@ two tools. Give your assistant a memory for people. You don't open a CRM. You as
 *"I just called Sara, she wants a proposal, remind me today." One `supacrm_log` call, and the board
 moves by itself. Invented people, the demo workspace of the quick start below.*
 
-| | |
-|---|---|
-| **Hosted, free** | paste `set up supacrm - https://supacrm.ai/llms.txt` in a new chat with your assistant, or sign in at https://app.supacrm.ai |
-| **Self-host** | Node, pnpm and one Postgres; [one `docker compose up`](#try-it-with-docker), or [from source in about a minute](#self-host-in-a-minute) |
-| **Connect** | `https://mcp.supacrm.ai/mcp` (Streamable HTTP, OAuth 2.1): [copy-paste configs](#connect-an-assistant-mcp) |
-| **License** | server and packages AGPL-3.0, the local kit MIT: [what that means](#license) |
+**Try it on 37 invented people.** It needs Docker and nothing else, no account:
+
+```bash
+git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
+docker compose up -d --wait                                  # the first build takes a few minutes
+docker compose exec supacrm pnpm -s cli key demo alexandre   # your key, shown once
+```
+
+Open http://localhost:3405/login and type the key. Then let your assistant in, here Claude Code:
+
+```bash
+claude mcp add --transport http supacrm http://localhost:3405/mcp
+```
+
+Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Ask: *"Who is Sara, and what did she say last?"*
+
+**Or use it hosted, free.** Paste this in a new chat with your assistant:
+
+```
+set up supacrm - https://supacrm.ai/llms.txt
+```
+
+[Docs](https://supacrm.ai/docs) · [Every assistant](#connect-an-assistant-mcp) · [More on Docker](#try-it-with-docker) ·
+[From source](#self-host-in-a-minute) · [License: AGPL-3.0, the local kit MIT](#license)
 
 - **"Brief me on Maya before my 3pm."** Who she is, what she said, what you promised. Every line says where it
   came from.
 - **"I just met Tomás from Norte Labs. He wants the annual plan."** Remembered: dated, signed with your name, on
   the right person.
 - **Every channel feeds it.** Anything with an MCP or a webhook plugs in: mail, chat, calls, bookings, forms,
-  payments, support. Each event lands on the person it's about. Nobody types a thing.
+  payments, support. Each event lands on the person it's about. Gmail and WhatsApp are read by a small helper on your
+  Mac; other tools send a webhook, and somebody new waits for your yes.
 - **One person stays one person.** Her work email, her WhatsApp number and her LinkedIn profile are one row. Matched
   on exact ids, never on a name alone. When it is not sure, it asks.
 - **It remembers. It never sends.** A message leaves only from your own accounts, after your yes.
@@ -38,7 +61,8 @@ Paste this in a new chat with your assistant:
 set up supacrm - https://supacrm.ai/llms.txt
 ```
 
-It adds supacrm, you sign in with Google or an email link, and your workspace is ready. Or sign in first at
+A coding agent (Claude Code, Codex, Cursor) adds supacrm itself. Claude and ChatGPT tell you the clicks only you can
+make. Then you sign in with Google or an email link, and your workspace is ready. Or sign in first at
 **https://app.supacrm.ai**. The hosted app is free today, for you and your team (fair use: one workspace per team,
 up to 25 members). Self-hosting stays free.
 
@@ -64,10 +88,15 @@ The exact steps for Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code and Win
 `set up supacrm - https://supacrm.ai/llms.txt` in a new chat and your assistant does it.
 
 Two clients the docs do not list. Claude Desktop by its config file (it starts servers as commands, so the address
-goes through `mcp-remote`), then OMP in `~/.omp/agent/mcp.json`:
+goes through `mcp-remote`):
 
 ```json
 { "mcpServers": { "supacrm": { "command": "npx", "args": ["-y", "mcp-remote", "https://mcp.supacrm.ai/mcp"] } } }
+```
+
+OMP, in `~/.omp/agent/mcp.json`:
+
+```json
 { "mcpServers": { "supacrm": { "type": "http", "url": "https://mcp.supacrm.ai/mcp" } } }
 ```
 
@@ -95,13 +124,14 @@ of story dated back from today).
 
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
-docker compose up -d                                       # the first build takes a few minutes
+docker compose up -d --wait                                  # the first build takes a few minutes
 docker compose exec supacrm pnpm -s cli key demo alexandre   # a personal key, shown once
 ```
 
 The board is on `http://localhost:3405/login` (type the key) and the two tools on `http://localhost:3405/mcp`
 (`Authorization: Bearer <key>`; [check it from a terminal](#check-it-from-a-terminal)). The data lives in the named volume `book`; `docker compose down -v` removes it all.
-A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d`. Anywhere but a laptop, set your own
+A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d --wait`. Both ports answer on this
+machine only: put a proxy with TLS in front to serve other people. Anywhere but a laptop, set your own
 `SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
 
 The same image is published on every push to main, for a Postgres 15+ you already run (each start applies the schema
@@ -131,7 +161,7 @@ You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
 pnpm install
-docker compose up -d postgres                   # Postgres on localhost:5432, with the database `book`
+docker compose up -d --wait postgres            # Postgres on localhost:5432, with the database `book`
 cp .env.example .env                            # DATABASE_URL and SECRETS_KEY; `pnpm cli` and `pnpm dev` read it
 pnpm cli migrate
 pnpm cli workspace demo --from instances/demo   # an invented workspace, two members
@@ -153,7 +183,7 @@ is most of the minute.
 - **A Postgres of your own instead of Docker's:** skip the `docker compose` line and run `pnpm db:local` (it makes
   the database `book`; another port is `PGPORT=5433 pnpm db:local`). It prints a `DATABASE_URL=…` line: put it in
   `.env` in place of the one there, which names the user `postgres` of the Docker image.
-- **Port 5432 already taken:** `PG_PORT=5439 docker compose up -d postgres`, and the same port in `.env`.
+- **Port 5432 already taken:** `PG_PORT=5439 docker compose up -d --wait postgres`, and the same port in `.env`.
 - **A command that fails** says in one line what is missing (no Postgres at that address, no such user or database,
   `migrate` not run yet) and the `DATABASE_URL` it read.
 

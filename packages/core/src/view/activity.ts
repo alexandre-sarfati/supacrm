@@ -8,7 +8,7 @@ import type { Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { namedBy } from "@gtmsync/rules";
 import type { Touch } from "@gtmsync/rules";
-import { nameOf, ownerKeyOf, ownerView } from "./board.ts";
+import { nameOf, ownerKeyOf, ownerView, shownOf } from "./board.ts";
 import type { OwnerView } from "./board.ts";
 import { doneOf, doorsOf, lastOf, subOf, toolOf } from "./book.ts";
 import type { LastView } from "./book.ts";
@@ -41,8 +41,7 @@ export type ActivityView = {
 export function activityQuery(params: URLSearchParams): ActivityQuery {
   const way = params.get("way") ?? "";
   const by = params.get("by") ?? "";
-  const shown = Number(params.get("shown"));
-  return { way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null, by: /^[a-z0-9_-]{1,40}$/.test(by) ? by : null, theirs: params.get("theirs") === "1", q: (params.get("q") ?? "").trim().slice(0, 100), shown: Number.isInteger(shown) && shown > ACTIVITY_PAGE ? Math.min(Math.ceil(shown / ACTIVITY_PAGE), 100) * ACTIVITY_PAGE : ACTIVITY_PAGE };
+  return { way: /^[a-z0-9-]{1,40}$/.test(way) ? way : null, by: /^[a-z0-9_-]{1,40}$/.test(by) ? by : null, theirs: params.get("theirs") === "1", q: (params.get("q") ?? "").trim().slice(0, 100), shown: shownOf(params, ACTIVITY_PAGE, 100) };
 }
 
 /** The view as a page reads it: no tool's own id in any text. */

@@ -4,7 +4,7 @@
  *
  *   POST /mcp                       the two tools (Streamable HTTP, stateless): a member's personal key or an OAuth token
  *   /.well-known/oauth-*, /oauth/*  how an assistant signs a member in by itself (`oauth.ts`)
- *   GET /view/board, /view/support, /view/people(.csv), /view/activity, /view/person     the view models: a member, or a workspace's read key
+ *   GET /view/board, /view/support, /view/people(.csv), /view/lists(.csv), /view/activity, /view/person     the view models: a member, or a workspace's read key
  *   GET /, /open                    to the board (`/pipeline`, a Next page that draws `screen`); `/open?token=` makes a key the session first
  *   /login, /login/*, POST /sign-out   a browser's session: Continue with Google, or a key typed once (`login.ts`)
  *   GET /health                     up or down (503): the database, its schema against this code, Redis, the mail's settings (`watch.ts`); with a key, the workspace's whole health document
@@ -20,7 +20,7 @@
  * and a browser signed in with one read the views and the board, never the tools. Whoever calls, the `Store` is made
  * for their workspace and nothing else is reachable from it.
  */
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { asset, db, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
@@ -29,7 +29,7 @@ import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
 import { readDetail } from "../connectors/feed.ts";
 import { filterOf, instantlyPush, ownerOfMailbox } from "../connectors/instantly.ts";
-import { signedBy } from "../connectors/signed.ts";
+import { same, signedBy } from "../connectors/signed.ts";
 import { wordsOf } from "../connectors/types.ts";
 import type { PushedCall } from "../connectors/calls.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -50,7 +50,13 @@ import { failed } from "./errors.ts";
 import { digest, up, watch } from "./watch.ts";
 import { boardQuery, boardView } from "../view/board.ts";
 import { readBook } from "../book/people.ts";
+import { listsCsv, listsQuery, listsView } from "../view/lists.ts";
+import type { ListsQuery, ListsView } from "../view/lists.ts";
+import { personasView } from "../view/personas.ts";
+import type { PersonasView } from "../view/personas.ts";
 import { bookCsv, bookQuery, bookRows, bookView } from "../view/book.ts";
+import { todayView } from "../view/today.ts";
+import type { TodayView } from "../view/today.ts";
 import { activityQuery, activityView } from "../view/activity.ts";
 import type { ActivityQuery, ActivityView } from "../view/activity.ts";
 import type { BookQuery, BookRow, BookView } from "../view/book.ts";
@@ -88,8 +94,6 @@ const shut = () => new Response(JSON.stringify({ error: "unauthorized", message:
 /** What a tool that signs the Standard Webhooks way sends beside the body. */
 const signatureOf = (req: Request) => ({ id: req.headers.get("webhook-id"), timestamp: req.headers.get("webhook-timestamp"), signature: req.headers.get("webhook-signature") });
 const bearerOf = (req: Request) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
-/** Whether two secrets are the same, compared in constant time whatever their lengths. */
-const same = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
 async function callerOf(d: Db, req: Request): Promise<Caller | null> {
   const token = bearerOf(req);
@@ -153,7 +157,10 @@ const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
   });
 };
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
+const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
+const readPersonas = (c: Ctx, id: string | null, now: Date) => lastGood(c.store.workspace, `personas:3:${id ?? ""}`, BOARD_FRESH_S, () => personasView(c.store, id, c.cfg.timezone));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
+const readToday = (c: Ctx, owner: string | null, now: Date) => lastGood(c.store.workspace, `today:1:${owner ?? ""}`, BOARD_FRESH_S, () => todayView(c.store, c.cfg, { owner }, now));
 const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:3:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
 
 /**
@@ -164,10 +171,13 @@ const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.w
 type Screen =
   | { redirect: string }
   | { tab: "pipeline"; board: BoardView; /** What the list knows of each person on the board, by key: a card's ring, logos and last line. */ rows: Record<string, BookRow>; person: PersonView | null; q: PageQuery; me: string | null }
-  | { tab: "people"; book: BookView; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
+  | { tab: "people"; book: BookView; /** A list, a campaign or a persona is held: the page links to them. */ lists: boolean; person: PersonView | null; p: string | null; /** The member looking, and whether they may change anything (a read key's browser may not). */ me: string | null }
+  | { tab: "people/lists"; lists: ListsView; person: PersonView | null; p: string | null; me: string | null }
+  | { tab: "people/personas"; personas: PersonasView; person: PersonView | null; p: string | null; me: string | null }
   | { tab: "support"; support: SupportView; person: PersonView | null; p: string | null; me: string | null }
-  | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null; me: string | null };
-export async function screen(tab: "pipeline" | "people" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
+  | { tab: "activity"; activity: ActivityView; person: PersonView | null; p: string | null; me: string | null }
+  | { tab: "today"; today: TodayView; person: PersonView | null; p: string | null; me: string | null; /** Whose list is shown, as the address says; null for everybody's. */ owner: string | null };
+export async function screen(tab: "today" | "pipeline" | "people" | "people/lists" | "people/personas" | "support" | "activity", params: URLSearchParams, cookie: string | null, d: Db = db(), now = new Date()): Promise<Screen> {
   const rest = new URLSearchParams(params);
   const token = rest.get("token");
   rest.delete("token");
@@ -177,6 +187,11 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
   if (!c) return { redirect: loginAt(here) };
   const p = params.get("p") || null;
   const person = p ? readPerson(c, p, now) : null;
+  if (tab === "today") {
+    const owner = params.get("owner");
+    const [today, open] = await Promise.all([readToday(c, owner, now), person]);
+    return { tab, today, person: open, p, me: c.who.member, owner };
+  }
   if (tab === "activity") {
     const [activity, open] = await Promise.all([readActivity(c, activityQuery(params), now), person]);
     return { tab, activity, person: open, p, me: c.who.member };
@@ -185,9 +200,17 @@ export async function screen(tab: "pipeline" | "people" | "support" | "activity"
     const [support, open] = await Promise.all([readSupport(c, now), person]);
     return { tab, support, person: open, p, me: c.who.member };
   }
+  if (tab === "people/lists") {
+    const [lists, open] = await Promise.all([readLists(c, listsQuery(params), now), person]);
+    return { tab, lists, person: open, p, me: c.who.member };
+  }
+  if (tab === "people/personas") {
+    const [personas, open] = await Promise.all([readPersonas(c, params.get("id"), now), person]);
+    return { tab, personas, person: open, p, me: c.who.member };
+  }
   if (tab === "people") {
-    const [book, open] = await Promise.all([readBookList(c, bookQuery(params), now), person]);
-    return { tab, book, person: open, p, me: c.who.member };
+    const [book, held, cards, open] = await Promise.all([readBookList(c, bookQuery(params), now), c.store.lists(), c.store.personas(), person]);
+    return { tab, book, lists: held.length > 0 || cards.length > 0, person: open, p, me: c.who.member };
   }
   const q = { ...boardQuery(params), p };
   // The board by stage, and beside each card what the list knows of that person (their ways, their last line).
@@ -199,6 +222,11 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
   const path = url.pathname;
   if (path === "/view/board") return json(await readBoard(c, url.searchParams, now));
   if (path === "/view/support") return json(await readSupport(c, now));
+  if (path === "/view/lists") return json(await readLists(c, listsQuery(url.searchParams), now));
+  if (path === "/view/lists.csv") {
+    const csv = await listsCsv(c.store, listsQuery(url.searchParams), now, c.cfg.timezone);
+    return csv === null ? json({ error: "no_list", message: "No list has this address." }, 404) : new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="list-${now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store" } });
+  }
   if (path === "/view/people") return json(await readBookList(c, bookQuery(url.searchParams), now));
   // The list as a file, with the address's own filters and order: everybody found, not the first page.
   if (path === "/view/people.csv") {
@@ -449,7 +477,7 @@ async function answer(req: Request, d: Db): Promise<Response> {
     }
     if (path.startsWith("/jobs/")) return await jobs(d, req, url);
     if (path.startsWith("/in/")) return await inbound(d, req, url);
-    if (get && path === "/") return new Response(null, { status: 303, headers: { location: "/pipeline" } });
+    if (get && path === "/") return new Response(null, { status: 303, headers: { location: "/today" } });
     if (path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth-")) {
       if (req.method === "POST" && !(await allowed("oauth", ipOf(req), DOOR_CALLS * 3))) return json({ error: "slow_down" }, 429, CORS);
       return (await oauth(d, req, url)) ?? json({ error: "not_found" }, 404);

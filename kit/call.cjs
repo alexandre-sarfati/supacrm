@@ -105,7 +105,6 @@ const WORDS = {
 		whoIs: (first, who, sent) => `If they ask "who?" or "which ${first}?": "${who}.${sent ? ` ${sent}` : ""}"`,
 		sent: { proposed: d => `He sent you a proposal on ${d}.`, sent: d => `He wrote to you on ${d}.` },
 		opening: who => `After your hello, word for word: "I am the AI assistant of ${who}."`,
-		orElse: ns => `(or, when it answers their reason better: ${ns}, part 6).`,
 		ifReason: r => `If they say ${r}`,
 		otherwise: "Another reason, or none",
 		sameAs: "the first one above.",

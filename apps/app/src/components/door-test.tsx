@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Radio } from "lucide-react";
 import { CopyLine } from "./settings/copy-line";
@@ -23,14 +23,13 @@ export function DoorTest({ vendor, command, newest }: { vendor: string; /** The 
   const [timedOut, setTimedOut] = useState(false);
   const arrived = since !== null && (newest?.id ?? null) !== since.id ? newest : null;
   const listening = since !== null && !arrived && !timedOut;
-  const tick = useRef<number>(undefined);
   useEffect(() => {
     if (!listening) return;
-    tick.current = window.setInterval(() => {
+    const tick = window.setInterval(() => {
       if (Date.now() - since!.at > LISTEN_MS) setTimedOut(true);
       else router.refresh();
     }, LOOK_MS);
-    return () => window.clearInterval(tick.current);
+    return () => window.clearInterval(tick);
   }, [listening, since, router]);
   return (
     <div className="door-test">

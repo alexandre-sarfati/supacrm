@@ -18,7 +18,7 @@
 .stage-rail[open] { width: 196px; }
 .stage-rail[open] summary { flex-direction: row; width: auto; height: 36px; padding: 0 8px; flex: none; }
 .stage-rail[open] summary b { writing-mode: horizontal-tb; flex: 1; font-size: var(--text-sm); color: var(--color-ink); }
-/* A card dragged over a stage it can go to (components/move.tsx). */
+/* A card dragged over a stage it can go to (components/book/move.tsx). */
 .board.is-dragging [data-move]:not(.is-drop) { box-shadow: inset 0 0 0 1px var(--color-line); }
 .board [data-move].is-drop { background: var(--color-hover); box-shadow: inset 0 0 0 1.5px var(--color-ink-3); }
 /* Typing in the search box: who does not match steps aside, and so does a stage nobody left is in. */
@@ -34,7 +34,7 @@
 .deal-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); line-height: 16px; color: var(--color-ink-3); }
 .deal-subline { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .deal-subline .deal-sub { min-width: 0; flex: 1; }
-.deal-amount { flex: none; margin-left: auto; white-space: nowrap; text-align: right; font-size: var(--text-sm); line-height: 18px; font-weight: 500; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+.deal-amount { flex: none; margin-left: auto; white-space: nowrap; text-align: right; font-size: var(--text-xs); line-height: var(--text-xs--line-height); font-weight: 500; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .deal-amount.is-open { font-weight: 600; color: var(--color-ink); }
 .deal-said { display: block; margin-top: 6px; font-size: var(--text-sm); line-height: 18px; color: var(--color-ink-2); }
 .deal-said[data-theirs] .deal-words { color: var(--color-ink); }
@@ -88,4 +88,3 @@
   .stage-end, .stage-rail[open] { width: calc(100vw - 56px); }
   .stage-pills a { height: 32px; }
 }
-.deal-subline .deal-amount { font-size: var(--text-xs); line-height: var(--text-xs--line-height); }

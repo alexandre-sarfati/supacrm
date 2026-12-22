@@ -55,7 +55,7 @@ const signupOpen = () => PRODUCT.envValue("SIGNUP") === "1";
  *  newlines, so `/\evil.example` is another site: the path is kept only when it resolves on this one. */
 const HERE = "https://here.invalid";
 export const localPath = (next: string | null | undefined) =>
-  next && next.startsWith("/") && !/[\\\u0000-\u001f\u007f]/.test(next) && URL.canParse(next, HERE) && new URL(next, HERE).origin === HERE ? next : "/pipeline";
+  next && next.startsWith("/") && !/[\\\u0000-\u001f\u007f]/.test(next) && URL.canParse(next, HERE) && new URL(next, HERE).origin === HERE ? next : "/today";
 export const loginAt = (next: string) => `/login?next=${encodeURIComponent(next)}`;
 
 export const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") ?? "local").split(",")[0]!.trim();
@@ -184,7 +184,7 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
   const join = next.startsWith("/join/") ? await invited(d, next) : null;
   if (next.startsWith("/join/")) {
     const mine = join && found.find((f) => f.workspace === join.id);
-    if (mine) return seeOther("/pipeline", [sessionCookie(mine, Date.now(), true), noNonce]);
+    if (mine) return seeOther("/today", [sessionCookie(mine, Date.now(), true), noNonce]);
     if (!join) return inviteGone({ "set-cookie": noNonce });
     if (join.members.length >= MAX_MEMBERS) return shell("This workspace is full", `<h1>This workspace is <em>full.</em></h1><p>A workspace holds ${MAX_MEMBERS} members. Ask the owner to free a seat.</p>`, 403, { "set-cookie": noNonce });
     const key = memberKey(email, join.members.map((m) => m.key));
@@ -216,7 +216,7 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
   );
 }
 
-const expired = () => seeOther(`${loginAt("/pipeline")}&error=expired`);
+const expired = () => seeOther(`${loginAt("/today")}&error=expired`);
 const inviteGone = (headers: Record<string, string> = {}) => shell("This invite has expired", `<h1>This invite has <em>expired.</em></h1><p>An invite lasts 7 days, and a new one replaces the old. Ask the owner for a fresh link.</p>`, 410, headers);
 const linkGone = () => shell("This link has expired", `<h1>This link has <em>expired.</em></h1><p>A sign-in link works once, for 15 minutes.</p><p><a class="go" href="/login">Get a fresh one</a></p>`, 410);
 

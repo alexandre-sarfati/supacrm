@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import type { SettingsAction, SettingsResult } from "@gtmsync/core/http/settings";
 import { act } from "@/app/settings/actions";
-import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { CopyLine } from "./copy-line";
@@ -86,7 +85,7 @@ function KeyRow({ k }: { k: KeyLine }) {
             <Button variant="destructive" size="md" loading={revoke.pending} onClick={() => revoke.run({ do: "revokeKey", id: k.id }, (r) => { if (!r.ok) setConfirming(false); })}>Revoke</Button>
           </div>
         ) : (
-          <Button variant="ghost" size="md" onClick={() => setConfirming(true)} aria-label={`Revoke ${k.label}`} className={cn("text-ink-2 hover:bg-destructive/5 hover:text-destructive")}>Revoke</Button>
+          <Button variant="ghost" size="md" onClick={() => setConfirming(true)} aria-label={`Revoke ${k.label}`} className="text-ink-2 hover:bg-destructive/5 hover:text-destructive">Revoke</Button>
         )}
       </div>
       <Failed result={revoke.result} />

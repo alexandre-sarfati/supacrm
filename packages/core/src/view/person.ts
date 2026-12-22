@@ -4,22 +4,26 @@
  * and usage. Read-only. The product's own lines of the timeline (its steps, the emails it sent) are its feed's
  * (`detail`, docs/architecture.md, "The feed"): without them the panel still stands.
  */
-import { loadPeople, supportOf, whollyPersonal } from "../book/people.ts";
+import { listsOf, loadPeople, supportOf, whollyPersonal } from "../book/people.ts";
 import { readContacts } from "../book/contacts.ts";
 import type { ContactKind } from "../book/contacts.ts";
-import type { RecordRow, Store } from "@gtmsync/db";
+import type { ListStanding, RecordRow, Store } from "@gtmsync/db";
 import type { Config } from "../config.ts";
 import { rulebookFor } from "../config.ts";
 import type { FeedPerson } from "@gtmsync/rules/feed";
-import { BRIEF_BLOCK_IDS, BRIEF_BLOCK_TITLES, boardSince, columnOf, customerProofOf, isCurrentBrief, needsDecision, nextActionOf, openProposalOf, proposalAmount, proposalOf, rank, signalDef } from "@gtmsync/rules";
-import type { BoardColumn, BriefBlockId, Channel, Kind, Severity, Signal, Verdict } from "@gtmsync/rules";
+import { ANSWERS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_TITLES, boardSince, columnOf, customerProofOf, dayIn, isCurrentBrief, needsDecision, nextActionOf, openProposalOf, proposalAmount, proposalOf, rank, signalDef } from "@gtmsync/rules";
+import type { BoardColumn, BriefBlockId, Channel, Kind, Severity, Signal, Touch, Verdict } from "@gtmsync/rules";
+import { PROPOSAL_STEP, TRIAL_STEP, draftOf, holdOf, putOff, silentProposal, stepOf, turnOf, unwiredTrial } from "./today.ts";
+import type { Said } from "./today.ts";
+import type { PersonaData } from "../book/persona.ts";
 import { nameOf, nextView, ownerView } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { pushedFrom } from "../connectors/any.ts";
 import type { Mapping } from "../connectors/any.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { doorsOf, toolOf } from "./book.ts";
-import { CHANNEL_WORDS, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, withoutChannel, withoutIds } from "./words.ts";
+import { STATE_WORDS, standingOf } from "./lists.ts";
+import { CHANNEL_WORDS, SIGN, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, cleanMail, withoutChannel, withoutIds } from "./words.ts";
 
 /** What a product's feed says of one account beyond its facts: dated lines for the timeline. `marks` are what happened to a line since ("clicked", when). */
 export type FeedDetail = { timeline?: { at: string; kind: "step" | "email"; title: string; marks?: { label: string; at: string }[] }[] };
@@ -63,6 +67,20 @@ export type PersonView = {
   timezone: string;
   header: { name: string; /** Their photo, when the book keeps one. */ avatar: string | null; sub: string | null; about: string[]; /** The best phone, E.164 (`contact`). */ phone: string | null; country: string | null; email: string | null; linkedinUrl: string | null; site: string | null };
   /** What a member said is personal with them (`book/people.ts`): the channels in words, or the whole person; who said so and when. Null when nothing is. */
+  /** Whose turn it is and the one step (`view/today.ts`), with their words it answers; null when nobody owes a word. */
+  turn: { step: string; why: string; said: Said; /** What you answered, when they went quiet after it. */ ours: Said | null } | null;
+  /** Their persona's card, when their row names one that has a card: what to know before writing to them. */
+  persona: { name: string; line: string | null; asks: string | null } | null;
+  /** A reply written and not sent (a list row's `draft`), while nothing of yours went out after what it answers. */
+  draft: string | null;
+  /** Their words on a list, which the draft answers: said when no turn says them. */
+  answer: string | null;
+  /** A list's `hold`: what must be settled before that reply goes. */
+  hold: string | null;
+  /** What Done and Remind me write, when something is owed or planned with them: the channel and the reminder's words. */
+  act: { channel: Channel; what: string } | null;
+  /** The team's day, yyyy-mm-dd: what a reminder put off from the panel counts from. */
+  day: string;
   /** Where the board has them (the board's own rule, `columnOf`; `support` while a request of theirs is open) and its name there; null when they are on no column. */
   stage: { column: BoardColumn | "support"; title: string } | null;
   personal: { whole: boolean; /** The channels as the book names them (`all` for the whole person). */ ids: string[]; channels: string[]; by: OwnerView | null; at: string } | null;
@@ -77,6 +95,8 @@ export type PersonView = {
   next: (NextView & { owner: OwnerView | null }) | null;
   /** `say` is what to say first (the first line, the ready message); `rest` is what to read. */
   brief: { writtenAt: string; by: string; say: BlockView[]; rest: BlockView[] } | null;
+  /** The campaigns that wrote to them and the lists they are on (`view/lists.ts`). `steps` is null on a list of the user's. */
+  lists: { id: string; name: string; state: string; step: number | null; steps: number | null; at: string | null; mailbox: string | null }[];
   score: { total: number; max: 100; why: string; deadline: { at: string; late: boolean } | null; parts: { label: string; points: number }[] };
   /** Newest first. */
   timeline: TimelineLine[];
@@ -101,6 +121,15 @@ export type PersonView = {
   } | null;
 };
 
+/** A list's words for them; one you already talk with is not "not written to", whatever the row was told. */
+function listState(standing: ListStanding, touches: readonly Touch[]): string {
+  if (standing === "ready" || standing === "known") {
+    if (touches.some((t) => ANSWERS.has(t.outcome))) return "In conversation";
+    if (touches.some((t) => t.outcome === "sent" || t.outcome === "proposed")) return "Written to";
+  }
+  return STATE_WORDS[standing];
+}
+
 /** Score parts a panel lists. */
 const PARTS_SHOWN = 4;
 
@@ -109,18 +138,12 @@ function blocksOf(raw: unknown): BlockView[] {
   return raw.flatMap((b): BlockView[] => {
     const { id, text, input } = (typeof b === "object" && b !== null ? b : {}) as Record<string, unknown>;
     const known = BRIEF_BLOCK_IDS.find((k) => k === id);
-    return known && typeof text === "string" && (input === "book" || input === "assistant") ? [{ id: known, title: BRIEF_BLOCK_TITLES[known], text }] : [];
+    return known && typeof text === "string" && input === "assistant" ? [{ id: known, title: BRIEF_BLOCK_TITLES[known], text }] : [];
   });
 }
 
-/**
- * A link of the catalogue written as a path ("/leads/{id}") is a page of THE PRODUCT, so it opens on the host its feed
- * is read from, never on the book's own (found live, 8 Dec: the board answered "nobody lives here" for its own link).
- * A feed read from a file names no host: the path stays, and the board's old-address rule answers it.
- */
-const SYMBOL: Record<string, string> = { EUR: "€", USD: "$", GBP: "£" };
 /** An amount as a founder reads it, whole: "€66", "$1,200"; a currency with no sign of its own keeps its code ("120 CHF"). */
-const moneyWords = (amount: number, currency: string): string => (SYMBOL[currency.toUpperCase()] ? `${SYMBOL[currency.toUpperCase()]}${n(Math.round(amount))}` : `${n(Math.round(amount))} ${currency.toUpperCase()}`);
+const moneyWords = (amount: number, currency: string): string => (SIGN[currency.toUpperCase()] ? `${SIGN[currency.toUpperCase()]}${n(Math.round(amount))}` : `${n(Math.round(amount))} ${currency.toUpperCase()}`);
 const sentence = (label: string): string => label.slice(0, 1).toUpperCase() + label.slice(1);
 
 /** A booking as the reason, said once: "Booked a call on 7 Dec (Booked 8 Dec, 11:30 with Alex (outreach))" reads "Call booked on 7 Dec for 8 Dec, 11:30 with Alex". */
@@ -128,14 +151,18 @@ function bookingWhy(why: string): string {
   return why.replace(/Booked a call (on [^(]+?) \(Booked:? ((?:[^()]|\([^()]*\))*)\)/g, (_all, when: string, what: string) => `Call booked ${when} for ${what.replace(/\s*\([^()]*\)$/, "")}`);
 }
 
+/**
+ * A link of the catalogue written as a path ("/leads/{id}") is a page of THE PRODUCT, so it opens on the host its feed
+ * is read from, never on the book's own (found live, 8 Dec: the board answered "nobody lives here" for its own link).
+ * A feed read from a file names no host: the path stays, and the board's old-address rule answers it.
+ */
 function productHref(cfg: Config, href: string): string {
   if (!href.startsWith("/")) return href;
   const feed = cfg.sources.find((s) => s.type === "feed" && /^https?:\/\//.test(s.location ?? ""));
   return feed ? new URL(href, feed.location!).toString() : href;
 }
 
-/** Null when the book holds nobody under this key, old key, email or LinkedIn address. */
-/** The view as a page reads it: no tool's own id in any text. */
+/** The view as a page reads it: no tool's own id in any text. Null when the book holds nobody under this key, old key, email or LinkedIn address. */
 export const personView = async (...asked: Parameters<typeof personViewOf>) => withoutIds(await personViewOf(...asked));
 /** `product`: the product's own lines, or how they are read once the person and their records are known (asked while the rest of the book is read). */
 async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, product: ProductLines | Promise<ProductLines> | ((key: string, records: RecordRow[]) => Promise<ProductLines>) = { detail: null, state: "none" }): Promise<PersonView | null> {
@@ -162,6 +189,22 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const asked = [...(one.support.get(key) ?? [])].sort((a, b) => b.at.getTime() - a.at.getTime());
   const { cases, churn } = supportOf(book, one!, now);
   const open = cases.get(key);
+  // Support is not sales: while a request of theirs is open, the support block says what is owed.
+  const theirTurn = open || whollyPersonal(one.extra.get(key)?.personal) ? null : turnOf(facts.touches, now, facts.paying);
+  // Put off to a later day: the reminder says what is next, as on Today.
+  const turn = theirTurn && theirTurn.kind !== "spam" && putOff(facts.touches, now, cfg.timezone) ? null : theirTurn;
+  const cardId = facts.identity.persona;
+  const card = cardId && cardId !== "none" ? (await store.personas()).find((c) => c.id === cardId) : undefined;
+  const cardData = card && (JSON.parse(card.data) as PersonaData);
+  // The channel of the last line, for a step no message of theirs or plan of ours names.
+  const lastOn = facts.touches.find((t) => t.outcome !== "planned" && t.channel !== "event")?.channel ?? "email";
+  const planned = nextActionOf(facts.touches);
+  const act = open || whollyPersonal(one.extra.get(key)?.personal) ? null
+    : turn && (turn.kind === "move" || turn.kind === "quiet") ? { channel: turn.their.by, what: stepOf(turn).step }
+    : planned ? { channel: planned.channel, what: planned.note ?? "Follow up" }
+    : unwiredTrial(facts, now, cfg.timezone) ? { channel: lastOn, what: TRIAL_STEP }
+    : silentProposal(facts.touches, now, cfg.timezone) ? { channel: lastOn, what: PROPOSAL_STEP }
+    : null;
   const proof = customerProofOf(facts, now);
   const id = facts.identity;
   const { money, usage, touches } = facts;
@@ -175,8 +218,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   // A brief of an older shape is read as no brief, in the timeline too.
   // A brief written before something was said personal may quote it: it is no longer shown.
   const since = one.extra.get(key)?.personal?.at ?? "";
-  const briefs = history.filter((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
-  const brief = briefs[0];
+  const brief = history.find((b) => b.at > since && isCurrentBrief(JSON.parse(b.blocks)));
   const blocks = brief ? blocksOf(JSON.parse(brief.blocks)) : [];
   const said = (b: BlockView) => b.id === "opener" || b.id === "message";
 
@@ -228,6 +270,8 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   timeline.sort((a, b) => b.at.getTime() - a.at.getTime());
   const lines = timeline.map((l) => ({ ...l, at: l.at.toISOString() }));
 
+  const lists = await listsOf(store, { person: key, email: id.email, linkedinUrl: id.linkedinUrl });
+
   // What comes next: the sales action, or the answer planned for their open request.
   const next = nextActionOf(touches) ?? nextActionOf(asked);
   const proposal = openProposalOf(touches, now);
@@ -253,9 +297,16 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const mark = one.extra.get(key)?.personal ?? null;
   // The board's column, read as the board reads it (`cardsOf`): its touches since `boardSince`, their latest brief of any shape.
   const from = boardSince(now).getTime();
-  const column = open ? "support" : columnOf(book, r, touches.filter((t) => t.at.getTime() >= from), history[0] ? new Date(history[0].at) : null, now);
+  const column = open ? "support" : columnOf(book, { ...r, churnRisk: churn.get(key)?.reasons ?? null }, touches.filter((t) => t.at.getTime() >= from), history[0] ? new Date(history[0].at) : null, now);
   return {
+    turn: turn && { ...stepOf(turn), said: turn.their, ours: turn.kind === "quiet" ? turn.ours : null },
+    persona: card ? { name: card.name, line: cardData!.line ?? cardData!.who ?? cardData!.situation ?? null, asks: cardData!.first_line ?? cardData!.angle ?? null } : null,
     key,
+    draft: draftOf(lists.map((l) => l.row), touches),
+    answer: lists.map((l) => (JSON.parse(l.row.data) as { answer?: string }).answer).filter(Boolean).map((a) => cleanMail(a!))[0] ?? null,
+    hold: holdOf(lists.map((l) => l.row)),
+    act,
+    day: dayIn(now, tz),
     at: now.toISOString(),
     timezone: tz,
     header: {
@@ -273,6 +324,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
     personal: mark ? { whole: whollyPersonal(mark), ids: mark.channels, channels: mark.channels.map((c) => CHANNEL_WORDS[c as Channel] ?? c), by: ownerView(cfg.owners, mark.by), at: mark.at } : null,
     contact: { points: reach.points.map(contactView), suggestions: reach.suggestions.map(contactView) },
     readsProduct: vocab.product,
+    lists: lists.map(({ row, list, steps }) => ({ id: list.id, name: list.name, state: listState(standingOf(row), touches), step: row.step, steps, at: row.last_at, mailbox: row.mailbox })),
     // The deal in ten seconds: what was done, oldest first, a line each; the notes are in the timeline.
     proposal: proposal && { amount: proposalAmount(proposal), scope: proposal.scope, reference: proposal.reference, sentAt: proposal.at.toISOString(), lines: lines.filter((l) => l.kind === "touch").reverse().map((l) => ({ at: l.at, title: l.title })) },
     next: next && { ...nextView(next, now, tz), owner: ownerView(cfg.owners, next.by) },

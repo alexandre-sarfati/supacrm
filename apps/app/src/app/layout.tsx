@@ -7,8 +7,8 @@ import { PageViews } from "@/components/page-views";
 import "./globals.css";
 
 // The fonts are in the repo (public/fonts, shared with the sign-in pages: Google's latin files, Hanken cut to 400-600
-// like the site's), so the build needs no network. The tokens are in globals.css. Every other page (sign in, consent,
-// the API) is answered by the route beside the pages: this layout wraps the two tabs only.
+// like the site's), so the build needs no network. The tokens are in tokens.css. Every other page (sign in, consent,
+// the API) is answered by the route beside the pages: this layout wraps the app's own pages only.
 const hanken = localFont({ src: "../../public/fonts/HankenGrotesk-latin-400-600.woff2", weight: "400 600", variable: "--font-hanken", display: "swap" });
 const dmMono = localFont({ src: "../../public/fonts/DMMono-latin-400.woff2", weight: "400", variable: "--font-dm-mono", display: "swap", adjustFontFallback: false, fallback: ["ui-monospace", "monospace"] });
 

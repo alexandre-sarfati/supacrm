@@ -3,7 +3,7 @@
  * takes, in the currency it takes it in, for the period it takes it for, with the full date: a yearly plan in USD
  * never reads as euros a month.
  */
-import type { Charge, Money, Plan, TopUp } from "./types.ts";
+import type { Charge, Money, TopUp } from "./types.ts";
 
 const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
 const amountOf = (amount: number, currency: string): string => `${Number.isInteger(amount) ? amount : amount.toFixed(2)} ${currency}`;

@@ -8,14 +8,16 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { buttonVariants } from "../ui/button";
-import { Label } from "../ui/card";
 import { Sheet } from "../ui/sheet";
 import { Mark, Tile, lineMark, markOf } from "../marks";
 import { CopyButton } from "../copy";
-import { OpenLink, PanelKeys, SheetSlot } from "./open";
+import { BesideSheet, BookKeys, OpenLink, OpenProvider, PanelKeys, SheetSkeleton, SheetSlot } from "./open";
 import { StoryFilter } from "./story-filter";
 import { PersonMenu } from "./person-menu";
+import { draftToCopy } from "@gtmsync/core/view/lists";
+import { Draft } from "./contact";
 import { MovePerson } from "./move";
+import { NowActions } from "./now";
 
 const more = "text-sm text-ink-2 hover:text-ink [&[open]>summary]:mb-3";
 
@@ -26,7 +28,7 @@ function Block({ label, note, children }: { label: string; note?: string; childr
   return (
     <section className="border-t border-line px-5 py-4">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <Label>{label}</Label>
+        <h3 className="label-mono">{label}</h3>
         {note && <span className="text-sm text-ink-3">{note}</span>}
       </div>
       {children}
@@ -209,7 +211,7 @@ function Ids({ points, day, suggested = false }: { points: ContactView[]; day: (
   );
 }
 
-function Panel({ p }: { p: PersonView }) {
+function Panel({ p, me }: { p: PersonView; me: string | null }) {
   const now = new Date(p.at);
   const tz = p.timezone;
   const day = (iso: string) => dayWords(new Date(iso), now, tz);
@@ -240,6 +242,15 @@ function Panel({ p }: { p: PersonView }) {
     ...(s ? s.proofs.map((x): [string, React.ReactNode] => { const [k, ...v] = x.split(": "); return [`${k} proof`, v.join(": ")]; }) : []),
   ];
   const tone = p.next && (p.next.late ? "late" : due!.short === "today" ? "today" : undefined);
+  // A step nobody's words and no reminder name (a trial to help, a proposal to ask about): said as on Today.
+  const step = !p.turn && !p.next ? p.act?.what : undefined;
+  const nextRow = Boolean(p.next) || !me || !(p.act || p.draft);
+  // The ranking's reason may say the opposite of the step (hold before a first charge): the step stands alone.
+  // Once you wrote last, the ranking's reason speaks of the message you have answered.
+  // No turn says their words when they are old: the list's copy of them stands over the draft that answers it.
+  const theirWords = p.draft && !p.turn ? p.answer : null;
+  const told = Boolean(p.turn || theirWords);
+  const whyRow = !step && (Boolean(deadline) || (!told && last?.from !== "us"));
   return (
     <>
       <div className="px-5 pt-1 pb-3">
@@ -263,31 +274,50 @@ function Panel({ p }: { p: PersonView }) {
       </div>
 
       {/* WHERE YOU ARE, in one look: the last thing said, the reminder, why now. */}
-      <dl className="now">
-        <div>
-          <dt>Last</dt>
-          <dd>{last ? <><Tile way={markOfLine(last)} size={20} /><Head l={last} /><time dateTime={last.at}>{agoShort(new Date(last.at), now, tz)}</time></> : <span className="text-ink-3">Nothing yet. Every call, email and message becomes one dated line in their story.</span>}</dd>
+      {p.hold && <p className="ct-hold mx-5 mt-3" data-tone="hold" role="note"><b>Hold:</b> {p.hold}</p>}
+      {p.turn && (
+        <div className="today-turn">
+          <b>{p.turn.step}</b>
+          <span>{p.turn.why}</span>
+          {p.turn.said.words && <p>{p.header.name.split(" ")[0]} wrote: <q>{p.turn.said.words}</q></p>}
+          {p.turn.ours?.words && <p>You answered: <q>{p.turn.ours.words}</q></p>}
         </div>
-        <div data-tone={tone}>
-          <dt>Next</dt>
-          <dd>
-            {p.next ? (
-              <>
-                <Tile way={p.next.channel} size={20} />
-                <span className="block min-w-0">
-                  <span className="block"><b className="now-due">{due!.text.replace(/^./, (ch) => ch.toUpperCase())}</b><span className="text-ink-3"> · {p.next.channelWords}</span></span>
-                  {p.next.note && <span className="block whitespace-pre-wrap text-ink">{p.next.note}</span>}
-                </span>
-                {p.next.owner ? <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} size={20} labelled /> : <span />}
-              </>
-            ) : <span className="text-ink-3">No reminder. Tell your assistant what to remind you of.</span>}
-          </dd>
-        </div>
-        <div>
-          <dt>Why</dt>
-          <dd><span>{p.score.why}{deadline && <span className={deadline.late ? "text-rule-ink" : "text-ink-3"}> · {deadline.text}</span>}</span></dd>
-        </div>
-      </dl>
+      )}
+      {step && <div className="today-turn"><b>{step}</b></div>}
+      {theirWords && <div className="today-turn"><p>{p.header.name.split(" ")[0]} wrote: <q>{theirWords}</q></p></div>}
+      {p.draft && <div className="today-draft"><h3>{p.hold ? "Draft on hold, not sent" : "Draft ready, not sent"}</h3><Draft text={p.draft} copy={draftToCopy(p.draft, p.hold)} /></div>}
+      {me && <NowActions key={p.key} act={act} on={Boolean(p.act || p.draft)} k={p.key} channel={p.act?.channel ?? "email"} today={p.day} what={p.act?.what ?? "Follow up"} />}
+      {p.persona && (
+        <p className="today-persona"><b>{p.persona.name}</b>{p.persona.line && <span> · {p.persona.line}</span>}{p.persona.asks && <span className="today-asks">Open with: {p.persona.asks}</span>}</p>
+      )}
+      {/* The box above says the last words both ways and why it is your turn; its buttons set a reminder. */}
+      {(!told || nextRow || whyRow) && (
+        <dl className="now">
+          {!told && <div>
+            <dt>Last</dt>
+            <dd>{last ? <><Tile way={markOfLine(last)} size={20} /><Head l={last} /><time dateTime={last.at}>{agoShort(new Date(last.at), now, tz)}</time></> : <span className="text-ink-3">Nothing yet. Every call, email and message becomes one dated line in their story.</span>}</dd>
+          </div>}
+          {nextRow && <div data-tone={tone}>
+            <dt>Next</dt>
+            <dd>
+              {p.next ? (
+                <>
+                  <Tile way={p.next.channel} size={20} />
+                  <span className="block min-w-0">
+                    <span className="block"><b className="now-due">{due!.text.replace(/^./, (ch) => ch.toUpperCase())}</b><span className="text-ink-3"> · {p.next.channelWords}</span></span>
+                    {p.next.note && <span className="block whitespace-pre-wrap text-ink">{p.next.note}</span>}
+                  </span>
+                  {p.next.owner ? <Avatar name={p.next.owner.name} src={p.next.owner.avatar && safeHref(p.next.owner.avatar)} size={20} labelled /> : <span />}
+                </>
+              ) : <span className="text-ink-3">No reminder. Tell your assistant what to remind you of.</span>}
+            </dd>
+          </div>}
+          {whyRow && <div>
+            <dt>Why</dt>
+            <dd><span>{p.score.why}{deadline && <span className={deadline.late ? "text-rule-ink" : "text-ink-3"}> · {deadline.text}</span>}</span></dd>
+          </div>}
+        </dl>
+      )}
 
       <div className="px-5 pt-4 pb-4">
         <div>
@@ -336,6 +366,19 @@ function Panel({ p }: { p: PersonView }) {
           {p.timeline.length > 0 && <Stories lines={p.timeline} day={day} />}
           {p.product === "unread" && <p className="mt-3 rounded-lg bg-wash px-3 py-2 text-sm text-ink-2">The product’s own emails and steps could not be read just now: they are missing here, not absent. <a className="underline" href="">Read again</a></p>}
           {p.product === "kept" && <p className="mt-3 text-sm text-ink-3">The product’s own lines are the last ones read: its feed is slow to answer.</p>}
+        </Block>
+      )}
+
+      {p.lists.length > 0 && (
+        <Block label="Emails and lists">
+          <ul className="space-y-3">
+            {p.lists.map((l) => (
+              <li key={l.id} className="text-sm text-ink-2">
+                <a className="link font-medium text-ink" href={`/people/lists?list=${encodeURIComponent(l.id)}`}>{l.name}</a>
+                <p>{[l.state, l.steps !== null && l.step ? `${l.step} of ${l.steps} emails sent` : null, l.at && `last ${day(l.at)}`, l.mailbox && `from ${l.mailbox}`].filter(Boolean).join(" · ")}</p>
+              </li>
+            ))}
+          </ul>
         </Block>
       )}
 
@@ -392,46 +435,46 @@ function Panel({ p }: { p: PersonView }) {
   );
 }
 
-function Skeleton() {
-  const bar = "rounded-md bg-wash motion-safe:animate-pulse";
+type Asked = { p: string | null; person: PersonView | null; order: string[]; to: (key: string | null) => string; /** The member looking, who may move them; null on a read key. */ me: string | null };
+
+/**
+ * A tab's page with the person's panel beside it: the page keeps room for the panel and has the list's keys. `p` is the
+ * key asked for (any key the person ever had), `order` the people of the tab top to bottom, left to right: the panel's
+ * previous and next; `to(key)` the tab's address with that person open.
+ */
+export function WithPerson({ className, sheet, children, ...asked }: Asked & { className?: string; /** A sheet of the page's own (a row of a list), shown while no person is open. */ sheet?: React.ReactNode; children: React.ReactNode }) {
+  const own = !asked.p && Boolean(sheet);
   return (
-    <Sheet aria-busy="true" className="animate-slide">
-      <div className="h-14" />
-      <div aria-hidden="true" className="space-y-3 px-6 pt-2">
-        <div className={cn(bar, "h-8 w-3/5 rounded-lg")} />
-        <div className={cn(bar, "h-4 w-2/5")} />
-        <div className="flex gap-2 pt-2"><div className={cn(bar, "h-8 w-28 rounded-full")} /><div className={cn(bar, "h-8 w-24 rounded-full")} /></div>
-        <div className={cn(bar, "mt-6 h-20 w-full rounded-lg")} />
-        <div className={cn(bar, "h-40 w-full rounded-lg")} />
-      </div>
-      <span className="sr-only">Loading…</span>
-    </Sheet>
+    <OpenProvider>
+      <BesideSheet open={Boolean(asked.p) || own} wide={own} className={className}>
+        <BookKeys open={Boolean(asked.p) || own} />
+        {children}
+      </BesideSheet>
+      {own ? sheet : <PersonSheet {...asked} />}
+    </OpenProvider>
   );
 }
 
-/**
- * The side panel of either tab. `p` is the key asked for (any key the person ever had), `order` the people of the tab
- * top to bottom, left to right: the panel's previous and next; `to(key)` the tab's address with that person open.
- */
-export function PersonSheet({ p, person, order, to, me }: { p: string | null; person: PersonView | null; order: string[]; to: (key: string | null) => string; /** The member looking, who may move them; null on a read key. */ me: string | null }) {
+function PersonSheet({ p, person, order, to, me }: Asked) {
   const cur = person?.key ?? p;
   const at = cur ? order.indexOf(cur) : -1;
   const prev = at > 0 ? to(order[at - 1]!) : null;
-  const next = at >= 0 && at < order.length - 1 ? to(order[at + 1]!) : null;
+  // Somebody who just left the list (done, put off) leads on to its first.
+  const next = at < order.length - 1 && order[at + 1] ? to(order[at + 1]!) : null;
   const close = to(null);
   const icon = buttonVariants({ variant: "ghost", size: "icon-sm" });
   const step = (href: string | null, label: string, Icon: typeof ChevronLeft, keys: string) =>
     href ? <OpenLink href={href} className={icon} label={label}><Icon aria-hidden="true" /><span className="sr-only">{keys}</span></OpenLink> : <span aria-hidden="true" className={cn(icon, "opacity-30")}><Icon /></span>;
   return (
-    <SheetSlot open={Boolean(p)} skeleton={<Skeleton />}>
+    <SheetSlot open={Boolean(p)} skeleton={<SheetSkeleton />}>
       <Sheet aria-label={person?.header.name ?? "Nobody"} className="animate-slide">
         <PanelKeys close={close} prev={prev} next={next} />
         <div className="sticky top-0 z-10 flex h-11 items-center gap-0.5 bg-paper/95 px-3 backdrop-blur">
-          {order.length > 1 && at >= 0 && (
+          {order.length > (at >= 0 ? 1 : 0) && (
             <>
               {step(prev, "Previous (←)", ChevronLeft, "←")}
               {step(next, "Next (→)", ChevronRight, "→")}
-              <span className="ml-1 font-mono text-sm text-ink-3 tabular-nums">{at + 1} / {order.length}</span>
+              {at >= 0 && <span className="ml-1 font-mono text-sm text-ink-3 tabular-nums">{at + 1} / {order.length}</span>}
             </>
           )}
           <span className="ml-auto" />
@@ -439,7 +482,7 @@ export function PersonSheet({ p, person, order, to, me }: { p: string | null; pe
           {person ? <PersonMenu person={person.key} name={person.header.name} close={close} personal={person.personal ? (person.personal.whole ? "all" : person.personal.ids[0]!) : null} /> : null}
           <OpenLink href={close} className={icon} label="Close (Esc)"><X aria-hidden="true" /></OpenLink>
         </div>
-        {person ? <Panel p={person} /> : <div className="px-5 py-4"><h2 className="text-xl font-semibold text-ink">Nobody here</h2><p className="mt-1 text-sm text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}
+        {person ? <Panel p={person} me={me} /> : <div className="px-5 py-4"><h2 className="text-xl font-semibold text-ink">Nobody here</h2><p className="mt-1 text-sm text-ink-2">This link points to nobody now. They were probably merged into another row: find them with the search.</p></div>}
       </Sheet>
     </SheetSlot>
   );

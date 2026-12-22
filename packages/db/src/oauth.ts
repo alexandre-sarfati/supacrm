@@ -89,7 +89,7 @@ export async function issueOAuthTokens(d: Db, g: Grant): Promise<Tokens> {
   return { accessToken, refreshToken, expiresIn: ACCESS_TTL_S, scope: OAUTH_SCOPE };
 }
 
-type TokenRow = { kind: string; client_id: string; workspace_id: string; member: string; resource: string | null; expires_at: string; revoked_at: string | null };
+type TokenRow = { kind: string; client_id: string; workspace_id: string; member: string; resource: string | null; expires_at: string };
 const tokenRow = async (d: Db, token: string) => (await d.pool.query<TokenRow>("SELECT * FROM oauth_token WHERE hash=$1", [hashKey(token)])).rows[0];
 /** A grant lives while its member is still one of the workspace's. */
 const memberLive = async (d: Db, workspace: string, member: string) => ((await d.pool.query("SELECT 1 FROM member WHERE workspace_id=$1 AND key=$2", [workspace, member])).rowCount ?? 0) > 0;
@@ -117,9 +117,8 @@ export async function revokeOAuthToken(d: Db, token: string, clientId: string): 
 /** Who an access token acts as, while it lives; else null. */
 export async function verifyAccessToken(d: Db, token: string): Promise<(Caller & { member: string; resource: string | null }) | null> {
   if (!/^ba_[0-9a-f]{48}$/.test(token)) return null;
-  const row = await tokenRow(d, token);
-  if (!row || row.kind !== "access" || row.revoked_at || row.expires_at < iso(Date.now())) return null;
-  if (!(await memberLive(d, row.workspace_id, row.member))) return null;
+  const row = (await d.pool.query<TokenRow>("SELECT t.* FROM oauth_token t JOIN member m ON m.workspace_id=t.workspace_id AND m.key=t.member WHERE t.hash=$1 AND t.kind='access' AND t.revoked_at IS NULL AND t.expires_at >= $2", [hashKey(token), iso(Date.now())])).rows[0];
+  if (!row) return null;
   return { workspace: row.workspace_id, member: row.member, resource: row.resource };
 }
 

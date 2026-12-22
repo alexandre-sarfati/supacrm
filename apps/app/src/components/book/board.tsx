@@ -66,15 +66,14 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
       ) : (
         <span className="deal-why">{x.why}</span>
       )}
-      {x.next && (
+      {x.next ? (
         <span className={cn("deal-next", tone)}>
           <i aria-hidden="true" /><span className="sr-only">Reminder: </span>
           <ChannelIcon channel={x.next.channel} words={x.next.channelWords} />
           <span className="min-w-0 flex-1 truncate">{x.next.first ? tidyLine(x.next.first) : x.next.channelWords}</span>
           <Due at={x.next.at} c={c} />
         </span>
-      )}
-      {!x.next && <span className="deal-next is-none"><i aria-hidden="true" />No reminder</span>}
+      ) : <span className="deal-next is-none"><i aria-hidden="true" />No reminder</span>}
       {(x.churnRisk || x.stage || moved || quiet) && (
         <span className="deal-foot">
           {x.churnRisk ? <span className="shrink-0 font-medium text-rule-ink">Churn risk</span> : x.stage && <span className="truncate">{x.stage}</span>}
@@ -86,7 +85,7 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
   );
 }
 
-function Line({ k, name, detail, right, c, children }: { k: string; name: string; detail?: string; right?: string; c: Ctx; children?: React.ReactNode }) {
+function Line({ k, name, detail, c, children }: { k: string; name: string; detail?: string; c: Ctx; children?: React.ReactNode }) {
   const r = c.rows[k];
   return (
     <OpenLink href={c.open(k)} current={c.cur === k} className="lane-row" find={`${name} ${detail ?? r?.sub ?? ""} ${r?.email ?? ""}`}>
@@ -94,7 +93,6 @@ function Line({ k, name, detail, right, c, children }: { k: string; name: string
       <span className={cn("truncate font-medium text-ink", detail ? "max-w-[45%] shrink-0" : "min-w-0 flex-1")}>{name}</span>
       {detail && <span className="min-w-0 flex-1 truncate text-ink-3">{detail}</span>}
       {children}
-      {right && <span className="shrink-0 font-mono text-xs text-ink-3 tabular-nums">{right}</span>}
     </OpenLink>
   );
 }

@@ -32,7 +32,7 @@ PRIVATE='^(instances/(?!example/|demo/)|kit/map(\.test)?\.cjs|kit/instances/(?!e
 FORBIDDEN='bereach-durable|/in/bereach[/"?]|folow|berea\.ch|sarfati@|sarfati\.|33 ?6 ?75 ?04|benoudis|docduo|admin\.bereach|soreach|alesarfati|pimms|neon\.tech|upstash\.io/[a-z]|bk_[A-Za-z0-9]{20}'
 # Files allowed to name the first team's public API (the LinkedIn connector reads it) or the owner as maintainer
 # (apps/site/lib/site.ts holds the address of his own public site, which the landing links to).
-ALLOW='^(apps/site/test/site\.test\.ts|apps/site/lib/site\.ts|kit/linkedin\.cjs|scripts/public-(export|sync)\.sh|SECURITY\.md|CODE_OF_CONDUCT\.md|README\.md|TRADEMARK\.md)$'
+ALLOW='^(apps/site/lib/site\.ts|kit/linkedin\.cjs|scripts/public-(export|sync)\.sh|SECURITY\.md|CODE_OF_CONDUCT\.md|README\.md|TRADEMARK\.md)$'
 
 mkdir -p "$OUT"
 cd "$SRC"

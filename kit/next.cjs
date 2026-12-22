@@ -58,16 +58,15 @@ const APPROVED = () => path.join(STATE(), "approved.json");
 const INFO = () => path.join(STATE(), "info.json");
 // The holdout's draws, one a person and month: [{ person, month, arm, owner, day, drawn_at }]. The first draw stands.
 const ARMS = () => path.join(STATE(), "arms.json");
-// Our own addresses (the instance's inside domains): a card to one of them is a self-test, in no cap and no draw.
-const inside = a => !!a && (names.instance().inside_domains ?? []).some(d => String(a).toLowerCase().endsWith(`@${d.toLowerCase()}`));
-
 const D = s => new Date(`${String(s).slice(0, 10)}T12:00:00Z`);
 const iso = d => d.toISOString().slice(0, 10);
 const days = (a, b) => Math.round((D(a) - D(b)) / 86400000);
 const plus = (d, n) => { const x = D(d); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
-function workingDays(d, n) { let x = iso(D(d)); while (n > 0) { x = plus(x, 1); if (![0, 6].includes(D(x).getUTCDay())) n--; } return x; }
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: names.instance().timezone || "Europe/Paris" }).format(new Date());
 const x = require("./conversations.cjs");
+const { workingDays } = require("./send-check.cjs");
+// Our own addresses (the instance's inside domains): a card to one of them is a self-test, in no cap and no draw.
+const { INSIDE } = require("./mcp/gmail.cjs");
 const { unfence } = require("./mcp/book.cjs");
 /** One model call whose answer is JSON; an answer that does not parse is asked once more. */
 async function askJson(prompt, system, model) {
@@ -239,7 +238,6 @@ function question(person, d, owner, day) {
 	};
 }
 
-/** Has anything happened with this person since that moment: a line of theirs or ours dated after it. */
 /** Did anything happen with the person after `at`: a line of a later day (a send, a reply, a booking), or a signal timed after it. */
 const movedSince = (person, at) => L.lines(person).some(l => l.day > String(at).slice(0, 10))
 	|| (person.signals ?? []).some(g => { const t = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(String(g))?.[1]; return t && new Date(t) > new Date(at); });
@@ -370,7 +368,7 @@ async function sendEmail(c, words, mail = gmailTool, goAt = new Date().toISOStri
 	const subject = (/^(?:Subject|Objet)\s*:\s*(.*)/i.exec(c.draft) ?? [])[1]?.trim() ?? "", body = c.draft.replace(/^(Subject|Objet)\s*:.*\n+/i, "").trim();
 	// A conversation that exists is answered in its thread, with the signature it already carries.
 	// Our own address is every thread of the mailbox: a self-test is a new conversation.
-	const threads = inside(c.to) ? [] : await mail("search_threads", { query: `from:${c.to} OR to:${c.to}`, max: 1 });
+	const threads = INSIDE.test(c.to) ? [] : await mail("search_threads", { query: `from:${c.to} OR to:${c.to}`, max: 1 });
 	const threadId = (threads.threads ?? threads)?.[0]?.id;
 	const signatures = Object.entries(names.instance().signatures ?? {});
 	const signature = threadId ? undefined : (signatures.find(([, s]) => (c.proposal ? /service|proposal/i : /customer|product/i).test(s.when ?? "")) ?? signatures[0])?.[0];
@@ -429,7 +427,7 @@ async function left(ref, { book = require("./mcp/book.cjs") } = {}) {
  */
 function exempt(person, day) {
 	const f = facts(person, day), lines = L.lines(person);
-	if (inside(person.identity?.email)) return "our own address (a test)";
+	if (INSIDE.test(person.identity?.email)) return "our own address (a test)";
 	if (f.paying) return "paying customer";
 	if (person.support?.request) return "open support request";
 	if (f.meetingBooked) return "meeting booked";
@@ -563,7 +561,7 @@ const say = o => `${o.decision.toLowerCase().replace("_", " ")}${o.channel && o.
 function line(c) {
 	const head = `${c.n}. ${c.who}: `;
 	if (c.withheld && c.withheld === c.day) return `${head}withheld by the holdout: no card prepared.`;
-	if (c.decision === "QUESTION") { const [a, b] = c.question.options; const say = o => `${o.id}) ${o.decision.toLowerCase().replace("_", " ")}${o.channel && o.channel !== "none" ? ` on ${o.channel}` : ""}`; return `${head}QUESTION, ${say(a)} or ${say(b)}? ${a.what}${c.kept ? ` [the words of ${c.keptFrom} wait on your answer]` : ""}`; }
+	if (c.decision === "QUESTION") { const [a, b] = c.question.options, option = o => `${o.id}) ${say(o)}`; return `${head}QUESTION, ${option(a)} or ${option(b)}? ${a.what}${c.kept ? ` [the words of ${c.keptFrom} wait on your answer]` : ""}`; }
 	if (c.decision === "FAILED") return `${head}not prepared (${c.why})`;
 	const act = { MESSAGE: `message on ${c.channel}`, CALL: "call, yours to dial", WAIT: c.due && c.due !== "none" ? `wait until ${c.due}` : "wait", LET_BE: "let be", CLOSE: "close", OWNER: "your decision" }[c.decision];
 	const from = c.keptFrom && c.draft === c.kept ? `, the words of ${c.keptFrom}${c.approved ? ", approved by you" : ""}${c.doubts && !c.approved ? `; the checker doubts: ${c.doubts.map(f => f.id.replace(/_/g, " ")).join(", ")}` : ""}` : "";
@@ -773,7 +771,7 @@ function dropFollowed() {
 async function main() {
 	// Bounded on its own clock: the launcher calls this after its session, outside the session's time limit, and a
 	// hung call would hold the run's lock.
-	setTimeout(() => { console.log(`next.cjs: stopped after ${N.maxMinutes ?? 10} minutes; what was prepared before is kept`); process.exit(1); }, (N.maxMinutes ?? 10) * 60000).unref();
+	setTimeout(() => { console.log(`next.cjs: stopped after ${N.maxMinutes} minutes; what was prepared before is kept`); process.exit(1); }, N.maxMinutes * 60000).unref();
 	const args = process.argv.slice(2), has = n => args.includes(n), flag = n => { const i = args.indexOf(n); return i < 0 ? undefined : args.splice(i, 2)[1]; };
 	const dry = has("--dry") || process.env.KIT_RUN_MODE === "dry";
 	const ownerArg = flag("--owner"), words = flag("--go"), gone = flag("--left"), said = flag("--answer"), ok = flag("--approve");

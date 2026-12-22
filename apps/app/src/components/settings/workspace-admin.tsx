@@ -25,7 +25,7 @@ export function YourName({ name }: { name: string }) {
           <Button type="submit" disabled={!changed} loading={save.pending} size="sm">Save</Button>
         </div>
       </fieldset>
-      {save.result?.ok && !changed && <p role="status" className="mt-2 text-sm text-sure-ink">Saved.</p>}
+      {save.result?.ok && !changed && <p role="status" className="mt-2 text-sm text-ink">Saved.</p>}
       <Failed result={save.result} />
     </form>
   );
@@ -48,7 +48,7 @@ export function ShortName({ slug, owner }: { slug: string; owner: boolean }) {
         </div>
       </fieldset>
       <p className={`${fine} mt-2`}>Addresses made with the old short name keep working.</p>
-      {save.result?.ok && !changed && <p role="status" className="mt-2 text-sm text-sure-ink">Saved.</p>}
+      {save.result?.ok && !changed && <p role="status" className="mt-2 text-sm text-ink">Saved.</p>}
       <Failed result={save.result} />
     </form>
   );

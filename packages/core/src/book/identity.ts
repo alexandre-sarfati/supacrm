@@ -16,8 +16,8 @@ const capital = (w: string) => w.slice(0, 1).toUpperCase() + w.slice(1).toLowerC
 const capitals = (w: string) => w.replace(/[^-'’]+/g, capital);
 
 /**
- * "SILVINA LAYANI" is Silvina Layani, "stephane molinaro" Stephane Molinaro, "David cohen" David Cohen; "Ted Kaouk,
- * PhD", "Jaganath Niku (MBA IT)" and "David Ferrer 🧄" lose what is not their name; "Renzo RIZZELLO ⚡ Automatisation"
+ * "SARA LINDHOLM" is Sara Lindholm, "sam okoro" Sam Okoro, "Maya chen" Maya Chen; "Sara Lindholm,
+ * PhD", "Sam Okoro (MBA IT)" and "Maya Chen 🧄" lose what is not their name; "Maya CHEN ⚡ Automation"
  * stops at the mark. An address or nothing but digits and signs names nobody: null. Two capitals stay ("AJ").
  */
 export function properName(given: string | null): string | null {

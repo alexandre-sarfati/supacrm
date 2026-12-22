@@ -48,6 +48,22 @@ export function reader(d: Db): NonNullable<Db["reader"]> {
   })());
 }
 
+/** One transaction on its own connection: committed when `run` returns, rolled back when it throws. */
+export async function transaction<T>(d: Db, run: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await d.pool.connect();
+  try {
+    await c.query("BEGIN");
+    const out = await run(c);
+    await c.query("COMMIT");
+    return out;
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
 /**
  * Applies the steps this database has not seen, each in its own transaction, one process at a time (an advisory lock:
  * two deploys at once wait for each other, and the second finds nothing left). Safe to run at every deploy.

@@ -103,6 +103,8 @@ test("the doctor's last run: a warning when the last live run failed or a schedu
 	const late = lastRun(tue, at("2026-12-08T16:50:00Z"), on);
 	assert.match(late.detail, /no live run at 12-08 14:00, 12-08 15:00, 12-08 16:00, 12-08 17:00 \(4 of the last 24 hours' scheduled runs\)/);
 	assert.equal(lastRun(tue, at("2026-12-08T16:50:00Z"), { ...on, scheduled: false }), "live at 2026-12-08 13:00, exit 0");
-	// Monday 08:02 after Friday's last run at 19:00: the night and the weekend are no miss.
-	assert.equal(lastRun([row("2026-12-04T1800"), row("2026-12-04T1900")], at("2026-12-07T07:02:00Z"), on), "live at 2026-12-04 19:00, exit 0");
+	// Monday 08:02 after Saturday's last run at 19:00: the night and the Sunday are no miss.
+	assert.equal(lastRun([row("2026-12-05T1800"), row("2026-12-05T1900")], at("2026-12-07T07:02:00Z"), on), "live at 2026-12-05 19:00, exit 0");
+	// Saturday is a day of the schedule: nothing since Friday 19:00 is a miss.
+	assert.match(lastRun([row("2026-12-04T1900")], at("2026-12-05T08:00:00Z"), on).detail, /no live run at 12-05 08:00/);
 });

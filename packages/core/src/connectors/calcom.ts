@@ -8,18 +8,17 @@
  *
  * A booking is the line the founder's kit writes when it reads the bookings itself (`kit/collect.cjs`): the same
  * `calcom:<booking uid>` and the same words, so whichever comes first is the one line. A booking is on its outside
- * guest, somebody the book holds by that exact address; a cancellation is a line of what happened on the booking,
+ * guest, found by that exact address, and lets them in when the book does not hold them; a cancellation is a line of what happened on the booking,
  * never a refusal and never a change of plan.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Push } from "../book/push.ts";
+import { same } from "./signed.ts";
 import { momentOf, textOf as text } from "./types.ts";
 
 /** True when the signature is the body's HMAC under the secret. */
 export function calSigned(secret: string, signature: string | null, body: string): boolean {
-  const expected = Buffer.from(createHmac("sha256", secret).update(body).digest("hex"));
-  const got = Buffer.from(signature ?? "");
-  return got.length === expected.length && timingSafeEqual(got, expected);
+  return signature !== null && same(signature, createHmac("sha256", secret).update(body).digest("hex"));
 }
 
 type Person = { email?: unknown; name?: unknown };

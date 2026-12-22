@@ -18,10 +18,11 @@
  *
  * The leads list has no "changed since" filter, so a pass walks the campaigns' leads page after page, stops at its
  * page budget and resumes there on the next one. Only an act dated after `since` (the start of the last walk that
- * reached the end) becomes a signal, and a person with no such act is not stored: the book holds people who did
+ * reached the end) becomes a signal (with `lists`, an answer of any date does), and a person with no such act is not stored: the book holds people who did
  * something, not the list a campaign mails. An open is no act (a mail client opens mail): counted in the lead's
  * facts, never a signal. A signal's id is the lead, the kind and the act's date: read twice, written once.
  */
+import type { ListInput, ListRowInput, ListState } from "@gtmsync/db";
 import type { Push } from "../book/push.ts";
 import { gistOf } from "./any.ts";
 import type { Connector, Pulled, SignalInput, SourceConfig } from "./types.ts";
@@ -39,14 +40,18 @@ const MAX_PAGES = 30;
 const FIRST_WALK_DAYS = 90;
 /** `lt_interest_status`: the ones that say yes, with the label Instantly shows. No show (-4) is neither a yes nor a no. */
 const INTERESTED = new Map([[1, "Interested"], [2, "Meeting booked"], [3, "Meeting completed"], [4, "Won"]]);
+/** The meeting took place, in the tool's own words. */
+const MET = new Set([3, 4]);
 /** Not interested, wrong person, lost: they said no. */
 const SAID_NO = new Set([-1, -2, -3]);
 /** A reply while "out of office" is the mailbox answering, not the person. */
 const OUT_OF_OFFICE = 0;
-/** Lead `status`: bounced, unsubscribed. */
-const UNREACHABLE = new Set([-1, -2]);
+/** Lead `status`. */
+const BOUNCED = -1;
+const UNSUBSCRIBED = -2;
 
-type Campaign = { id?: string; name?: string | null };
+type Step = { delay?: number; variants?: { subject?: string | null; body?: string | null; v_disabled?: boolean }[] };
+type Campaign = { id?: string; name?: string | null; status?: number; sequences?: { steps?: Step[] }[] };
 export type InstantlyLead = {
   id?: string;
   campaign?: string | null;
@@ -65,23 +70,73 @@ export type InstantlyLead = {
   email_clicked_step?: number | null;
   email_replied_step?: number | null;
   lt_interest_status?: number;
+  timestamp_created?: string | null;
+  timestamp_last_contact?: string | null;
   timestamp_last_click?: string | null;
   timestamp_last_reply?: string | null;
   timestamp_last_interest_change?: string | null;
   /** The mailbox of ours that last wrote to them. */
   last_contacted_from?: string | null;
-  status_summary?: { lastStep?: { from?: string | null } | null } | null;
+  status_summary?: { lastStep?: { from?: string | null; stepID?: string | null; timestampExecuted?: string | null } | null } | null;
   /** The list's own columns, as it was loaded: the LinkedIn address among them (`linkedIn`, `Linkedin`, `linkedin_url`). */
   payload?: Record<string, unknown> | null;
 };
 
-/** The LinkedIn profile address a lead carries in its own columns, or null. */
-function linkedinOf(lead: InstantlyLead): string | null {
-  for (const [k, v] of Object.entries(lead.payload ?? {})) {
-    const url = /^linkedin(_?url)?$/i.test(k) ? profileUrl(v) : null;
-    if (url) return url;
-  }
-  return null;
+/** The first of a lead's own columns under such a name that `read` takes, or null. */
+const ownColumn = (lead: InstantlyLead, name: RegExp, read: (v: unknown) => string | null = textOf) => Object.entries(lead.payload ?? {}).reduce<string | null>((said, [k, v]) => said ?? (name.test(k) ? read(v) : null), null);
+const linkedinOf = (lead: InstantlyLead) => ownColumn(lead, /^linkedin(_?url)?$/i, profileUrl);
+const nameOf = (lead: InstantlyLead) => [lead.first_name, lead.last_name].map((s) => s?.trim()).filter(Boolean).join(" ") || null;
+const mailboxOf = (lead: InstantlyLead) => textOf(lead.last_contacted_from) ?? textOf(lead.status_summary?.lastStep?.from);
+const countsOf = (lead: InstantlyLead) => ({ opens: lead.email_open_count ?? 0, clicks: lead.email_click_count ?? 0, replies: lead.email_reply_count ?? 0 });
+
+/** An email's body as the words read: tags out, a line kept a line. */
+const plain = (html: string) => html.replace(/<br\s*\/?>|<\/(div|p)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+const CAMPAIGN_STATUS = new Map([[0, "draft"], [1, "running"], [2, "paused"], [3, "finished"], [4, "running"], [-99, "suspended"], [-1, "unhealthy"], [-2, "blocked"]]);
+
+/** A campaign as a list with its steps: what each email says, and how many days after the one before it leaves. */
+function listOfCampaign(c: Campaign, source: string): ListInput {
+  const steps = (c.sequences?.[0]?.steps ?? []).map((s) => ({ delay: s.delay ?? 0, variants: (s.variants ?? []).filter((v) => !v.v_disabled).map((v) => ({ subject: v.subject?.trim() ?? "", body: plain(v.body ?? "") })) }));
+  return { id: c.id!, name: c.name!.trim(), source, status: CAMPAIGN_STATUS.get(c.status ?? 0) ?? null, steps };
+}
+
+/** Where a lead is in its campaign. An unsubscribe outranks a yes or a no, which outrank a later bounce, which outranks a plain reply; a mailbox that answered by itself is no reply. */
+function stateOf(lead: InstantlyLead): ListState {
+  const interest = lead.lt_interest_status;
+  if (lead.status === UNSUBSCRIBED) return "unsubscribed";
+  if (interest !== undefined && INTERESTED.has(interest)) return "interested";
+  if (interest !== undefined && SAID_NO.has(interest)) return "no";
+  if (lead.status === BOUNCED) return "bounced";
+  if (lead.email_reply_count && interest !== OUT_OF_OFFICE) return "replied";
+  if (lead.status === -3) return "skipped";
+  if (!lead.status_summary?.lastStep && !lead.timestamp_last_contact) return "ready";
+  return lead.status === 3 ? "finished" : "sending";
+}
+
+/** A lead of the campaign asked for, with its id. */
+type Read = InstantlyLead & { id: string };
+
+/** A lead as a row of its campaign, whatever they did. */
+function rowOfLead(lead: Read, campaign: { id: string }): ListRowInput {
+  const last = lead.status_summary?.lastStep;
+  // `<sequence>_<step>_<variant>`, each counted from 0.
+  const step = /^\d+_(\d+)_\d+$/.exec(last?.stepID ?? "")?.[1];
+  return {
+    list: campaign.id,
+    id: lead.id,
+    email: lead.email,
+    linkedinUrl: linkedinOf(lead),
+    name: nameOf(lead),
+    role: textOf(lead.job_title) ?? ownColumn(lead, /^(job_?title|role|headline)$/i),
+    company: textOf(lead.company_name),
+    country: ownColumn(lead, /^country$/i),
+    persona: ownColumn(lead, /^persona$/i),
+    state: stateOf(lead),
+    step: step === undefined ? null : Number(step) + 1,
+    firstAt: momentOf(lead.timestamp_created),
+    lastAt: momentOf(last?.timestampExecuted) ?? momentOf(lead.timestamp_last_contact),
+    mailbox: mailboxOf(lead),
+    data: { ...countsOf(lead), ...(MET.has(lead.lt_interest_status ?? 0) ? { met: true } : {}), ...(typeof lead.email_replied_step === "number" && lead.email_replied_step >= 0 && lead.email_reply_count ? { answeredStep: lead.email_replied_step + 1 } : {}) },
+  };
 }
 
 type Page<T> = { items?: T[]; next_starting_after?: string };
@@ -107,12 +162,11 @@ export function campaignIs(name: string | null | undefined, f: CampaignFilter): 
 }
 
 /** One lead with its acts since `since`; null when there is none, or the lead is not to be read. Pure. */
-function itemOfLead(lead: InstantlyLead, campaign: { id: string; name: string }, since: Date, source: string): Item | null {
-  // A lead handed back under another campaign than the one asked for is not read: it may be an excluded one.
-  if (!lead.id || lead.campaign !== campaign.id) return null;
+function itemOfLead(lead: Read, campaign: { id: string; name: string }, since: Date, source: string): Item | null {
   const interest = lead.lt_interest_status;
-  if (UNREACHABLE.has(lead.status ?? 0) || (interest !== undefined && SAID_NO.has(interest))) return null;
   const yes = interest === undefined ? undefined : INTERESTED.get(interest);
+  // An address that stopped working after a yes: the person is still one to know.
+  if (lead.status === UNSUBSCRIBED || (lead.status === BOUNCED && !yes) || (interest !== undefined && SAID_NO.has(interest))) return null;
   const acts: { kind: string; at: string | null; count?: number; daily: boolean; detail: string }[] = [
     { kind: "cold_email_clicked", at: momentOf(lead.timestamp_last_click), count: lead.email_click_count, daily: true, detail: campaign.name },
     { kind: "cold_email_replied", at: interest === OUT_OF_OFFICE ? null : momentOf(lead.timestamp_last_reply), count: lead.email_reply_count, daily: false, detail: campaign.name },
@@ -124,27 +178,27 @@ function itemOfLead(lead: InstantlyLead, campaign: { id: string; name: string },
     return [{ kind, at, ...(count ? { count } : {}), detail, externalId: `${lead.id}:${kind}:${daily ? at.slice(0, 10) : at}` }];
   });
   if (!signals.length) return null;
-  const name = [lead.first_name, lead.last_name].map((s) => s?.trim()).filter(Boolean).join(" ");
-  const site = lead.website?.trim() || lead.company_domain?.trim();
+  const name = nameOf(lead);
+  const site = textOf(lead.website) ?? textOf(lead.company_domain);
+  const company = textOf(lead.company_name);
+  const role = textOf(lead.job_title);
   const linkedinUrl = linkedinOf(lead);
-  const mailbox = lead.last_contacted_from?.trim() || lead.status_summary?.lastStep?.from?.trim();
+  const mailbox = mailboxOf(lead);
   return {
     lead: {
       source,
       sourceId: lead.id,
       ...(lead.email?.trim() ? { email: lead.email.trim().toLowerCase() } : {}),
       ...(name ? { name } : {}),
-      ...(lead.company_name?.trim() ? { company: lead.company_name.trim() } : {}),
+      ...(company ? { company } : {}),
       ...(site ? { companySite: site } : {}),
       ...(linkedinUrl ? { linkedinUrl } : {}),
-      ...(lead.job_title?.trim() ? { role: lead.job_title.trim() } : {}),
+      ...(role ? { role } : {}),
       facts: {
         campaign: campaign.name,
         campaignId: campaign.id,
         step: lead.email_replied_step ?? lead.email_clicked_step ?? lead.email_opened_step ?? null,
-        opens: lead.email_open_count ?? 0,
-        clicks: lead.email_click_count ?? 0,
-        replies: lead.email_reply_count ?? 0,
+        ...countsOf(lead),
         ...(yes ? { interest: yes } : {}),
         ...(mailbox ? { mailbox } : {}),
       },
@@ -154,7 +208,7 @@ function itemOfLead(lead: InstantlyLead, campaign: { id: string; name: string },
 }
 
 /** One bounded pass: at most `maxPages` pages of leads, and the cursor the next one starts from. */
-export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor | null; now: Date; filter: CampaignFilter; source: string; maxPages: number; fetchFn?: typeof fetch }): Promise<Pulled> {
+export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor | null; now: Date; filter: CampaignFilter; source: string; maxPages: number; /** Every lead of our campaigns as a row of its list, beside those who did something. */ lists?: boolean; fetchFn?: typeof fetch }): Promise<Pulled> {
   const read = <T>(which: keyof typeof READS, params: Record<string, string | number>) => {
     const { method, path } = READS[which];
     const url = new URL(path, BASE);
@@ -166,6 +220,9 @@ export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor
 
   // Every campaign that is ours, by id, so a walk meets them in the same order on every pass.
   const ours: { id: string; name: string }[] = [];
+  const lists: ListInput[] = [];
+  const rows: ListRowInput[] = [];
+  const held = o.lists ? { lists: { lists, rows } } : {};
   const otherDropped: string[] = [];
   let excluded = 0;
   for (let i = 0, after: string | undefined; i < MAX_CAMPAIGN_PAGES; i++) {
@@ -175,7 +232,10 @@ export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor
       const is = campaignIs(c.name, o.filter);
       if (is === "excluded") excluded++;
       else if (is === "other") otherDropped.push(c.name!.trim());
-      else ours.push({ id: c.id, name: c.name!.trim() });
+      else {
+        ours.push({ id: c.id, name: c.name!.trim() });
+        lists.push(listOfCampaign(c, o.source));
+      }
     }
     after = page.next_starting_after;
     if (!after) break;
@@ -189,13 +249,18 @@ export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor
   for (const campaign of resume ? ours.filter((c) => c.id >= resume.campaignId) : ours) {
     let after = resume?.campaignId === campaign.id ? resume.after : null;
     for (;;) {
-      if (note.pages >= o.maxPages) return { leads, note, cursor: JSON.stringify({ ...cursor, resume: { campaignId: campaign.id, after } } satisfies InstantlyCursor) };
+      if (note.pages >= o.maxPages) return { leads, ...held, note, cursor: JSON.stringify({ ...cursor, resume: { campaignId: campaign.id, after } } satisfies InstantlyCursor) };
       const page = await read<InstantlyLead>("leads", { campaign: campaign.id, limit: PAGE, ...(after ? { starting_after: after } : {}) });
       note.pages++;
       const items = page.items ?? [];
       note.leadsRead += items.length;
-      for (const l of items) {
-        const item = itemOfLead(l, campaign, since, o.source);
+      for (const l of items as Read[]) {
+        // A lead handed back under another campaign than the one asked for is not read: it may be an excluded one.
+        if (!l.id || l.campaign !== campaign.id) continue;
+        const row = o.lists ? rowOfLead(l, campaign) : null;
+        if (row) rows.push(row);
+        // Who answered is a person of the book however long ago it was, on the day they did.
+        const item = itemOfLead(l, campaign, row?.state === "interested" || row?.state === "replied" ? new Date(0) : since, o.source);
         if (item) leads.push(item);
       }
       if (!page.next_starting_after || !items.length) break;
@@ -204,11 +269,12 @@ export async function pullInstantly(o: { apiKey: string; cursor: InstantlyCursor
   }
   // The walk reached the end: the next one starts from when this one began.
   note.walkDone = true;
-  return { leads, note, cursor: JSON.stringify({ since: cursor.walkStartedAt, walkStartedAt: o.now.toISOString(), resume: null } satisfies InstantlyCursor) };
+  return { leads, ...held, note, cursor: JSON.stringify({ since: cursor.walkStartedAt, walkStartedAt: o.now.toISOString(), resume: null } satisfies InstantlyCursor) };
 }
 
 /**
- * Source options: `include`, `exclude` (words of a campaign's name), `maxPages` (pages of 100 leads a pass). With
+ * Source options: `include`, `exclude` (words of a campaign's name), `maxPages` (pages of 100 leads a pass), `lists` (true:
+ * every campaign of ours is a list with its steps, and every lead a row of it). With
  * `webhook: true` the source is Instantly's push (`instantlyPush`) and no pass reads it: `tokenEnv` is then the
  * secret Instantly sends as the bearer.
  */
@@ -223,6 +289,7 @@ export const instantly = (s: SourceConfig): Connector => {
         now,
         filter: filterOf(s),
         source: name,
+        lists: s.lists === true,
         maxPages: typeof s.maxPages === "number" && s.maxPages > 0 ? s.maxPages : MAX_PAGES,
       }),
   };

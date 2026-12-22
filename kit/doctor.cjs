@@ -32,18 +32,18 @@ function checkSchedule() {
 	let loaded = true;
 	try { sh("launchctl", ["print", `gui/${process.getuid()}/${LABEL}`]); } catch { loaded = false; }
 	if (fs.existsSync(path.join(STATE, "STOP"))) return { level: "WARN", detail: "a STOP file is present: no run starts", fix: `rm "${path.join(STATE, "STOP")}"` };
-	return loaded ? `launchd job ${LABEL} loaded: a live run each hour, Mon-Fri 08:00-19:00` : { level: "WARN", detail: `launchd job ${LABEL} not loaded: runs start by hand only (the founder's choice)`, fix: "run.sh enable (the founder's own decision)" };
+	return loaded ? `launchd job ${LABEL} loaded: a live run each hour, Mon-Sat 08:00-19:00` : { level: "WARN", detail: `launchd job ${LABEL} not loaded: runs start by hand only (the founder's choice)`, fix: "run.sh enable (the founder's own decision)" };
 }
 
 /**
  * The last run, from the run ledger's rows: a warning when the last live run did not exit 0, or, while the schedule is
- * on, when an hour of the last 24 that should have run (Mon-Fri 08:00-19:00 in `tz`) has no live row. The hour going
+ * on, when an hour of the last 24 that should have run (Mon-Sat 08:00-19:00 in `tz`) has no live row. The hour going
  * on now is not counted before its 45th minute (a run holds its lock that long), nor an hour before the first row.
  */
 function lastRun(rows, now, { tz, scheduled }) {
 	const last = rows.at(-1), live = rows.filter(r => r.mode === "live"), lastLive = live.at(-1);
 	if (!last) return { level: "WARN", detail: "no run yet", fix: "run.sh dry" };
-	const local = d => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value])); return { slot: `${p.year}-${p.month}-${p.day}T${p.hour}`, hour: Number(p.hour), minute: Number(p.minute), weekend: ["Sat", "Sun"].includes(p.weekday) }; };
+	const local = d => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(d).map(x => [x.type, x.value])); return { slot: `${p.year}-${p.month}-${p.day}T${p.hour}`, hour: Number(p.hour), minute: Number(p.minute), sunday: p.weekday === "Sun" }; };
 	const at = r => `${r.at.slice(0, 10)} ${r.at.slice(11, 13)}:${r.at.slice(13, 15)}`;
 	const said = `${last.mode} at ${at(last)}, exit ${last.exit}`;
 	const bad = [];
@@ -52,7 +52,7 @@ function lastRun(rows, now, { tz, scheduled }) {
 		const ran = new Set(live.map(r => r.at.slice(0, 13))), first = rows[0].at.slice(0, 13), missing = new Set();
 		for (let h = 24; h >= 0; h--) {
 			const l = local(new Date(now.getTime() - h * 3600000));
-			if (l.weekend || l.hour < 8 || l.hour > 19 || l.slot < first || ran.has(l.slot) || (h === 0 && l.minute < 45)) continue;
+			if (l.sunday || l.hour < 8 || l.hour > 19 || l.slot < first || ran.has(l.slot) || (h === 0 && l.minute < 45)) continue;
 			missing.add(`${l.slot.slice(5, 10)} ${l.slot.slice(11)}:00`);
 		}
 		if (missing.size) bad.push(`no live run at ${[...missing].slice(-6).join(", ")}${missing.size > 6 ? ` and ${missing.size - 6} earlier` : ""} (${missing.size} of the last 24 hours' scheduled runs)`);
@@ -70,6 +70,9 @@ function checkCollector() {
 	const last = JSON.parse(fs.readFileSync(file, "utf8"));
 	const old = Date.now() - Date.parse(last.at);
 	const said = `last pass ${age(old)} ago, ${last.lines.written} line(s) written${last.notRead?.length ? `; not read: ${last.notRead.join("; ").slice(0, 200)}` : ""}`;
+	// One channel silent for a day is people who wrote and whom the book does not show: said in red, by its name.
+	const silent = Object.entries(JSON.parse(fs.readFileSync(path.join(STATE, "history", "collect.json"), "utf8"))).filter(([c, s]) => s.readAt && last.channels[c]?.failed && Date.now() - Date.parse(s.readAt) > 86400000);
+	if (silent.length) return { level: "RED", detail: silent.map(([c, s]) => `${c} not read since ${s.readAt.slice(0, 16)}: ${last.channels[c].failed}`).join("; "), fix: `read ${path.join(STATE, "logs", "collect.log")}` };
 	return old > 20 * 60000 || last.notRead?.length ? { level: "WARN", detail: said, fix: `read ${path.join(STATE, "logs", "collect.log")}` } : said;
 }
 

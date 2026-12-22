@@ -48,7 +48,7 @@ test("the home: the locked lines, the founder linked and in the Person, one way 
   const text = flat(await page.locator("main").innerText());
   for (const line of LOCKED) expect(text.replace(/\s/g, "")).toContain(line.replace(/\s/g, ""));
 
-  await expect(page.locator(`footer a[href^="${FOUNDER_URL}"]`)).toHaveCount(1);
+  await expect(page.locator(`footer a[href="${FOUNDER_URL}"]`)).toHaveCount(1);
   const people = await page.locator('script[type="application/ld+json"]').evaluateAll((els) =>
     els.flatMap((e) => {
       const json = JSON.parse(e.textContent ?? "{}");

@@ -4,7 +4,7 @@
 #   run.sh live      one run now that writes briefs, next actions and the cards of today.md (nothing is ever sent by a run)
 #   run.sh dry|live "<person>"   the same for one person now (name, email or key), whatever the queue says
 #   KIT_NOTE="..." run.sh dry  one sentence added to that run's orders (never widens what the guard lets through)
-#   run.sh tick      what launchd calls: a live run, only Mon-Fri 08:00-19:00 in the instance's timezone
+#   run.sh tick      what launchd calls: a live run, only Mon-Sat 08:00-19:00 in the instance's timezone
 #   run.sh collect-on    the collector under launchd: collect.cjs every 5 minutes, no model (what is new on every
 #                        channel, written to the book as facts)      run.sh collect-off   stop it
 #   run.sh install   write both launchd jobs (the hourly run, the collector), off
@@ -52,7 +52,7 @@ write_plist() { local kit="${KIT//&/&amp;}"; cat > "$PLIST" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- $KIT_TITLE: the assistant kit's hourly run (agents.md). Fires at minute 0 of every hour; run.sh tick
-     itself keeps only Mon-Fri 08:00-19:00 $KIT_TZ. On: run.sh enable. Off: run.sh disable. -->
+     itself keeps only Mon-Sat 08:00-19:00 $KIT_TZ. On: run.sh enable. Off: run.sh disable. -->
 <plist version="1.0"><dict>
 <key>Label</key><string>$LABEL</string>
 <key>ProgramArguments</key><array><string>/bin/bash</string><string>$kit/run.sh</string><string>tick</string></array>
@@ -98,7 +98,7 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
     node "$KIT/next.cjs" "$who" > "$log.next" 2>&1 || echo "next.cjs: not prepared" >> "$log.next"
   else
     # 1. The market map, once a day: its new cold leads are on the to-do this run reads.
-    [ "$first" = yes ] && [ -f "$KIT/map.cjs" ] && { node "$KIT/map.cjs" > "$log.map" 2>&1 || echo "map.cjs failed: $(tail -1 "$log.map")" >> "$log.map"; }
+    [ "$first" = yes ] && { node "$KIT/map.cjs" > "$log.map" 2>&1 || echo "map.cjs failed: $(tail -1 "$log.map")" >> "$log.map"; }
     # 1b. Once a day too: a persona for whoever the book holds without one (persona.cjs: rules, then a model on the rest).
     [ "$first" = yes ] && { node "$KIT/persona.cjs" > "$log.persona" 2>&1 || echo "persona.cjs failed: $(tail -1 "$log.persona")" >> "$log.persona"; }
     # 1c. Once a day too, beside the run and never holding it: a photo for whoever has a LinkedIn address and none (avatars.cjs, capped).
@@ -167,14 +167,14 @@ case "${1:-status}" in
   dry)  run dry "${2:-}" ;;
   live) run live "${2:-}" ;;
   tick) dow="$(TZ="$KIT_TZ" date +%u)"; hour="$(TZ="$KIT_TZ" date +%H)"
-        if [ "$dow" -le 5 ] && [ "$hour" -ge 8 ] && [ "$hour" -le 19 ]; then run live; fi ;;
+        if [ "$dow" -le 6 ] && [ "$hour" -ge 8 ] && [ "$hour" -le 19 ]; then run live; fi ;;
   install) mkdir -p "$(dirname "$PLIST")"; write_plist; node "$KIT/collect.cjs" --plist > "$CPLIST" || exit 2
            # KIT_NO_LAUNCHD=1 (install.sh --dry): the two files only, launchd is not told.
            [ -n "${KIT_NO_LAUNCHD:-}" ] || { launchctl disable "$DOMAIN/$LABEL"; launchctl disable "$DOMAIN/$CLABEL"; }
            echo "both jobs written, off until run.sh enable: $PLIST, $CPLIST" ;;
   enable)  [ -f "$PLIST" ] || write_plist
            launchctl enable "$DOMAIN/$LABEL"; launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
-           launchctl bootstrap "$DOMAIN" "$PLIST" && echo "on: a live run at each hour, Mon-Fri 08:00-19:00 $KIT_TZ"
+           launchctl bootstrap "$DOMAIN" "$PLIST" && echo "on: a live run at each hour, Mon-Sat 08:00-19:00 $KIT_TZ"
            collect_on ;;
   disable) launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null; launchctl disable "$DOMAIN/$LABEL"; echo "off"
            # The collector's file stays when install wrote both (the next enable starts it again).

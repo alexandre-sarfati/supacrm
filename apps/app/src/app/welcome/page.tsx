@@ -1,4 +1,4 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
@@ -15,7 +15,7 @@ import { Submit } from "@/components/ui/submit";
 import { paramsOf } from "@/lib/params";
 import { importedOf } from "@/lib/import-said";
 import { ImportResult } from "@/components/import-result";
-import { setupLine } from "@/lib/setup";
+import { here, setupLine } from "@/lib/setup";
 import { WaitForAssistant } from "./wait";
 import { addPerson, importCsv } from "./actions";
 
@@ -59,11 +59,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const said = q.get("said");
   // What the last import did: its headline, then a line for each thing that happened to the rest.
   const imported = importedOf(q);
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-  const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
-  // The hosted connector's own address when there is one (`MCP_URL`, `apps/mcp`), else this app's `/mcp`.
-  const mcp = process.env.MCP_URL || `${origin}/mcp`;
+  const { origin, mcp } = await here();
   const first = v.me.name.split(/\s+/)[0];
   const connected = Boolean(v.mcpAt);
   const ready = connected || v.people > 0;

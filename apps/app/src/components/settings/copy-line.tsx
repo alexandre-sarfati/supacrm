@@ -1,24 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import { useCopy } from "../copy";
 
 /** A line to paste somewhere else (an address, a command, a new key), and its Copy button. */
 export function CopyLine({ text, label, className, ink = false }: { text: string; label: string; className?: string; /** The site's black line: the one line a page is about. */ ink?: boolean }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, write] = useCopy();
   const [manual, setManual] = useState(false);
   const line = useRef<HTMLElement>(null);
-  const timer = useRef<number>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
+      await write(text);
       setManual(false);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1500);
     } catch {
       // The clipboard is refused here: the line is selected, to copy with the keyboard.
       const range = document.createRange();

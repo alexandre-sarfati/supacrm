@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Search, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Copy, KanbanSquare, LifeBuoy, Moon, MoveRight, Sunrise, Search, Settings, Sparkles, Sun, Users, Waypoints, Wrench, type LucideIcon } from "lucide-react";
 import type { BookRow, BookView } from "@gtmsync/core/view/book";
 import type { SupportLineView, SupportView } from "@gtmsync/core/view/support";
+import { typing } from "@/lib/utils";
 import { Avatar } from "./ui/avatar";
 
 /** Where a letter after G goes. */
-const GO: Record<string, string> = { p: "/pipeline", e: "/people", a: "/activity", s: "/support", c: "/channels", t: "/settings" };
+const GO: Record<string, string> = { d: "/today", p: "/pipeline", e: "/people", a: "/activity", s: "/support", c: "/channels", t: "/settings" };
 const PAGES: { title: string; href: string; icon: LucideIcon; keys?: string }[] = [
+  { title: "Today", href: "/today", icon: Sunrise, keys: "G D" },
   { title: "Pipeline", href: "/pipeline", icon: KanbanSquare, keys: "G P" },
   { title: "People", href: "/people", icon: Users, keys: "G E" },
   { title: "Activity", href: "/activity", icon: Activity, keys: "G A" },
@@ -30,7 +32,7 @@ const KEYS: [string, string][] = [
   ["M", "Move the person open or focused to a stage"],
   ["←  →", "Previous and next person, in the panel"],
   ["Esc", "Close the panel or this box"],
-  ["G then P E A S C T", "Pipeline, People, Activity, Support, Channels, Settings"],
+  ["G then D P E A S C T", "Today, Pipeline, People, Activity, Support, Channels, Settings"],
   ["?", "These keys"],
 ];
 /** People named in an answer before "all". */
@@ -40,9 +42,7 @@ const SUPPORT_WORDS = /\b(support|requests?|tickets?|help)\b/i;
 const dueText = (next: { at: string; late: boolean; today: boolean }, timeZone: string) => (next.late ? "Late" : next.today ? "Today" : new Date(next.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", timeZone }));
 
 /** The tabs a person opens beside: anywhere else, they open on the list of everyone. */
-const BESIDE = ["/pipeline", "/people", "/activity", "/support"];
-
-const typing = (target: EventTarget | null) => target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+const BESIDE = ["/today", "/pipeline", "/people", "/activity", "/support"];
 
 type Item = { id: string; group: string; run: () => void; draw: React.ReactNode; keys?: string };
 
@@ -150,9 +150,9 @@ export function Ask() {
     const stage = words.length > 2 ? [...new Map(all.filter((r) => r.stage && r.column && r.column !== "support").map((r) => [r.column!, r.stage!]))].find(([, title]) => words.includes(title.toLowerCase())) : undefined;
     let answered = false;
     if (words && book) {
-      if (/\b(late|overdue)\b/.test(words)) answered = answer("Late", all.filter((r) => r.next?.late), plan, "/people?next=late&sort=due");
+      if (/\b(late|overdue)\b/.test(words)) answered = answer("Late", all.filter((r) => r.due === 0), plan, "/people?next=late&sort=due");
       else if (/\b(no|without|missing)\b.*\breminder/.test(words)) answered = answer("In play with no reminder", all.filter((r) => r.column && !["support", "won", "lost"].includes(r.column) && !r.next), said, "/people?next=missing");
-      else if (/\b(waiting on me|needs? me|today|due|reminders?|my day)\b/.test(words)) answered = answer("Due today or late", all.filter((r) => r.next && (r.next.late || r.next.today)).sort((a, b) => a.next!.at.localeCompare(b.next!.at)), plan, "/people?sort=due");
+      else if (/\b(waiting on me|needs? me|today|due|reminders?|my day)\b/.test(words)) answered = answer("Due today or late", all.filter((r) => r.due !== null).sort((a, b) => a.next!.at.localeCompare(b.next!.at)), plan, "/people?sort=due");
       else if (/\b(said|wrote|replied|answered|new from|heard)\b/.test(words)) answered = answer("They said, newest first", all.filter((r) => r.last?.theirs), said, "/activity?theirs=1");
       else if (stage) answered = answer(stage[1], all.filter((r) => r.column === stage[0]), (r) => plan(r) ?? said(r), `/people?stage=${stage[0]}`);
       if (SUPPORT_WORDS.test(words) && waiting) {

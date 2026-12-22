@@ -35,4 +35,6 @@ export const ISSUES_URL = `${REPO_URL}/issues`;
 
 /** The founder's own site, and the profiles that are his (structured data `sameAs`). */
 export const FOUNDER_URL = "https://alesarfati.com";
+/** His article on what an AI-native CRM is, with supacrm set up step by step. */
+export const FOUNDER_GUIDE_URL = `${FOUNDER_URL}/blog/agentic-engineering/why-we-need-an-ai-native-crm`;
 export const FOUNDER_PROFILES = [FOUNDER_URL, "https://github.com/alexandre-sarfati"] as const;

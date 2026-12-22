@@ -49,7 +49,7 @@ node next.cjs --due --dry          # next action: who is due today, and what to 
 ## 5. Turn it on
 
 ```bash
-~/.gtmsync-kit/kit/run.sh enable    # the collector every 5 minutes, the hourly run Monday to Friday 08:00 to 19:00
+~/.gtmsync-kit/kit/run.sh enable    # the collector every 5 minutes, the hourly run Monday to Saturday 08:00 to 19:00
 ~/.gtmsync-kit/kit/run.sh status    # what is on, the last pass, the last report
 ```
 

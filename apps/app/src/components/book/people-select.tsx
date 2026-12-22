@@ -2,10 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Bell, Bookmark, Check, Download, UserRound, X } from "lucide-react";
+import { ArrowRight, Bell, Bookmark, Download, UserRound, X } from "lucide-react";
 import type { PeopleAction, PeopleResult } from "@gtmsync/core/http/people";
 import type { MoveChoice } from "@/lib/moves";
-import { MoveForm } from "./move";
+import { MoveForm, Said, useSaid, WHERE } from "./move";
 
 type Picked = { on: ReadonlySet<string>; keys: readonly string[]; toggle: (key: string, range: boolean) => void; all: (on: boolean) => void };
 const Selection = createContext<Picked>({ on: new Set(), keys: [], toggle: () => {}, all: () => {} });
@@ -48,7 +48,7 @@ export function AllCheck() {
 }
 
 const day = (plus: number) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const HOW: [string, string][] = [["email", "Email"], ["call", "Call"], ["linkedin", "LinkedIn"], ["whatsapp", "WhatsApp"]];
+const HOW = WHERE.filter(([v]) => v !== "meeting");
 
 type Member = { key: string; name: string };
 
@@ -60,16 +60,11 @@ type Member = { key: string; name: string };
 export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleAction) => Promise<PeopleResult>; members: Member[]; moves: MoveChoice[]; /** The member looking; null on a read key. */ me: string | null; /** The file's address for this list; the selection is added to it. */ csv: string }) {
   const { on, all } = useContext(Selection);
   const [open, setOpen] = useState<"move" | "remind" | "assign" | null>(null);
-  const [said, setSaid] = useState<PeopleResult | null>(null);
+  const [said, setSaid] = useSaid(7000);
   const [busy, start] = useTransition();
   const keys = [...on];
   const count = keys.length;
   useEffect(() => { if (!count) setOpen(null); }, [count]);
-  useEffect(() => {
-    if (!said) return;
-    const t = window.setTimeout(() => setSaid(null), 7000);
-    return () => window.clearTimeout(t);
-  }, [said]);
   useEffect(() => {
     if (!count && !open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); if (open) setOpen(null); else all(false); } };
@@ -115,7 +110,7 @@ export function BulkBar({ act, members, moves, me, csv }: { act: (a: PeopleActio
           )}
         </div>
       )}
-      {said && <p role="status" className="bulk-said" data-bad={said.ok ? undefined : ""}>{said.ok ? <Check aria-hidden="true" /> : null}{said.ok ? said.said : said.message}</p>}
+      {said && <Said said={said} />}
       {count > 0 && (
         <div className="bulk-bar">
           <span className="bulk-count"><b>{count}</b> selected</span>

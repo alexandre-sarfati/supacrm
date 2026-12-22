@@ -1,4 +1,4 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { channelsScreen } from "@gtmsync/core/http/channels";
@@ -8,7 +8,7 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import { AppShell, PageHead } from "@/components/shell";
 import { DoorTest } from "@/components/door-test";
 import { Tile } from "@/components/marks";
-import { fine, list, Part, Section, StatePill } from "@/components/settings/bits";
+import { fieldLabel, fine, list, Part, Section, StatePill } from "@/components/settings/bits";
 import { CopyLine } from "@/components/settings/copy-line";
 import { AutoAdd } from "@/components/settings/workspace-admin";
 import { buttonVariants } from "@/components/ui/button";
@@ -18,13 +18,13 @@ import { welcomeScreen } from "@gtmsync/core/http/welcome";
 import { importedOf } from "@/lib/import-said";
 import { ImportResult } from "@/components/import-result";
 import { paramsOf } from "@/lib/params";
+import { here } from "@/lib/setup";
 import { connect, importFile, saveMapping, saveVendorSecret } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Channels · ${PRODUCT.title}` };
 
 const input = "block h-9 w-full rounded-md border border-input bg-surface px-2.5 text-sm text-ink pointer-coarse:h-11";
-const label = "grid min-w-0 gap-1.5 text-xs font-medium text-ink-2";
 const small = buttonVariants({ variant: "outline", size: "md" });
 const mono = "font-mono text-sm leading-relaxed text-ink [overflow-wrap:anywhere]";
 /** A source of the workspace's setup, by its kind; and what a member's assistant collects, by channel. */
@@ -55,9 +55,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const imported = importedOf(q);
   const mine = imported ? await welcomeScreen((await cookies()).toString()) : null;
   const connected = Boolean(mine && "welcome" in mine && mine.welcome.mcpAt);
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-  const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
+  const { origin } = await here();
   const now = new Date(v.at);
   const at = (iso: string | null) => momentWords(iso, v.workspace.timezone, now);
   const address = (door: string, key: string | null) => `${origin}/in/${v.workspace.slug}/any/${door}${key ? `?key=${key}` : ""}`;
@@ -150,7 +148,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                   <Part title="The tool’s own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
                     <form action={saveVendorSecret} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                       <input type="hidden" name="name" value={d.name} />
-                      <label className={label}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : "whsec_…"} /></label>
+                      <label className={fieldLabel}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : "whsec_…"} /></label>
                       <button className={small}>Save</button>
                     </form>
                   </Part>
@@ -236,7 +234,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
               </Part>
               <Part title="Any other tool" about="Zapier, Make, n8n, your own backend, a tool with a webhook setting: anything that can POST JSON.">
                 <form action={connect} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <label className={label}>Name<input name="name" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]*" className={input} placeholder="my-backend" autoComplete="off" /></label>
+                  <label className={fieldLabel}>Name<input name="name" required maxLength={40} pattern="[a-z0-9][a-z0-9\-]*" className={input} placeholder="my-backend" autoComplete="off" /></label>
                   <Submit size="sm">Create the channel</Submit>
                 </form>
               </Part>
@@ -261,7 +259,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                     <span className="min-w-0 text-sm font-medium text-ink [overflow-wrap:anywhere]">{t.name ?? t.email ?? t.phone ?? t.linkedin ?? t.handle}</span>
                     <span className="text-sm text-ink-2">{t.channel} · {n(t.events)} {t.events === 1 ? "event" : "events"} · last {at(t.last)}</span>
                   </div>
-                  <p className="mt-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]">{[t.email, t.phone, t.linkedin, t.handle && `handle ${t.handle}`].filter(Boolean).join(" · ")} · {t.why}</p>
+                  <p className="mt-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]">{[t.email, t.phone, t.linkedin, t.handle && `handle ${t.handle}`].filter(Boolean).join(" · ")} · persona unknown · {t.why}</p>
                   {t.lastLine && <p className="mt-0.5 text-sm text-ink-3">{t.lastLine}</p>}
                 </li>
               ))}

@@ -10,8 +10,7 @@
 .sup-item:hover .sup-ask .mark { color: unset !important; filter: none; }
 .sup-asked { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
 .sup-on { grid-column: 1; color: var(--color-ink-3); } .sup-on[data-ours] { font-weight: 500; color: var(--color-ink); } .sup-on i, .sup-age i { font-style: normal; font-weight: 400; color: var(--color-ink-3); }
-.sup-wait { grid-column: 2; grid-row: 1; align-self: start; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink-2); }
-.sup-wait { overflow: hidden; text-overflow: ellipsis; }
+.sup-wait { grid-column: 2; grid-row: 1; align-self: start; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink-2); }
 .sup-wait[data-late] { font-weight: 500; color: var(--color-rule-ink); } .sup-wait[data-quiet] { color: var(--color-ink-3); }
 .sup-age { grid-column: 2; font-size: var(--text-xs); text-align: right; white-space: nowrap; color: var(--color-ink-3); }
 .sup-tags { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }

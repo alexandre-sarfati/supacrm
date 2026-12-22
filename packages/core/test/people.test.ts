@@ -85,6 +85,8 @@ describe("the People page", () => {
     assert.equal((await peopleAct(t.alex, { do: "move", keys: [tom], to: "nowhere", channel: "email" }, t.d)).ok, false);
     assert.equal((await peopleAct(t.alex, { do: "move", keys: [tom], to: "meeting", channel: "call" }, t.d)).ok, true);
     assert.deepEqual((await t.list("stage=meeting")).rows.map((r) => r.name), ["Tom Becker"]);
+    // Done on somebody who wrote in a chat: the line is written where it happened.
+    assert.equal((await peopleAct(t.alex, { do: "move", keys: [tom], to: "contacted", channel: "chat" }, t.d)).ok, true);
 
     // The file: the address's own filters, every column, and only whoever is asked for.
     const file = await t.call(t.reader, `/view/people.csv?sort=name&keys=${maya},${tom}`);

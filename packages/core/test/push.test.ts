@@ -83,6 +83,14 @@ describe("cal.com and Instantly push", () => {
     assert.equal(nextActionOf(p!.touches)?.note, "Email: send the recap", "a collected fact never changes the next");
     assert.deepEqual(await (await inst({ ...reply, lead_email: "nobody@else.fr", email_id: "em2" })).json(), { ok: true, kept: false, id: "em2", person: null });
     assert.equal(await store.findPerson("nobody@else.fr"), null, "nobody let in");
+    const guest = { uid: "bk9", attendees: [{ email: "New@guest.fr", name: "Nina Guest" }] };
+    assert.equal((await (await cal(booking("BOOKING_CANCELLED", guest))).json()).kept, false, "a cancellation lets nobody in");
+    assert.equal((await (await cal(booking("BOOKING_CREATED", { ...guest, type: "partner-demo" }))).json()).kept, false, "nor does an excluded event type");
+    const nina = (await (await cal(booking("BOOKING_CREATED", guest))).json()).person;
+    await cal(booking("BOOKING_CREATED", guest));
+    assert.equal(await store.findPerson("new@guest.fr"), nina, "who books a meeting enters");
+    const [n] = (await loadPeople(store, NOW, nina)).facts;
+    assert.deepEqual([n!.identity.name, n!.touches.map((t) => t.externalId)], ["Nina Guest", ["calcom:bk9"]], "by their name, with the meeting once");
   });
 
   // A member the team only follows: nothing is his to do in the book.

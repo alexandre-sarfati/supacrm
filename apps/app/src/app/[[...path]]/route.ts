@@ -4,7 +4,7 @@ import { track } from "@vercel/analytics/server";
 import { handle } from "@gtmsync/core/http/app";
 import { installMeasure } from "@gtmsync/core/http/measure";
 
-// THE WHOLE PRODUCT BUT ITS TWO TABS BEHIND ONE ROUTE: `/mcp`, the OAuth endpoints, `/view/*`, the sign-in page and the
+// THE WHOLE PRODUCT BUT ITS PAGES BEHIND ONE ROUTE: `/mcp`, the OAuth endpoints, `/view/*`, the sign-in page and the
 // jobs are answered by `handle` (packages/core/src/http/app.ts), a function from a Request to a Response that the
 // tests call directly. Next is the host: it gives the address, the region, the cron and the static files.
 export const runtime = "nodejs";

@@ -1,11 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { settingsScreen } from "@gtmsync/core/http/settings";
 import { momentWords, n } from "@gtmsync/core/view/words";
 import Link from "next/link";
 import { FAIR_USE } from "@gtmsync/core/http/login";
 import { PRODUCT } from "@gtmsync/rules/product";
-import { setupLine } from "@/lib/setup";
+import { here, setupLine } from "@/lib/setup";
 import { cn } from "@/lib/utils";
 import { AppShell, PageHead } from "@/components/shell";
 import { Avatar } from "@/components/ui/avatar";
@@ -28,10 +28,7 @@ export default async function Settings() {
   const s = await settingsScreen((await cookies()).toString());
   if ("redirect" in s) redirect(s.redirect);
   const v = s.settings;
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-  const origin = `${h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https")}://${host}`;
-  const mcpUrl = process.env.MCP_URL || `${origin}/mcp`;
+  const { origin, mcp } = await here();
   const now = new Date(v.at);
   const at = (iso: string | null) => momentWords(iso, v.workspace.timezone, now);
   const me = v.members.find((m) => m.key === v.me.key);
@@ -52,7 +49,7 @@ export default async function Settings() {
           about="You don’t open a CRM. You ask. Paste this line in a new chat and your assistant does the rest: it signs in as you."
           state={<StatePill on={Boolean(lastAsked?.mcpAt)}>{lastAsked?.mcpAt ? `${lastAsked === me ? "Your AI" : `${lastAsked.name.split(/\s+/)[0]}'s AI`} last asked ${at(lastAsked.mcpAt)}` : me ? "Your AI is not connected yet" : "Not connected yet"}</StatePill>}
         >
-          <Connect line={setupLine(origin, mcpUrl)} mcp={mcpUrl} />
+          <Connect line={setupLine(origin, mcp)} mcp={mcp} />
           {v.assistants.length > 0 && (
             <Part title="Assistants you connected">
               <ul aria-label="Assistants you connected" className={list}>

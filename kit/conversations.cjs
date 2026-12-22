@@ -29,13 +29,12 @@ const iso = t => new Date(t).toISOString();
 /** A channel that cannot be read now, and why: said, never a failure. */
 const notRead = why => Object.assign(new Error(why), { notRead: true });
 
-/** `fn` on each item, `width` at a time; its answers in the items' order. */
-async function mapLimited(items, fn, width = 4) {
-	const out = new Array(items.length);
-	let next = 0;
-	await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } }));
-	return out;
-}
+/** `fn` on each item, `width` at a time (4 unless said); its answers in the items' order. */
+const mapLimited = (items, fn, width = 4) => gmail.mapLimited(items, fn, width);
+
+// The company's names: the first label of each inside domain (acme.example). A mailbox is ours when its domain holds one.
+const companyNames = () => (names.instance().inside_domains ?? []).map(d => d.split(".")[0].toLowerCase());
+const ourBoxes = (company = companyNames()) => box => company.some(c => String(box).toLowerCase().split("@")[1]?.includes(c));
 
 // ---- WhatsApp: the bridge's store, read-only
 
@@ -79,8 +78,7 @@ function whatsappConversations() {
 	const chatNames = new Map(db.prepare("SELECT jid, name FROM chats").all().map(r => [r.jid, r.name]));
 	db.close();
 	// The groups made for one customer, and who writes in them.
-	// The company's names: the first label of each inside domain (acme.example).
-	const company = (names.instance().inside_domains ?? []).map(d => d.split(".")[0].toLowerCase());
+	const company = companyNames();
 	const forOne = new Map();
 	for (const r of rows) {
 		if (!r.chat_jid.endsWith("@g.us") || r.is_from_me) continue;
@@ -281,8 +279,7 @@ const leadMailbox = l => l.last_contacted_from || l.status_summary?.lastStep?.fr
  */
 async function campaignConversations(emails) {
 	if (!instantlyKey()) throw notRead("no Instantly key that may read emails yet (INSTANTLY_API_KEY in the Keychain)");
-	const company = (names.instance().inside_domains ?? []).map(d => d.split(".")[0].toLowerCase());
-	const ours = box => company.some(c => String(box).toLowerCase().split("@")[1]?.includes(c));
+	const ours = ourBoxes();
 	const c = { account: "campaigns:instantly", channel: "campaigns", handles: [], name: null, events: [], points: [] };
 	const mine = email => { if (!c.handles.some(h => h.value === email)) c.handles.push({ kind: "email", value: email }); };
 	for (const email of emails) {
@@ -595,7 +592,7 @@ async function refresh(u, before, have) {
 }
 
 module.exports = {
-	STATE, mask, notRead, mapLimited, sql, sqlText,
+	STATE, mask, notRead, mapLimited, ourBoxes, sql, sqlText,
 	whatsappStore, whatsappConversations, whatsappCopyAt, gmailConversations, calendarConversations, callConversations, campaignConversations, instantly, linkedin,
 	handleKey, holders, ofAnswer, checkpoints, whatsappPoints, confirmed, discarded, personal, covered, attach, read,
 	claude, jsonOf, newSince, pointsMissing, refresh,
