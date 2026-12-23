@@ -157,7 +157,7 @@ const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
   });
 };
 const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
-const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:5:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
+const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:6:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
 const readPersonas = (c: Ctx, id: string | null, now: Date) => lastGood(c.store.workspace, `personas:3:${id ?? ""}`, BOARD_FRESH_S, () => personasView(c.store, id, c.cfg.timezone));
 const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
 const readToday = (c: Ctx, owner: string | null, now: Date) => lastGood(c.store.workspace, `today:1:${owner ?? ""}`, BOARD_FRESH_S, () => todayView(c.store, c.cfg, { owner }, now));

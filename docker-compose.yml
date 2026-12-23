@@ -20,6 +20,8 @@ services:
       timeout: 3s
       retries: 30
   supacrm:
+    # The published image; `docker compose up --build` makes it from this folder instead.
+    image: ghcr.io/alexandre-sarfati/supacrm:latest
     build: .
     depends_on:
       postgres:
@@ -29,6 +31,12 @@ services:
       # Signs the sessions and encrypts each workspace's secrets. Fine to try on a laptop; anywhere else set your own
       # (`openssl rand -hex 32`) before the first start and keep it.
       SECRETS_KEY: ${SECRETS_KEY:-only-for-a-local-try}
+      # Set, it opens an empty workspace of your own instead of the demo: OWNER_KEY="bk_$(openssl rand -hex 20)".
+      OWNER_KEY: ${OWNER_KEY:-}
+      TEAM_NAME: ${TEAM_NAME:-}
+      OWNER_NAME: ${OWNER_NAME:-}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      SYNC_MINUTES: ${SYNC_MINUTES:-15}
     ports: ["127.0.0.1:${PORT:-3405}:3405"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3405/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

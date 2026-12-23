@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { describe, it } from "node:test";
-import { createKey, createWorkspace, membersOfEmail, Store, workspace } from "@gtmsync/db";
+import { createKey, createWorkspace, giveKey, membersOfEmail, revokeKeys, verifyKey, Store, workspace } from "@gtmsync/db";
 import { configOf } from "../src/config.ts";
 import { log } from "../src/book/log.ts";
 import { dealOf } from "../src/book/deal.ts";
@@ -207,5 +207,23 @@ describe("the owner approves an offer, himself", () => {
     assert.equal((await call(page, { cookie: google, method: "POST", body: new URLSearchParams({ name: "small audit" }) })).status, 303);
     const [o] = (await dealOf(store, person, new Date())).offers;
     assert.deepEqual([o!.approved, o!.approvedBy, o!.by], [true, "Alex Founder", "human"]);
+  });
+});
+
+describe("the key an install was given", () => {
+  it("opens the owner's workspace, survives a restart, and a new one closes the old", async () => {
+    const d = await testDb();
+    const id = await createWorkspace(d, { slug: "given", name: "Given", config: {}, members: [{ key: "owner", name: "Owner", emails: [], avatar: null }] });
+    const [first, second] = [0, 0].map(() => `bk_${randomBytes(20).toString("hex")}`) as [string, string];
+    assert.equal(await giveKey(d, id, "owner", "OWNER_KEY", "changeme"), false);
+    assert.equal(await verifyKey(d, "changeme"), null);
+    for (let start = 0; start < 2; start++) assert.equal(await giveKey(d, id, "owner", "OWNER_KEY", first), true);
+    assert.deepEqual(await verifyKey(d, first), { workspace: id, member: "owner" });
+    await giveKey(d, id, "owner", "OWNER_KEY", second);
+    assert.equal(await verifyKey(d, first), null);
+    assert.deepEqual(await verifyKey(d, second), { workspace: id, member: "owner" });
+    await revokeKeys(d, id, "OWNER_KEY");
+    await giveKey(d, id, "owner", "OWNER_KEY", second);
+    assert.equal(await verifyKey(d, second), null, "a key revoked in Settings stays revoked at the next start");
   });
 });

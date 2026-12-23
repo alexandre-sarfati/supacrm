@@ -1,16 +1,19 @@
 /**
- * THE CONTACT SHEET: one row of a list, read before writing to them, in the book or not. In the order a decision is
- * taken: who, what they wrote back and the reply ready, why them, their own words, the first line, what could go wrong,
- * the second reading, how they think, their business, what happened, where it all comes from. An empty fact draws
- * nothing.
+ * THE CONTACT SHEET: one row of a list, read before writing to them, in the book or not. First what calls for an act
+ * (the email written, a hold, their answer, the verdict), then every fact held in sections: who they are, their
+ * business, their clients, why now, how to reach them, what is missing; then what happened and the rest. An empty fact
+ * draws nothing, and no fact held is left out.
  */
+import { Fragment } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Globe, Mail, Phone, TriangleAlert, X } from "lucide-react";
 import { draftToCopy, emailGate, listsHref } from "@gtmsync/core/view/lists";
 import type { ListData, ListSheet, ListsQuery, OpenList } from "@gtmsync/core/view/lists";
 import { themesOf } from "@gtmsync/core/view/list-report";
 import { safeHref } from "@gtmsync/core/web/page";
 import { dayWords } from "@gtmsync/core/view/words";
-import { AUDIT_WORDS, countryWords, EMAIL_CHECK, facetWords, sizeWords, themeWords } from "@/lib/list-words";
+import { FACT, FACTS, factLabel, UNKNOWN } from "@gtmsync/core/view/facts";
+import type { FactSection } from "@gtmsync/core/view/facts";
+import { AUDIT_WORDS, countryWords, EMAIL_CHECK, facetWords, factValueWords, themeWords } from "@/lib/list-words";
 import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
 import { buttonVariants } from "../ui/button";
@@ -83,6 +86,12 @@ const buyersOf = (text: string) => text.split("|").flatMap((entry) => {
   return [{ name, title: rest.join(", "), company, link }];
 });
 
+/** The keys of a site reading the website block says, by whether the site could be read and what it concluded. */
+const websiteKeys = (d: ListData): string[] => {
+  const keys = d.site_state === "no_answer" || d.site_state === "thin" ? ["site_state"] : ["site_offer", "site_buyers", "site_clients", "site_price", "site_way_in", "site_quote", "site_quote_link", "site_note", ...(d.site_fit === "unclear" && d.site_fit_why ? ["site_fit", "site_fit_why"] : [])];
+  return keys.some((k) => d[k] !== undefined) ? [...keys, "site_read_at"] : [];
+};
+
 /** What reading their website showed, to write from: one quiet line when there was too little to read. */
 function Website({ d, day }: { d: ListData; day: (iso: string) => string }) {
   const read = d.site_read_at === undefined ? null : `read ${day(String(d.site_read_at))}`;
@@ -91,9 +100,10 @@ function Website({ d, day }: { d: ListData; day: (iso: string) => string }) {
   }
   const facts = ([["Offer", d.site_offer], ["For", d.site_buyers], ["Clients named", d.site_clients], ["Price", d.site_price], ["Way in", d.site_way_in]] as const).filter(([, v]) => v !== undefined);
   const unclear = d.site_fit === "unclear" && d.site_fit_why;
-  if (!facts.length && !d.site_quote && !d.site_note && !unclear) return null;
+  if (!websiteKeys(d).length) return null;
   return (
-    <Part title="Their website" note={read}>
+    <div className="ct-site">
+      <h4>Their website{read && <span>{read}</span>}</h4>
       {facts.length > 0 && <dl className="ct-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       {d.site_quote && (
         <figure className="ct-quote">
@@ -103,7 +113,7 @@ function Website({ d, day }: { d: ListData; day: (iso: string) => string }) {
       )}
       {unclear && <p className="ct-reading"><b>Fit unclear</b>{d.site_fit_why}</p>}
       {d.site_note && <p className="ct-reading"><b>Our reading, not a fact</b>{d.site_note}</p>}
-    </Part>
+    </div>
   );
 }
 
@@ -155,8 +165,6 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
   const site = d.site === undefined ? null : String(d.site);
   const aside = m.standing === "skipped";
   const why = aside ? d.aside : d.why;
-  const size = d.size === undefined ? null : sizeWords(d.size);
-  const business = ([["Sells", d.sells], ["To", d.sells_to], ["Offer", d.offer], ["Finds clients", d.finds_clients], ["Size", size], ["Industry", d.industry], ["Founded", d.founded]] as const).filter(([, v]) => v !== undefined && v !== null);
   // Nothing says "write to them first" beside a website that says not to.
   const wrong = d.site_fit === "wrong";
   const first = d.group === "A" && !wrong;
@@ -166,11 +174,48 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
   // What can be sent, each to copy.
   const messages = ([["First line", d.opening], ["Second line", d.second_line], ["P.S.", d.ps], ["LinkedIn invitation note", d.li_note]] as const).filter(([, v]) => v);
   const talks = [...themesOf(d.talks_about === undefined ? null : String(d.talks_about))];
-  const quality = d.quality === undefined ? null : `${d.quality} of 100`;
   const buyers = d.buyers === undefined ? [] : buyersOf(String(d.buyers));
   const themes = [...themesOf(d.themes === undefined ? null : String(d.themes))];
   const audit = d.audit === undefined ? null : String(d.audit);
-  const source = ([["Found by", d.source], ["Found from", d.from], ["Words dated", d.quote_day && day(String(d.quote_day))], ["Checked", d.checked_at && day(String(d.checked_at))], ["Second reading", d.audited_at && day(String(d.audited_at))], ["Data quality", quality], ["Missing", d.missing && [...themesOf(String(d.missing))].join(", ")]] as const).filter(([, v]) => v);
+  const quoteKind = d.quote_kind === "clients" ? "about getting clients" : d.quote_kind === "trade" ? "about their trade" : null;
+
+  // Every key a block above the facts, or a rich block inside a section, already says: the rest is listed as facts.
+  const used = new Set<string>(["headline", "comment", "comment_day", "comment_link", "companySite", ...websiteKeys(d)]);
+  const uses = (...keys: (string | number | false | null | undefined)[]) => keys.forEach((k) => k && used.add(String(k)));
+  uses(site && "site", d.phone !== undefined && "phone", check !== null && "email_check", m.email && "email_at", why !== undefined && (aside ? "aside" : "why"));
+  if (emailGate(d)) uses("email_text", "email_subject", "email_tip", "email_follow_1", "email_follow_2");
+  uses(d.hold && "hold", d.quote && "quote", d.quote && "quote_day", d.quote && "quote_link", d.quote && quoteKind && "quote_kind");
+  if (d.answer) uses("answer", "answer_day", "asks", owes && "owes", "draft");
+  if (wrong) uses("site_fit", "site_fit_why");
+  if (!aside) uses("fit", "rank", "channel");
+  if (m.standing === "ready") uses("group");
+  uses("opening", "second_line", "ps", "li_note", "doubt", "audit", "audit_reason", "mindset", "themes", "talks_about", buyers.length > 0 && "buyers", "about");
+
+  const value = (key: string, v: string | number): React.ReactNode => {
+    const text = String(v);
+    if (/^https?:\/\//i.test(text)) return <a className="link" href={web(text)} {...out}>{bare(text)}</a>;
+    if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(text)) return day(text);
+    return factValueWords(key, v, open.names);
+  };
+  /** The facts of one section as a list of name and value, those a block says left out. */
+  const facts = (section: FactSection, more: [string, React.ReactNode][] = []) => {
+    const rows: [string, React.ReactNode][] = [
+      ...more,
+      ...FACTS.flatMap((f): [string, React.ReactNode][] => (f.section === section && !used.has(f.key) && d[f.key] !== undefined ? [[f.label, value(f.key, d[f.key]!)]] : [])),
+      // A key nothing names is said with the rest, under a name made of its own words.
+      ...(section === "other" ? Object.entries(d).flatMap(([k, v]): [string, React.ReactNode][] => (FACT.has(k) || used.has(k) ? [] : [[factLabel(k), value(k, v)]])) : []),
+    ];
+    return rows.length > 0 && <dl className="ct-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+  };
+  const section = (title: string, ...children: React.ReactNode[]) => children.some(Boolean) && <Part title={title}>{children.map((child, i) => <Fragment key={i}>{child}</Fragment>)}</Part>;
+
+  // What is still to find: of the facts this list's records are made of, those this one has no value for.
+  const held = new Set(open.held);
+  const lacking = [
+    ...FACTS.filter((f) => f.record && held.has(f.key) && (d[f.key] === undefined || d[f.key] === UNKNOWN)).map((f) => f.label),
+    ...([["Email", m.email], ["LinkedIn", m.linkedin], ["Role", m.role], ["Company", m.company], ["Country", m.country]] as const).filter(([, v]) => !v).map(([k]) => k),
+  ];
+  const incomplete = facts("missing");
   return (
     <article className="ct">
       <header className="ct-head">
@@ -222,11 +267,58 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
         {why && <p>{why}</p>}
       </div>
 
-      <Website d={d} day={day} />
+      {section(
+        "Who they are",
+        facts("who", [...(m.country ? [["Country", countryWords(m.country)] as [string, React.ReactNode]] : [])]),
+        d.about && (
+          <div key="about">
+            <h4>Their About</h4>
+            {String(d.about).length > 360 ? (
+              <details className="ct-about">
+                <summary><span className="ct-text">{d.about}</span><i /></summary>
+              </details>
+            ) : <p className="ct-text">{d.about}</p>}
+          </div>
+        ),
+        (d.mindset || themes.length > 0 || talks.length > 0 || m.persona) && (
+          <div key="think">
+            {(d.mindset || themes.length > 0 || talks.length > 0) && <h4>How they think</h4>}
+            {d.mindset && <p className="ct-text">{d.mindset}</p>}
+            {themes.length > 0 && <ul className="ct-themes">{themes.map((t) => <li key={t}>{themeWords(t)}</li>)}</ul>}
+            {talks.length > 0 && <><h4>They talk about</h4><ul className="ct-themes">{talks.map((t) => <li key={t}>{t}</li>)}</ul></>}
+            {m.persona && (
+              <a className="ct-persona" href={`/people/personas?id=${encodeURIComponent(m.persona)}`}>
+                <span>{facetWords("persona", m.persona, open.names)}</span>
+                <ChevronRight aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        ),
+      )}
 
-      {m.triggers.length > 0 && (
-        <Part title="Why now">
-          <ul className="ct-triggers">
+      {section("Their business", facts("business"), websiteKeys(d).length > 0 && <Website key="site" d={d} day={day} />)}
+
+      {section(
+        "Their clients",
+        facts("clients"),
+        buyers.length > 0 && (
+          <div key="buyers">
+            <h4>People who could buy from them</h4>
+            <ul className="ct-buyers">
+              {buyers.map((b) => {
+                const who = <><Avatar name={b.name} size={32} /><span><b>{b.name}</b><i>{[b.title, b.company].filter(Boolean).join(" · ")}</i></span></>;
+                return <li key={`${b.name}:${b.link}`}>{b.link ? <a href={web(b.link)} {...out}>{who}<ExternalLink aria-hidden="true" /></a> : <div>{who}</div>}</li>;
+              })}
+            </ul>
+          </div>
+        ),
+      )}
+
+      {section(
+        "Why now",
+        facts("now"),
+        m.triggers.length > 0 && (
+          <ul key="triggers" className="ct-triggers">
             {m.triggers.map((t) => (
               <li key={`${t.day}:${t.what}`}>
                 {t.day && <time>{day(t.day)}</time>}
@@ -234,88 +326,46 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
               </li>
             ))}
           </ul>
-        </Part>
+        ),
+        d.quote && (
+          <div key="quote">
+            <h4>In their own words{quoteKind && <span>{quoteKind}</span>}</h4>
+            <figure className="ct-quote">
+              <blockquote>{d.quote}</blockquote>
+              {(d.quote_day || d.quote_link) && (
+                <figcaption>
+                  {d.quote_day && <time>{day(String(d.quote_day))}</time>}
+                  {d.quote_link && <a className="link" href={web(String(d.quote_link))} {...out}>See where they said it</a>}
+                </figcaption>
+              )}
+            </figure>
+          </div>
+        ),
+        d.doubt && <div key="doubt"><h4>What could go wrong</h4><p className="ct-text">{d.doubt}</p></div>,
+        (audit || d.audit_reason) && (
+          <div key="audit">
+            <h4>Second reader</h4>
+            {audit && <p><span className="verdict" data-tone={audit === "RIGHT" ? "go" : "hold"}>{AUDIT_WORDS[audit] ?? audit}</span></p>}
+            {d.audit_reason && <p className="ct-text ct-after">{d.audit_reason}</p>}
+          </div>
+        ),
       )}
 
-      {d.quote && (
-        <Part title="In their own words" note={d.quote_kind === "clients" ? "about getting clients" : d.quote_kind === "trade" ? "about their trade" : null}>
-          <figure className="ct-quote">
-            <blockquote>{d.quote}</blockquote>
-            {(d.quote_day || d.quote_link) && (
-              <figcaption>
-                {d.quote_day && <time>{day(String(d.quote_day))}</time>}
-                {d.quote_link && <a className="link" href={web(String(d.quote_link))} {...out}>See where they said it</a>}
-              </figcaption>
-            )}
-          </figure>
-        </Part>
+      {section(
+        "How to reach them",
+        facts("reach"),
+        messages.length > 0 && messages.map(([title, text]) => (
+          <div key={title} className="ct-message">
+            <h4>{title}</h4>
+            <Draft text={String(text)} />
+          </div>
+        )),
       )}
 
-      {messages.length > 0 && (
-        <Part title={messages[0]![0]}>
-          {messages.map(([title, text], i) => (
-            <div key={title} className="ct-message">
-              {i > 0 && <h4>{title}</h4>}
-              <Draft text={String(text)} />
-            </div>
-          ))}
-        </Part>
-      )}
-
-      {d.doubt && (
-        <Part title="What could go wrong">
-          <p className="ct-text">{d.doubt}</p>
-        </Part>
-      )}
-
-      {(audit || d.audit_reason) && (
-        <Part title="Second reader">
-          {audit && <p><span className="verdict" data-tone={audit === "RIGHT" ? "go" : "hold"}>{AUDIT_WORDS[audit] ?? audit}</span></p>}
-          {d.audit_reason && <p className="ct-text ct-after">{d.audit_reason}</p>}
-        </Part>
-      )}
-
-      {(d.mindset || themes.length > 0 || talks.length > 0 || m.persona) && (
-        <Part title="How they think">
-          {d.mindset && <p className="ct-text">{d.mindset}</p>}
-          {themes.length > 0 && <ul className="ct-themes">{themes.map((t) => <li key={t}>{themeWords(t)}</li>)}</ul>}
-          {talks.length > 0 && <><h4>They talk about</h4><ul className="ct-themes">{talks.map((t) => <li key={t}>{t}</li>)}</ul></>}
-          {m.persona && (
-            <a className="ct-persona" href={`/people/personas?id=${encodeURIComponent(m.persona)}`}>
-              <span>{facetWords("persona", m.persona, open.names)}</span>
-              <ChevronRight aria-hidden="true" />
-            </a>
-          )}
-        </Part>
-      )}
-
-      {buyers.length > 0 && (
-        <Part title="People who could buy from them">
-          <ul className="ct-buyers">
-            {buyers.map((b) => {
-              const who = <><Avatar name={b.name} size={32} /><span><b>{b.name}</b><i>{[b.title, b.company].filter(Boolean).join(" · ")}</i></span></>;
-              return <li key={`${b.name}:${b.link}`}>{b.link ? <a href={web(b.link)} {...out}>{who}<ExternalLink aria-hidden="true" /></a> : <div>{who}</div>}</li>;
-            })}
-          </ul>
-        </Part>
-      )}
-
-      {business.length > 0 && (
-        <Part title="Their business">
-          <dl className="ct-facts">
-            {business.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </Part>
-      )}
-
-      {d.about && (
-        <Part title="Their About">
-          {String(d.about).length > 360 ? (
-            <details className="ct-about">
-              <summary><span className="ct-text">{d.about}</span><i /></summary>
-            </details>
-          ) : <p className="ct-text">{d.about}</p>}
-        </Part>
+      {section(
+        "What is missing",
+        incomplete,
+        lacking.length > 0 && <p key="lacking" className="ct-text ct-after">Nothing known for: {lacking.join(", ").toLowerCase().replace("linkedin", "LinkedIn")}.</p>,
       )}
 
       {(sheet.on.length > 0 || m.person) && (
@@ -332,13 +382,7 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
         </Part>
       )}
 
-      {source.length > 0 && (
-        <Part title="Sources and dates">
-          <dl className="ct-facts">
-            {source.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </Part>
-      )}
+      {section("Sources and notes", facts("other"))}
     </article>
   );
 }

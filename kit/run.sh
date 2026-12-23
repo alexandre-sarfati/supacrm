@@ -87,7 +87,15 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
   if [ "${missed:-0}" -gt 0 ] && [ "${missed:-0}" -lt 3 ] && ! grep -q "\"day\": \"$day\".*\"mode\": \"live\".*\"sweep\": \"done\"" "$STATE/runs.jsonl" 2>/dev/null; then sweep=yes; fi
   unset KIT_SWEEP
   rm -f "$STATE/report-latest.txt"
-  if ! node "$KIT/doctor.cjs" > "$log.doctor" 2>&1; then
+  # A connection that drops for a minute at the full hour must not cost the hour: a live run asks the doctor three
+  # times, a minute apart, before it stops.
+  local try healthy=no
+  for try in 1 2 3; do
+    node "$KIT/doctor.cjs" > "$log.doctor" 2>&1 && { healthy=yes; break; }
+    [ "$mode" = live ] && [ "$try" -lt 3 ] || break
+    sleep "${KIT_DOCTOR_WAIT:-60}"
+  done
+  if [ "$healthy" = no ]; then
     { echo "DOCTOR RED: the run stopped before reading or writing anything. Fix, then: run.sh doctor"; grep -A1 '^RED' "$log.doctor"; } > "$STATE/reports/$ts-$mode.txt"
     python3 "$RUNS" record "$STATE/runs.jsonl" "$day" "$ts" "$mode" 3 "$STATE/reports/$ts-$mode.txt" "$STATE"
     cat "$STATE/reports/$ts-$mode.txt"; return 3

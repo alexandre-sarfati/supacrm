@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { Store } from "@gtmsync/db";
 import { testStore } from "@gtmsync/db/testing";
 import { pullInstantly } from "../src/connectors/instantly.ts";
 import { ask } from "../src/book/ask.ts";
@@ -145,7 +146,7 @@ describe("lists and campaigns, beside the book", () => {
     assert.deepEqual(report.sources, [{ value: "A post", read: 2, kept: 1, email: 0, right: 1 }, { value: "A search", read: 1, kept: 1, email: 0, right: 0 }]);
     assert.deepEqual(report.themes, [{ persona: "solo_expert", people: 1, top: [{ value: "craft", n: 1 }] }]);
 
-    const csv = (await listsCsv(store, listsQuery(new URLSearchParams({ list: "invented", show: "all", theme: "proof" })), NOW, "UTC"))!.trimEnd().split("\r\n");
+    const csv = (await new Response(await listsCsv(store, listsQuery(new URLSearchParams({ list: "invented", show: "all", theme: "proof" })), NOW, "UTC")).text()).trimEnd().split("\r\n");
     assert.equal(csv.length, 2);
     assert.match(csv[1]!, /^Ann,.*'=1\+1.*Here it is/, "a cell is never a formula");
     assert.equal(await listsCsv(store, listsQuery(new URLSearchParams({ list: "nothing" })), NOW, "UTC"), null);
@@ -219,6 +220,39 @@ describe("lists and campaigns, beside the book", () => {
   });
 });
 
+describe("the closed facts of a list's rows", () => {
+  const facts = (heat: string, complete: string, over: Record<string, unknown> = {}) => ({ heat, complete, ...over });
+  const read = async (store: Store, params: Record<string, string>) => (await listsView(store, cfg, listsQuery(new URLSearchParams({ list: "facts", show: "all", ...params })), NOW)).open!;
+
+  it("filter together, count each menu under the other filters, sort hottest then fullest, and say how full the records are", async () => {
+    const store = await testStore();
+    await log(store, cfg, { list: { name: "Facts" }, people: [
+      { name: "Cold full", company: "A", country: "FR", facts: facts("Cold", "100", { sector: "Software", team: "Alone", city: "Lyon", own_note: true }) },
+      { name: "Hot thin", company: "B", country: "CH", facts: facts("Hot, 14 days", "40", { sector: "Software", team: "Not known" }) },
+      { name: "Hot full", company: "C", country: "FR", facts: facts("Hot, 14 days", "90", { sector: "Legal", team: "Alone" }) },
+      { name: "No heat", company: "D", country: "FR", facts: { sector: "Legal" } },
+    ] }, "alexandre", NOW);
+    const all = await read(store, {});
+    assert.deepEqual(all.rows.map((r) => r.name), ["Hot full", "Hot thin", "Cold full", "No heat"]);
+    assert.deepEqual((await read(store, { sort: "heat" })).rows.map((r) => r.name), ["Hot full", "Hot thin", "Cold full", "No heat"]);
+    assert.deepEqual([all.held.includes("heat"), all.held.includes("language")], [true, false]);
+    const narrowed = await read(store, { sector: "Software", country: "FR" });
+    assert.deepEqual(narrowed.rows.map((r) => r.name), ["Cold full"]);
+    // Sector is counted with the country chosen, country with the sector chosen, heat with both.
+    assert.deepEqual(narrowed.options.sector, [{ value: "Legal", n: 2 }, { value: "Software", n: 1 }]);
+    assert.deepEqual(narrowed.options.country, [{ value: "CH", n: 1 }, { value: "FR", n: 1 }]);
+    assert.deepEqual(narrowed.options.heat, [{ value: "Cold", n: 1 }]);
+    assert.deepEqual((await read(store, { heat: "" })).rows.map((r) => r.name), ["No heat"]);
+    assert.deepEqual(all.options.heat, [{ value: "Hot, 14 days", n: 2 }, { value: "Cold", n: 1 }, { value: "", n: 1 }]);
+    assert.deepEqual([all.fill!.rows, all.fill!.full], [4, 1]);
+    assert.deepEqual(all.fill!.missing.find((m) => m.label === "Team"), { label: "Team", n: 2 }, "`Not known` is missing too");
+    const csv = await new Response(await listsCsv(store, listsQuery(new URLSearchParams({ list: "facts", show: "all", sector: "Software" })), NOW, "UTC")).text();
+    const [head, ...lines] = csv.trimEnd().split("\r\n");
+    assert.equal(lines.length, 2);
+    for (const title of ["Heat", "Sector", "Team", "Record filled", "Own note"]) assert.ok(head!.split(",").includes(title), title);
+  });
+});
+
 describe("a written email and whose address it goes to", () => {
   it("is safe only when the address is proven their own; unproven, another company and none are not", async () => {
     const store = await testStore();
@@ -232,7 +266,7 @@ describe("a written email and whose address it goes to", () => {
     for (const [written, names] of Object.entries({ safe: ["Safe"], unproven: ["Unproven", "Unsaid"], other: ["Other"], none: ["Bare"] })) assert.deepEqual((await view(written)).rows.map((r) => r.name).sort(), names, written);
     assert.deepEqual(open.emails, { safeAddress: 2, written: 4, safeWritten: 1, linkedinOnly: 0 });
     assert.deepEqual(await listStrip(store), [{ id: "invented", name: "invented", ready: 5, written: 4, waiting: 0 }]);
-    const csv = (await listsCsv(store, listsQuery(new URLSearchParams({ list: "invented", show: "all" })), NOW, "UTC"))!;
+    const csv = await new Response(await listsCsv(store, listsQuery(new URLSearchParams({ list: "invented", show: "all" })), NOW, "UTC")).text();
     assert.match(csv, /Email subject,Email text/);
     assert.doesNotMatch(csv.split("\r\n")[0]!, /email_|_/);
     assert.match(csv, /Written, another company’s address/);

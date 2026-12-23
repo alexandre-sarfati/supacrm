@@ -171,6 +171,27 @@
 .lst-filter { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; padding-left: 10px; border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-raise); font-size: var(--text-xs); color: var(--color-ink-3); }
 .lst-filter[data-on] { box-shadow: 0 0 0 1px var(--color-ink); }
 .lst-filter select { field-sizing: content; min-width: 0; max-width: 180px; height: 100%; padding: 0 6px 0 0; border: 0; border-radius: inherit; background: transparent; font-size: var(--text-sm); font-weight: 500; color: var(--color-ink); text-overflow: ellipsis; cursor: pointer; }
+.lst-more > summary { width: fit-content; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-raise); cursor: pointer; list-style: none; font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); white-space: nowrap; }
+.lst-more > summary::-webkit-details-marker { display: none; }
+.lst-more > summary b { min-width: 18px; padding: 0 5px; border-radius: var(--radius-sm); background: var(--color-ink); color: var(--color-paper); font-size: var(--text-xs); text-align: center; }
+.lst-more svg { width: 14px; height: 14px; }
+.lst-more[open] { flex-basis: 100%; }
+.lst-more[open] > summary svg { rotate: 180deg; }
+.lst-more > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--s-2); margin-top: var(--s-2); }
+.lst-more .lst-filter { justify-content: space-between; gap: var(--s-3); }
+.lst-more .lst-filter select { max-width: 68%; }
+/* How full the records are, above the people. */
+.lst-fill { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-6); margin: 0 var(--page-x) var(--s-4); padding: var(--s-3) var(--s-5); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-raise); font-size: var(--text-sm); color: var(--color-ink-2); }
+.lst-fill p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
+.lst-fill-full > b { font-size: var(--text-figure); line-height: var(--text-figure--line-height); font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.lst-fill-full > i { display: block; width: 96px; height: 6px; overflow: hidden; border-radius: var(--radius-sm); background: var(--color-line); }
+.lst-fill-full > i > i { display: block; height: 100%; background: var(--color-go); }
+.lst-fill-missing > span:first-child { color: var(--color-ink-3); }
+.lst-fill-missing > span + span { display: inline-flex; gap: 6px; padding: 2px 8px; border-radius: var(--radius-md); background: var(--color-hover); }
+.lst-fill-missing b { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+/* The facts on a person's line. */
+.lst-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; }
+.lst-tags > span { padding: 0 6px; border-radius: var(--radius-sm); background: var(--tone-soft, var(--color-hover)); color: var(--tone-ink, var(--color-ink-2)); font-size: var(--text-xs); line-height: 20px; white-space: nowrap; }
 .lst-count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: 0 var(--page-x) 8px; font-size: var(--text-sm); color: var(--color-ink-3); }
 .lst-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: var(--radius-md); background: var(--color-hold-soft); color: var(--color-hold-ink); }
 .lst-chip svg { width: 14px; height: 14px; flex: none; }
@@ -206,6 +227,8 @@
 .lst-people tbody tr:hover { background: var(--color-hover); }
 .lst-people tbody tr[data-current] { background: var(--color-selected); --color-ink-3: var(--color-ink-2); }
 .lst-people tbody th { min-width: 240px; max-width: 320px; }
+.lst-people tbody th:has(.lst-tags) { width: 34%; min-width: 420px; max-width: 520px; }
+@container (max-width: 1020px) { .lst-people tbody th:has(.lst-tags) { min-width: 300px; } }
 .lst-people tbody th > .face { float: left; }
 .lst-people tbody th > span:not(.face) { display: block; margin-left: 42px; }
 .lst-row { display: block; font-size: var(--text-base); line-height: var(--text-base--line-height); font-weight: 600; color: var(--color-ink); }
@@ -229,7 +252,7 @@
 .lst-pages a:last-child { justify-self: end; }
 .lst-pages a:first-child { justify-self: start; }
 .lst-pages svg { width: 14px; height: 14px; }
-@media (pointer: coarse) { .lst-filter, .lst-pages a { height: 44px; } .sieve-split a, .sieve-reasons a, .sieve-rest > summary, .lst-results > summary { min-height: 44px; } .lst-filter select { font-size: max(16px, 1em); } }
+@media (pointer: coarse) { .lst-filter, .lst-more > summary, .lst-pages a { height: 44px; } .sieve-split a, .sieve-reasons a, .sieve-rest > summary, .lst-results > summary { min-height: 44px; } .lst-filter select { font-size: max(16px, 1em); } }
 
 /* A phone, or the room left beside the sheet: one card a person. */
 @container (max-width: 640px) {
@@ -242,6 +265,9 @@
   .sieve-body { grid-template-columns: minmax(0, 1fr); }
   .lst-filters { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 1px; }
   .lst-filter { flex: none; }
+  .lst-more > div { grid-template-columns: minmax(0, 1fr); }
+  .lst-more .lst-filter { flex: initial; }
+  .lst-fill { padding: var(--s-3) var(--s-4); gap: var(--s-2); }
   .sieve-body > div + div { border-left: 0; border-top: 1px solid var(--color-line); }
   .sieve-figures { justify-content: space-between; gap: var(--s-3); padding: var(--s-4); }
   .sieve-figures > svg { width: 14px; height: 14px; }
@@ -260,7 +286,7 @@
   .lst-people td[data-col="answer"] { display: block; grid-area: answer; margin-left: 42px; min-width: 0; width: auto; }
   .lst-people tbody tr + tr { border-top: 1px solid var(--color-line); }
   .lst-people tbody tr > * { display: none; min-width: 0; max-width: none; width: auto; padding: 0 !important; border: 0 !important; }
-  .lst-people tbody th { display: block; grid-area: person; min-width: 0; max-width: none; }
+  .lst-people tbody th, .lst-people tbody th:has(.lst-tags) { display: block; grid-area: person; width: auto; min-width: 0; max-width: none; }
   .lst-people td[data-col="state"] { display: block; grid-area: state; text-align: right; }
   .lst-people td[data-col="company"] { display: flex; flex-wrap: wrap; gap: 0 8px; grid-area: company; margin-left: 42px; min-width: 0; max-width: none; }
   .lst-people td[data-col="why"] { display: block; grid-area: why; margin-left: 42px; width: auto; min-width: 0; color: var(--color-ink-2); }

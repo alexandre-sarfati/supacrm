@@ -40,7 +40,7 @@ export async function openWorkspace(d: Db, w: { slug: string; name: string; conf
   return transaction(d, async (c) => {
     const made = await c.query("INSERT INTO workspace(id,slug,name,config,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(slug) DO NOTHING", [id, w.slug, w.name, JSON.stringify(w.config), now()]);
     if (made.rowCount !== 1) return null;
-    await c.query("INSERT INTO member(workspace_id,key,name,emails,avatar,position,role) VALUES($1,$2,$3,$4,NULL,0,'owner')", [id, w.owner.key, w.owner.name, [w.owner.email.toLowerCase()]]);
+    await c.query("INSERT INTO member(workspace_id,key,name,emails,avatar,position,role) VALUES($1,$2,$3,$4,NULL,0,'owner')", [id, w.owner.key, w.owner.name, w.owner.email ? [w.owner.email.toLowerCase()] : []]);
     return id;
   });
 }
@@ -59,6 +59,17 @@ export async function createKey(d: Db, workspaceId: string, member: string | nul
   const key = `${member ? "bk" : "br"}_${randomBytes(20).toString("hex")}`;
   await d.pool.query("INSERT INTO api_key(hash,workspace_id,member,label,hint,created_at) VALUES($1,$2,$3,$4,$5,$6)", [hashKey(key), workspaceId, member, label, key.slice(-4), now()]);
   return key;
+}
+
+/**
+ * The key an install was given (`OWNER_KEY`), as the member's own: the same one again changes nothing, one revoked in
+ * Settings stays revoked, and a new one closes the one before it. False when it does not have a key's shape.
+ */
+export async function giveKey(d: Db, workspaceId: string, member: string, label: string, key: string): Promise<boolean> {
+  if (!/^bk_[0-9a-f]{40}$/.test(key)) return false;
+  await d.pool.query("UPDATE api_key SET revoked_at=$4 WHERE workspace_id=$1 AND label=$2 AND hash<>$3 AND revoked_at IS NULL", [workspaceId, label, hashKey(key), now()]);
+  await d.pool.query("INSERT INTO api_key(hash,workspace_id,member,label,hint,created_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(hash) DO NOTHING", [hashKey(key), workspaceId, member, label, key.slice(-4), now()]);
+  return true;
 }
 
 /** Who a key is; its use is dated, at most once a minute (Settings shows when a key was last used). */

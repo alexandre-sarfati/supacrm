@@ -9,6 +9,8 @@ import { listsOf, readBook } from "../book/people.ts";
 import type { Config } from "../config.ts";
 import { shownOf } from "./board.ts";
 import { cell } from "./book.ts";
+import { FACT, FACT_KEYS, FACTS, factLabel, UNKNOWN } from "./facts.ts";
+import type { FactKey } from "./facts.ts";
 import { cleanMail } from "./words.ts";
 import { FRESH, freshRange, KNOWN, listReport } from "./list-report.ts";
 import type { Fresh, ListReport } from "./list-report.ts";
@@ -25,14 +27,14 @@ export const STATE_WORDS: Record<ListStanding, string> = { ready: "Not written t
 /** The filters with a value each: `""` asks for the rows that have none. */
 export const FACETS = ["persona", "country", "group", "channel", "audit", "email", "source", "site_fit", "site_state", "written"] as const;
 export type Facet = (typeof FACETS)[number];
-/** Every filter of the address: the facets, and what only the report or a chip sets. */
-export const FILTERS = [...FACETS, "theme", "fresh", "has", "reason"] as const;
+/** Every filter of the address: the facets, the closed facts, and what only the report or a chip sets. */
+export const FILTERS = [...new Set<Facet | FactKey>([...FACETS, ...FACT_KEYS]), "theme", "fresh", "has", "reason"] as const;
 export type Filter = (typeof FILTERS)[number];
-export const SORTS = ["next", "rank", "fit", "latest"] as const;
+export const SORTS = ["heat", "next", "rank", "fit", "latest"] as const;
 export type Sort = (typeof SORTS)[number];
 export type ListsQuery = { list: string | null; /** Left out: those waiting for us, else the people ready to be written to, or everybody on a campaign. */ show: ListShow | null; /** The list's report instead of its people. */ report: boolean; /** One person at a time, the whole page theirs. */ work: boolean; sort: Sort | null; q: string; page: number; /** The row open beside the list. */ row: string | null } & Record<Filter, string | null>;
 /** Every filter lifted. */
-export const UNFILTERED = { persona: null, country: null, group: null, channel: null, audit: null, email: null, source: null, site_fit: null, site_state: null, written: null, theme: null, fresh: null, has: null, reason: null, q: "" } satisfies Partial<ListsQuery>;
+export const UNFILTERED = { ...(Object.fromEntries(FILTERS.map((k) => [k, null])) as Record<Filter, null>), q: "" } satisfies Partial<ListsQuery>;
 /** What came of a list, or of one persona of it. `met`, `signedUp` and `paying` count only what came after the list wrote. */
 export type ListCounts = { people: number; ready: number; aside: number; /** Who wait for our answer. */ waiting: number; emailed: number; bounced: number; replied: number; interested: number; met: number; signedUp: number; paying: number };
 export type ListLine = { id: string; name: string; campaign: boolean; status: string | null; /** When somebody was last added. */ added: string | null; counts: ListCounts };
@@ -62,8 +64,11 @@ export type OpenList = {
   sieve: { read: number; aside: number; known: number; written: number; ready: number; reasons: Option[]; split: Record<Facet, Option[]> };
   /** Of those ready: who has an address proven their own, an email written (and safe to send), and only LinkedIn. */
   emails: { safeAddress: number; written: number; safeWritten: number; linkedinOnly: number };
-  /** Every value each filter can take on this list. */
-  options: Record<Facet, Option[]>;
+  /** Every value each filter can take on this list; a closed fact's counts are under all the other filters. */
+  options: Record<Facet | FactKey, Option[]>;
+  /** The keys this list's rows say something for, and how full its records are (those set aside left out). */
+  held: string[];
+  fill: { rows: number; /** Null: the list does not say how full a record is. */ full: number | null; missing: { label: string; n: number }[] } | null;
   found: number;
   pages: number;
   rows: ListMember[];
@@ -76,27 +81,16 @@ export function listsQuery(params: URLSearchParams): ListsQuery {
   const show = params.get("show");
   const sort = params.get("sort");
   const one = (k: string) => (params.has(k) ? params.get(k)!.slice(0, 300) : null);
-  const fresh = one("fresh");
+  const filters = Object.fromEntries(FILTERS.map((k) => [k, one(k)])) as Record<Filter, string | null>;
   return {
+    ...filters,
     list: params.get("list")?.slice(0, 200) || null,
     show: show !== null && Object.hasOwn(SHOWS, show) ? (show as ListShow) : null,
     report: params.get("view") === "report",
     work: params.get("view") === "work",
     sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : null,
-    persona: one("persona"),
-    country: one("country"),
-    group: one("group"),
-    channel: one("channel"),
-    audit: one("audit"),
-    email: one("email"),
-    source: one("source"),
-    site_fit: one("site_fit"),
-    site_state: one("site_state"),
-    written: one("written"),
-    theme: one("theme"),
-    fresh: (FRESH as readonly string[]).includes(fresh ?? "") ? fresh : null,
-    has: (KNOWN as readonly string[]).includes(one("has") ?? "") ? one("has") : null,
-    reason: one("reason"),
+    fresh: (FRESH as readonly string[]).includes(filters.fresh ?? "") ? filters.fresh : null,
+    has: (KNOWN as readonly string[]).includes(filters.has ?? "") ? filters.has : null,
     q: (params.get("q") ?? "").trim().slice(0, 100),
     page: shownOf(new URLSearchParams({ shown: params.get("page") ?? "" }), 1, 10_000),
     row: params.get("r")?.slice(0, 300) || null,
@@ -127,7 +121,8 @@ function dataOf(all: Record<string, unknown>): ListData {
   const data: ListData = {};
   for (const [k, v] of Object.entries(all)) {
     if ((typeof v === "string" && v.trim()) || typeof v === "number") data[k] = v;
-    else if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) data[k] = v.join(", ");
+    else if (typeof v === "boolean") data[k] = v ? "Yes" : "No";
+    else if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string" || typeof x === "number")) data[k] = v.join(", ");
   }
   if (typeof data.answer === "string") data.answer = cleanMail(data.answer);
   for (const [now, before] of [["quote", "comment"], ["quote_day", "comment_day"], ["quote_link", "comment_link"], ["site", "companySite"]] as const) if (data[now] === undefined && data[before] !== undefined) data[now] = data[before]!;
@@ -193,12 +188,46 @@ function tally(facets: ListFacet[], key: Facet | "reason"): Option[] {
 }
 /** What a query narrows a list's rows to. */
 function filterOf(q: ListsQuery, show: ListShow, now: Date, timezone: string): ListFilter {
-  return { states: SHOWS[show], persona: q.persona, country: q.country, group: q.group, channel: q.channel, reason: q.reason, q: q.q, audit: q.audit, email: q.email, source: q.source, site_fit: q.site_fit, site_state: q.site_state, written: q.written, theme: q.theme, fresh: q.fresh === null ? null : freshRange(q.fresh as Fresh, now, timezone), has: q.has, waiting: show === "waiting", sort: q.sort };
+  const facts = Object.fromEntries(FACT_KEYS.flatMap((k) => (q[k] === null ? [] : [[k, q[k]!]])));
+  return { states: SHOWS[show], facts, channel: q.channel, reason: q.reason, q: q.q, audit: q.audit, email: q.email, source: q.source, site_fit: q.site_fit, site_state: q.site_state, written: q.written, theme: q.theme, fresh: q.fresh === null ? null : freshRange(q.fresh as Fresh, now, timezone), has: q.has, waiting: show === "waiting", sort: q.sort };
 }
 /** What an open list shows when the address does not say. */
 const showOf = (q: ListsQuery, line: { campaign: boolean; counts: { waiting: number; ready: number } }): ListShow => q.show ?? (line.counts.waiting ? "waiting" : line.campaign || !line.counts.ready ? "all" : "ready");
 
 const splitOf = (facets: ListFacet[]) => Object.fromEntries(FACETS.map((k) => [k, tally(facets, k)])) as Record<Facet, Option[]>;
+
+/** Each closed fact's values with how many each would leave: the rows kept, its own filter lifted. */
+function factOptions(counted: { miss: string; key: string; value: string; n: number }[]): Record<FactKey, Option[]> {
+  const rows = new Map<string, number>();
+  for (const c of counted) if (!c.key) rows.set(c.miss, c.n);
+  return Object.fromEntries(
+    FACT_KEYS.map((key) => {
+      const options = counted.filter((c) => c.key === key && (!c.miss || c.miss === key)).map(({ value, n }) => ({ value, n }));
+      const order = FACT.get(key)!.order;
+      const place = (v: string) => (order ? (order.indexOf(v) + 1 || order.length + 1) : 0);
+      // A group is a rank (A first): read in its own order. The rest, the most first.
+      options.sort((a, b) => place(a.value) - place(b.value) || (key === "group" ? 0 : b.n - a.n) || a.value.localeCompare(b.value));
+      const none = (rows.get("") ?? 0) + (rows.get(key) ?? 0) - options.reduce((a, o) => a + o.n, 0);
+      if (none > 0) options.push({ value: "", n: none });
+      return [key, options];
+    }),
+  ) as Record<FactKey, Option[]>;
+}
+
+const COLUMN_WORDS = { email: "Email", linkedin: "LinkedIn", role: "Role", company: "Company", country: "Country" };
+/** How full the records are; null for a list whose rows carry none of the facts a full record has. */
+function fillOf(counted: { key: string; n: number; unknown: number }[]): { held: string[]; fill: OpenList["fill"] } {
+  const by = new Map(counted.map((c) => [c.key, c]));
+  const known = (k: string) => (by.get(k)?.n ?? 0) - (by.get(k)?.unknown ?? 0);
+  const held = [...by.keys()].filter((k) => k && known(k) > 0).map((k) => (k.startsWith(":") ? k.slice(1) : k));
+  const rows = by.get("")?.n ?? 0;
+  const facts = FACTS.filter((f) => f.record && by.has(f.key));
+  if (!rows || !(facts.length || by.has("complete"))) return { held, fill: null };
+  const missing = [...facts.map((f) => ({ label: f.label, n: rows - known(f.key) })), ...Object.entries(COLUMN_WORDS).map(([k, label]) => ({ label, n: rows - known(`:${k}`) }))]
+    .filter((m) => m.n > 0)
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  return { held, fill: { rows, full: by.has("complete") ? by.get("")!.unknown : null, missing } };
+}
 
 async function sheetOf(store: Store, list: string, row: string, order: string[]): Promise<ListSheet> {
   const [found] = await store.listRows(list, [row]);
@@ -256,7 +285,8 @@ export async function listsView(store: Store, cfg: Config, q: ListsQuery, now: D
     if (!line) return null;
     const steps = lists.find((l) => l.id === line.id)!.steps;
     const show = showOf(q, line);
-    const [order, facets, profiles, cards, mailboxes] = await Promise.all([q.report ? [] : store.listOrder(line.id, filterOf(q, show, now, cfg.timezone)), store.listFacets(line.id), q.report ? store.listProfiles(line.id) : null, store.personas(), line.campaign ? store.listMailboxes(line.id) : []]);
+    const filter = filterOf(q, show, now, cfg.timezone);
+    const [order, counted, filled, facets, profiles, cards, mailboxes] = await Promise.all([q.report ? [] : store.listOrder(line.id, filter), q.report ? [] : store.listFactCounts(line.id, filter, FACT_KEYS), store.listFill(line.id), store.listFacets(line.id), q.report ? store.listProfiles(line.id) : null, store.personas(), line.campaign ? store.listMailboxes(line.id) : []]);
     const pages = Math.max(1, Math.ceil(order.length / LISTS_PAGE));
     const from = (Math.min(q.page, pages) - 1) * LISTS_PAGE;
     // Working through them starts with the first.
@@ -278,7 +308,8 @@ export async function listsView(store: Store, cfg: Config, q: ListsQuery, now: D
       sieve: { read, aside: sum(aside), known, written: read - sum(aside) - known - sum(ready), ready: sum(ready), reasons: tally(aside, "reason"), split: splitOf(ready) },
       emails: { safeAddress: ready.reduce((a, f) => a + f.safe, 0), written: sum(ready.filter((f) => f.written !== "none")), safeWritten: sum(ready.filter((f) => f.written === "safe")), linkedinOnly: ready.reduce((a, f) => a + f.linkedin_only, 0) },
       // A menu says how many each choice would leave in the tab shown.
-      options: splitOf(states ? facets.filter((x) => states.includes(x.state)) : facets),
+      options: { ...splitOf(states ? facets.filter((x) => states.includes(x.state)) : facets), ...factOptions(counted) },
+      ...fillOf(filled),
       found: order.length,
       pages,
       rows: rows.map(member),
@@ -305,14 +336,38 @@ const CSV: [string, (m: ListMember) => string | number | null | undefined][] = [
   ["Reasons to write now", (m) => m.triggers.map((t) => [t.day, t.what, t.link].filter(Boolean).join(" ")).join(" | ")],
 ];
 
-/** The people the address shows, every page of them, as a spreadsheet opens it; null: no such list. */
-export async function listsCsv(store: Store, q: ListsQuery, now: Date, timezone: string): Promise<string | null> {
+/** Keys said by a column of its own above, or read into another key (`dataOf`). */
+const CSV_SKIPPED = new Set(["city", "country", "persona", "triggers", "comment", "comment_day", "comment_link", "companySite"]);
+/** Rows read at once while the file is written. */
+const CSV_CHUNK = 500;
+
+/**
+ * The people the address shows, every page of them and every fact held, as a spreadsheet opens it, written as it is
+ * read (a host refuses a large answer given whole); null: no such list.
+ */
+export async function listsCsv(store: Store, q: ListsQuery, now: Date, timezone: string): Promise<ReadableStream<Uint8Array> | null> {
   const [lists, counts] = await Promise.all([store.lists(), store.listCounts()]);
   const list = lists.find((l) => l.id === q.list);
   if (!list) return null;
   // The default tab depends on the list's own counts.
   const own = counts.filter((c) => c.list === list.id);
   const show = showOf(q, { campaign: list.steps !== null, counts: { waiting: own.reduce((a, c) => a + c.waiting, 0), ready: own.reduce((a, c) => a + (c.state === "ready" ? c.n : 0), 0) } });
-  const rows = await store.listRows(list.id, await store.listOrder(list.id, filterOf(q, show, now, timezone)));
-  return [CSV.map(([head]) => head), ...rows.map((r) => CSV.map(([, of]) => of(member(r))))].map((row) => row.map((v) => cell(v === null || v === undefined ? "" : String(v))).join(",")).join("\r\n") + "\r\n";
+  const [ids, keys] = await Promise.all([store.listOrder(list.id, filterOf(q, show, now, timezone)), store.listKeys(list.id)]);
+  // The named facts in the order they are declared, then whatever else a row carries.
+  const rank = new Map(FACTS.map((f, i) => [f.key, i]));
+  const extra = keys
+    .filter((k) => !Object.hasOwn(CSV_FACTS, k) && !CSV_SKIPPED.has(k))
+    .sort((a, b) => (rank.get(a) ?? FACTS.length) - (rank.get(b) ?? FACTS.length) || a.localeCompare(b));
+  const columns: typeof CSV = [...CSV, ...extra.map((k): (typeof CSV)[number] => [factLabel(k), (m) => m.data[k]])];
+  const line = (row: (string | number | null | undefined)[]) => row.map((v) => cell(v === null || v === undefined ? "" : String(v))).join(",") + "\r\n";
+  const text = new TextEncoder();
+  let at = 0;
+  return new ReadableStream({
+    start: (c) => c.enqueue(text.encode(line(columns.map(([head]) => head)))),
+    async pull(c) {
+      if (at >= ids.length) return c.close();
+      const rows = await store.listRows(list.id, ids.slice(at, (at += CSV_CHUNK)));
+      c.enqueue(text.encode(rows.map((r) => { const m = member(r); return line(columns.map(([, of]) => of(m))); }).join("")));
+    },
+  });
 }

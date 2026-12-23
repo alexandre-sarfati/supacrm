@@ -3,8 +3,9 @@ import { ChevronDown, ChevronLeft, ChevronRight, Download, ListChecks, Play, Sea
 import { emailGate, FILTERS, LISTS_PAGE, listsHref, SORTS, UNFILTERED } from "@gtmsync/core/view/lists";
 import type { Facet, ListCounts, ListLine, ListMember, ListShow, ListStep, ListsQuery, ListsView, OpenList } from "@gtmsync/core/view/lists";
 import { count, dayWords, n } from "@gtmsync/core/view/words";
+import { FACT_KEYS, UNKNOWN } from "@gtmsync/core/view/facts";
 import { agoShort } from "@gtmsync/core/web/page";
-import { EMAIL_CHECK, facetWords, FILTER_TITLES, filterWords, sizeWords, SORT_WORDS } from "@/lib/list-words";
+import { countryWords, EMAIL_CHECK, facetWords, FILTER_TITLES, filterWords, sizeWords, SORT_WORDS } from "@/lib/list-words";
 import { OpenLink } from "./open";
 import { ListFilters } from "./list-filters";
 import { Report } from "./report";
@@ -259,6 +260,56 @@ export function ListOpen({ v, open, busy }: { v: ListsView; open: OpenList; busy
   );
 }
 
+/** The menus of the filters, the first held in view: the closed facts, then what a row's research left. */
+const MENUS = [...FACT_KEYS, "source", "channel", "audit", "email", "written", "site_fit", "site_state"] as const;
+/** How many menus stand in view; the rest wait behind "More filters". */
+const PRIMARY = 4;
+const FACT_MENU = new Set<string>(FACT_KEYS);
+/** The missing fields named in the summary. */
+const MISSING = 6;
+
+/** How full the records of a list are, and what they most often lack. */
+function Fill({ fill }: { fill: NonNullable<OpenList["fill"]> }) {
+  const pct = (k: number) => `${Math.floor((100 * k) / fill.rows)}%`;
+  return (
+    <section className="lst-fill" aria-label="How complete the records are">
+      {fill.full !== null && (
+        <p className="lst-fill-full">
+          <b>{pct(fill.full)}</b>
+          <span>{n(fill.full)} of {n(fill.rows)} records are full</span>
+          <i aria-hidden="true"><i style={{ width: pct(fill.full) }} /></i>
+        </p>
+      )}
+      {fill.missing.length > 0 && (
+        <p className="lst-fill-missing">
+          <span>Missing most</span>
+          {fill.missing.slice(0, MISSING).map((m) => <span key={m.label}>{m.label}<b>{m.n === fill.rows ? "all" : m.n < fill.rows / 100 ? n(m.n) : pct(m.n)}</b></span>)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The facts worth a glance on a person's line: heat and signal, sector, team, country, how to reach them, how full. */
+function Tags({ m }: { m: ListMember }) {
+  const d = m.data;
+  const known = (v: string | number | undefined) => (v === undefined || v === UNKNOWN ? null : String(v));
+  const team = known(d.team);
+  const signal = d.signal === "None found" ? null : known(d.signal);
+  const tags: [string, string | null, string?][] = [
+    ["heat", known(d.heat), d.heat === "Hot, 14 days" ? "go" : d.heat === "Warm, 60 days" ? "hold" : undefined],
+    ["signal", signal],
+    ["sector", known(d.sector)],
+    ["team", team && (team === "Alone" ? "Works alone" : `${team} people`)],
+    ["country", m.country && countryWords(m.country)],
+    ["reach", known(d.reach)],
+    ["complete", d.complete === undefined ? null : `${d.complete}% full`],
+  ];
+  return <span className="lst-tags">{tags.map(([key, text, tone]) => text && <span key={key} data-tone={tone}>{text}</span>)}</span>;
+}
+/** A row from a list whose records are filled with facts: its line says them. */
+const tagged = (m: ListMember) => [m.data.heat, m.data.sector, m.data.team, m.data.reach, m.data.complete].some((v) => v !== undefined);
+
 /** How it was screened, its emails and results, and its people a page at a time. */
 function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
   const q = v.query;
@@ -267,19 +318,27 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
   const answerDay = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : dayWords(new Date(iso), now, v.timezone));
   const has: Record<ListShow, boolean> = { waiting: c.waiting > 0, ready: open.sieve.ready > 0, aside: open.sieve.aside > 0, emailed: c.emailed > 0, replied: c.replied > 0, interested: c.interested > 0, bounced: c.bounced > 0, known: open.sieve.known > 0, all: true };
   const select = (facet: string, title: string, value: string, all: string, allHref: string, choices: { value: string; label: string; href: string }[]) => ({ facet, title, value, choices: [{ value: "", label: all, href: allHref }, ...choices] });
-  const filters = (["persona", "country", "group", "source", "channel", "audit", "email", "written", "site_fit", "site_state"] satisfies Facet[])
-    // A list with no email written is not asked about them.
-    .filter((k) => q[k] !== null || open.options[k].some((o) => o.value && !(k === "written" && o.value === "none")))
-    .map((k) => select(k, FILTER_TITLES[k], q[k] === null ? "" : q[k] || "-", "All", listsHref(q, { [k]: null }), [...open.options[k], ...(q[k] !== null && !open.options[k].some((o) => o.value === q[k]) ? [{ value: q[k]!, n: 0 }] : [])].map((o) => ({ value: o.value || "-", label: `${facetWords(k, o.value, open.names)} (${n(o.n)})`, href: listsHref(q, { [k]: o.value }) }))));
-  if (open.found > 1) filters.push(select("sort", "Sort", q.sort ?? "", "Usual order", listsHref(q, { sort: null }), SORTS.map((s) => ({ value: s, label: SORT_WORDS[s], href: listsHref(q, { sort: s }) }))));
+  const held = new Set(open.held);
+  const menus = MENUS
+    // A list that holds nothing for a filter is not asked about it; nor one with no email written about its emails.
+    .filter((k) => q[k] !== null || (FACT_MENU.has(k) ? held.has(k) : open.options[k].some((o) => o.value && !(k === "written" && o.value === "none"))))
+    .map((k) => {
+      const picked = q[k];
+      const options = picked !== null && !open.options[k].some((o) => o.value === picked) ? [...open.options[k], { value: picked, n: 0 }] : open.options[k];
+      return select(k, FILTER_TITLES[k], picked === null ? "" : picked || "-", "All", listsHref(q, { [k]: null }), options.map((o) => ({ value: o.value || "-", label: `${facetWords(k, o.value, open.names)} (${n(o.n)})`, href: listsHref(q, { [k]: o.value }) })));
+    });
+  const sorts = SORTS.filter((s) => s !== "heat" || q.sort === s || held.has("heat") || held.has("complete"));
+  const filters = menus.slice(0, PRIMARY);
+  if (open.found > 1) filters.push(select("sort", "Sort", q.sort ?? "", "Usual order", listsHref(q, { sort: null }), sorts.map((s) => ({ value: s, label: SORT_WORDS[s], href: listsHref(q, { sort: s }) }))));
   // Those whose website says no are read with the site's reason, not the list's.
   const wrongSite = q.site_fit === "wrong";
   const whyOf = (r: ListMember) => (wrongSite ? r.data.site_fit_why : r.standing === "skipped" ? r.data.aside : r.data.why);
   // A column nobody on the page fills says nothing: a list from before these facts keeps a short table.
   const answered = open.rows.some((r) => r.data.answer);
+  const tags = open.rows.some(tagged);
   const col = {
     persona: open.rows.some((r) => r.persona),
-    country: open.rows.some((r) => r.country),
+    country: !tags && open.rows.some((r) => r.country),
     why: open.rows.some(whyOf),
     words: answered || open.rows.some((r) => r.data.quote),
     email: open.rows.some((r) => r.data.email_check),
@@ -291,6 +350,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
   const from = (Math.min(q.page, open.pages) - 1) * LISTS_PAGE;
   return (
     <>
+      {open.fill && <Fill fill={open.fill} />}
       {!open.line.campaign && <Sieve q={q} open={open} />}
       {open.line.campaign && results}
       {open.steps.length > 0 && (
@@ -308,7 +368,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
         <Segments label="Where they are">
           {SHOW_WORDS.filter(([k]) => has[k] || open.show === k).map(([k, title]) => <Segment key={k} href={listsHref(q, { show: k, reason: null })} on={open.show === k}>{title}</Segment>)}
         </Segments>
-        {filters.length > 0 && <div className="lst-filters"><ListFilters filters={filters} /></div>}
+        {menus.length > 0 || filters.length > 0 ? <ListFilters filters={filters} more={menus.slice(PRIMARY)} /> : null}
         <form method="get" action="/people/lists" role="search" className="find">
           <Search aria-hidden="true" />
           <input type="hidden" name="list" value={open.line.id} />
@@ -354,6 +414,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
                       <span>
                         <OpenLink href={listsHref(q, { row: r.id })} current={on} className="lst-row">{name}</OpenLink>
                         {(r.data.headline ?? r.role ?? (r.name ? r.email : null)) && <i>{r.data.headline ?? r.role ?? r.email}</i>}
+                        {tags && <Tags m={r} />}
                         <Written d={r.data} />
                         {r.data.hold ? <span className="today-hold" data-tone="hold"><b>Hold:</b> {r.data.hold}</span> : r.data.owes === "us" && r.data.draft && <span className="verdict" data-tone="go">Reply written</span>}
                       </span>

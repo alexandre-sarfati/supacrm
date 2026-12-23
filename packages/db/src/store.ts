@@ -95,7 +95,7 @@ export type ListRowInput = { list: string; id: string; email?: string | null; li
 export type ListRow = { id: string; name: string; source: string; status: string | null; steps: string | null; created_at: string };
 export type ListRowRow = { list: string; id: string; email: string | null; linkedin: string | null; name: string | null; role: string | null; company: string | null; country: string | null; persona: string | null; person: string | null; state: ListState; step: number | null; first_at: string | null; last_at: string | null; mailbox: string | null; data: string };
 /** What narrows a list's rows; `null` leaves a part open, `""` means those with none. */
-export type ListFilter = { states: readonly string[] | null; persona: string | null; country: string | null; group: string | null; channel: string | null; reason: string | null; q: string; audit: string | null; email: string | null; source: string | null; site_fit: string | null; site_state: string | null; written: string | null; theme: string | null; /** Words dated from `from` (included) to `until` (excluded); `undated`: words with no date; `silent`: no words at all. */ fresh: { from: string | null; until: string | null; undated: boolean; silent: boolean } | null; /** Only the rows that know this: email, words, dated (a dated reason), sells, site, size. */ has: string | null; /** Only those who wait for our answer. */ waiting: boolean; /** Left out: who answered first, then the latest written to, then by rank. */ sort: "next" | "rank" | "fit" | "latest" | null };
+export type ListFilter = { states: readonly string[] | null; /** Facts the rows must hold, by key (`persona` and `country` are the columns); `""` asks for the rows that have none. */ facts: Record<string, string>; channel: string | null; reason: string | null; q: string; audit: string | null; email: string | null; source: string | null; site_fit: string | null; site_state: string | null; written: string | null; theme: string | null; /** Words dated from `from` (included) to `until` (excluded); `undated`: words with no date; `silent`: no words at all. */ fresh: { from: string | null; until: string | null; undated: boolean; silent: boolean } | null; /** Only the rows that know this: email, words, dated (a dated reason), sells, site, size. */ has: string | null; /** Only those who wait for our answer. */ waiting: boolean; /** Left out: who answered first, then the latest written to, then by rank. */ sort: "heat" | "next" | "rank" | "fit" | "latest" | null };
 /** How many rows of a list share these values. */
 export type ListFacet = { persona: string | null; country: string | null; group: string | null; channel: string | null; audit: string | null; email: string | null; source: string | null; /** What reading their website concluded, and whether it could be read. */ site_fit: string | null; site_state: string | null; written: string; reason: string | null; state: ListStanding; n: number; /** Of these `n`: with an address proven their own, and with LinkedIn but no address. */ safe: number; linkedin_only: number };
 /** How a list's rows divide by what its report counts; `day` is the date of their words. */
@@ -108,6 +108,10 @@ export const MERGE_PLAY = "merge";
 type Raw = { raw: string };
 const raw = (text: string): Raw => ({ raw: text });
 const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && "raw" in v;
+/** A piece of a statement with values of its own, put into another where it is named. */
+type Sql = { sql: TemplateStringsArray; values: unknown[] };
+const sql = (parts: TemplateStringsArray, ...values: unknown[]): Sql => ({ sql: parts, values });
+const isSql = (v: unknown): v is Sql => typeof v === "object" && v !== null && "sql" in v;
 const RECORD = raw("source, source_id, person, kind, email, linkedin, account_ref, data::text AS data, first_seen_at, updated_at");
 const BRIEF = raw("seq, person, blocks::text AS blocks, actor, by, model, at");
 const TOUCH = raw("seq, key, person, play, channel, outcome, note, owner, actor, by, at, written_at, external_id, supersedes, removed, logged_at");
@@ -137,6 +141,11 @@ const SITE = raw("coalesce(data->>'site', data->>'companySite','')<>''");
 const SIZE = raw("coalesce(data->>'size','')<>''");
 const RANK = raw("CASE WHEN data->>'rank' ~ '^[0-9]+([.][0-9]+)?$' THEN (data->>'rank')::numeric END");
 const FIT = raw("CASE WHEN data->>'fit' ~ '^[0-9]+([.][0-9]+)?$' THEN (data->>'fit')::numeric END");
+/** The hottest first; rows that do not say, last. */
+const HEAT = raw("array_position(ARRAY['Hot, 14 days','Warm, 60 days','Cold'], data->>'heat')");
+const COMPLETE = raw("CASE WHEN data->>'complete' ~ '^[0-9]+([.][0-9]+)?$' THEN (data->>'complete')::numeric END");
+/** What a row holds for the fact `f.key` of a filter. */
+const HELD = raw("coalesce(CASE f.key WHEN 'persona' THEN nullif(persona,'unknown') WHEN 'country' THEN country ELSE data->>f.key END,'')");
 
 export class Store {
   private client: PoolClient | undefined;
@@ -150,15 +159,14 @@ export class Store {
 
   /** One statement, its values bound in order. Every caller is in this file and names `this.workspace`. */
   private async q<T = Record<string, unknown>>(parts: TemplateStringsArray, ...values: unknown[]): Promise<T[]> {
-    let text = "";
     const params: unknown[] = [];
-    parts.forEach((part, i) => {
-      text += part;
-      if (i >= values.length) return;
-      const v = values[i];
-      if (isRaw(v)) text += v.raw;
-      else text += `$${params.push(v)}`;
-    });
+    const build = ({ sql: texts, values: held }: Sql): string =>
+      texts.reduce((text, part, i) => {
+        if (i >= held.length) return text + part;
+        const v = held[i];
+        return text + part + (isRaw(v) ? v.raw : isSql(v) ? build(v) : `$${params.push(v)}`);
+      }, "");
+    const text = build({ sql: parts, values });
     return (await (this.client ?? this.db.pool).query(text, params)).rows as T[];
   }
 
@@ -751,16 +759,10 @@ export class Store {
     return (await this.q<{ n: number }>`SELECT count(DISTINCT person)::int AS n FROM list_row WHERE workspace_id=${this.workspace} AND list=${list}`)[0]!.n;
   }
 
-  /**
-   * The ids of one list's rows the filters keep, in the order they are read: those who answered first, then the latest
-   * written to, then by `rank`. The page slices it and reads only its own rows.
-   */
-  async listOrder(list: string, f: ListFilter): Promise<string[]> {
+  /** What a filter narrows one list's rows to, its facts left to the caller. */
+  private kept(list: string, f: ListFilter): Sql {
     const q = f.q.trim() ? `%${f.q.trim().replace(/[\\%_]/g, "\\$&")}%` : null;
-    return (await this.q<{ id: string }>`SELECT id FROM list_row WHERE workspace_id=${this.workspace} AND list=${list}
-      AND (${f.persona}::text IS NULL OR coalesce(${PERSONA},'')=${f.persona})
-      AND (${f.country}::text IS NULL OR coalesce(country,'')=${f.country})
-      AND (${f.group}::text IS NULL OR coalesce(data->>'group','')=${f.group})
+    return sql`workspace_id=${this.workspace} AND list=${list}
       AND (${f.channel}::text IS NULL OR coalesce(data->>'channel','')=${f.channel})
       AND (${f.reason}::text IS NULL OR coalesce(data->>'aside','')=${f.reason})
       AND (${f.states}::text[] IS NULL OR ${STANDING}=ANY(${f.states}))
@@ -774,12 +776,56 @@ export class Store {
       AND (${f.fresh === null}::boolean OR CASE WHEN ${f.fresh?.silent ?? false}::boolean THEN NOT ${WORDS} WHEN ${f.fresh?.undated ?? false}::boolean THEN ${WORDS} AND ${DAY} IS NULL ELSE ${WORDS} AND (${f.fresh?.from ?? null}::text IS NULL OR ${DAY}>=${f.fresh?.from ?? null}) AND (${f.fresh?.until ?? null}::text IS NULL OR ${DAY}<${f.fresh?.until ?? null}) AND ${DAY} IS NOT NULL END)
       AND (${f.has}::text IS NULL OR CASE ${f.has}::text WHEN 'email' THEN ${HAS_EMAIL} WHEN 'words' THEN ${WORDS} WHEN 'dated' THEN ${TRIGGER} IS NOT NULL WHEN 'sells' THEN ${SELLS} WHEN 'site' THEN ${SITE} WHEN 'size' THEN ${SIZE} END)
       AND (NOT ${f.waiting}::boolean OR coalesce(data->>'owes','')='us')
-      AND (${q}::text IS NULL OR concat_ws(' ', name, email, company, role, data->>'headline', data->>'city', data->>'why', data->>'sells', coalesce(data->>'quote', data->>'comment'), data->>'answer', data->>'asks') ILIKE ${q})
+      AND (${q}::text IS NULL OR concat_ws(' ', name, email, company, role, data->>'headline', data->>'city', data->>'why', data->>'sells', coalesce(data->>'quote', data->>'comment'), data->>'answer', data->>'asks') ILIKE ${q})`;
+  }
+
+  /**
+   * The ids of one list's rows the filters keep, in the order they are read: those who answered first, then the latest
+   * written to, then the hottest and fullest record, then by `rank`. The page slices it and reads only its own rows.
+   */
+  async listOrder(list: string, f: ListFilter): Promise<string[]> {
+    const facts = Object.keys(f.facts).length ? sql`AND NOT EXISTS (SELECT 1 FROM jsonb_each_text(${JSON.stringify(f.facts)}::jsonb) f WHERE ${HELD}<>f.value)` : raw("");
+    return (await this.q<{ id: string }>`SELECT id FROM list_row WHERE ${this.kept(list, f)} ${facts}
       ORDER BY CASE WHEN ${f.waiting}::boolean AND ${f.sort}::text IS NULL THEN CASE WHEN coalesce(data->>'hold','')<>'' THEN 1 WHEN coalesce(data->>'draft','')<>'' THEN 0 ELSE 2 END END,
         CASE WHEN ${f.sort}::text='next' THEN data->>'group' END NULLS LAST, CASE WHEN ${f.sort}::text='next' THEN ${TRIGGER} END DESC NULLS LAST, CASE WHEN ${f.sort}::text='next' THEN ${FIT} END DESC NULLS LAST,
+        CASE WHEN ${f.sort}::text='heat' THEN ${HEAT} END NULLS LAST, CASE WHEN ${f.sort}::text='heat' THEN ${COMPLETE} END DESC NULLS LAST,
         CASE WHEN ${f.sort}::text IS NULL THEN coalesce(data->>'owes','')<>'us' END, CASE WHEN ${f.sort}::text IS NULL THEN array_position(ARRAY['interested','replied','no'], ${STANDING}) END NULLS LAST,
         CASE WHEN ${f.sort}::text='fit' THEN ${FIT} END DESC NULLS LAST, CASE WHEN ${f.sort}::text='latest' THEN ${DAY} END DESC NULLS LAST, CASE WHEN ${f.sort}::text IS NULL THEN last_at END DESC NULLS LAST,
+        CASE WHEN ${f.sort}::text IS NULL THEN ${HEAT} END NULLS LAST, CASE WHEN ${f.sort}::text IS NULL THEN ${COMPLETE} END DESC NULLS LAST,
         ${RANK} NULLS LAST, data->>'group' NULLS LAST, name, id`).map((r) => r.id);
+  }
+
+  /**
+   * How many of the rows kept hold each value of these facts, each fact counted as if its own filter were lifted.
+   * `miss`: the one filter these rows fail ("" none); `key` "": the rows themselves.
+   */
+  async listFactCounts(list: string, f: ListFilter, keys: readonly string[]): Promise<{ miss: string; key: string; value: string; n: number }[]> {
+    const miss = Object.keys(f.facts).length ? sql`ARRAY(SELECT f.key FROM jsonb_each_text(${JSON.stringify(f.facts)}::jsonb) f WHERE ${HELD}<>f.value)` : raw("'{}'::text[]");
+    return this.q`WITH k AS MATERIALIZED (SELECT persona, country, data, ${miss} AS miss FROM list_row WHERE ${this.kept(list, f)})
+      SELECT coalesce(miss[1],'') AS miss, e.key, e.value, count(*)::int AS n
+      FROM k, LATERAL (
+        SELECT d.key, d.value FROM jsonb_each_text(k.data) d WHERE d.key=ANY(${keys as string[]}::text[])
+        UNION ALL VALUES ('persona', nullif(k.persona,'unknown')), ('country', k.country), ('', '-')
+      ) e
+      WHERE cardinality(miss)<=1 AND coalesce(e.value,'')<>'' AND (cardinality(miss)=0 OR e.key='' OR e.key=miss[1])
+      GROUP BY 1,2,3`;
+  }
+
+  /**
+   * How full one list's records are, those set aside left out: under `""` the rows (`n`) and the full ones
+   * (`unknown`: `complete` 100); then for each key of `data` how many rows say something (`n`), of which `Not known`; a
+   * column is named `:email`, `:country`, …
+   */
+  async listFill(list: string): Promise<{ key: string; n: number; unknown: number }[]> {
+    return this.q`WITH r AS MATERIALIZED (SELECT data, email, linkedin, role, company, country, nullif(persona,'unknown') AS persona FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND state<>'skipped')
+      SELECT '' AS key, count(*)::int AS n, count(*) FILTER (WHERE data->>'complete'='100')::int AS unknown FROM r
+      UNION ALL SELECT d.key, count(*)::int, count(*) FILTER (WHERE d.value='Not known')::int FROM r, jsonb_each_text(r.data) d WHERE d.value<>'' GROUP BY 1
+      UNION ALL SELECT c.key, count(*) FILTER (WHERE c.value<>'')::int, 0 FROM r, LATERAL (VALUES (':email', r.email), (':linkedin', r.linkedin), (':role', r.role), (':company', r.company), (':country', r.country), (':persona', r.persona)) c(key, value) GROUP BY 1`;
+  }
+
+  /** Every key any row of a list carries. */
+  async listKeys(list: string): Promise<string[]> {
+    return (await this.q<{ key: string }>`SELECT DISTINCT k AS key FROM list_row, jsonb_object_keys(data) k WHERE workspace_id=${this.workspace} AND list=${list} ORDER BY 1`).map((r) => r.key);
   }
 
   /** These rows of one list, in the order asked. */

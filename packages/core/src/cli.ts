@@ -3,7 +3,7 @@
 // code). A workspace is named by its slug. What a founder's assistant does goes through `/mcp`, never through here.
 import "./dotenv.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { closeDb, createKey, createWorkspace, db, keys, migrate, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
+import { closeDb, createKey, createWorkspace, db, giveKey, keys, migrate, openWorkspace, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
 import { ask } from "./book/detail.ts";
 import { log } from "./book/log.ts";
 import type { LogArgs } from "./book/log.ts";
@@ -13,6 +13,8 @@ import { buildServer } from "./mcp/server.ts";
 
 const USAGE = `pnpm cli migrate
   workspace <slug> --from <instance folder>      make or update a workspace from its files (config, catalogue, sources, photos)
+  own                                            an install's own empty workspace, opened by the key OWNER_KEY holds
+                                                 (bk_ and 40 hex characters; TEAM_NAME, OWNER_NAME, OWNER_EMAIL, TZ are optional)
   key <slug> <member|read> [--label text]        a member's personal key, or the workspace's read key: shown once
   keys <slug> | revoke <slug> --label text
   secret <slug> <NAME> [--from-env VAR]          a source's token or a webhook, from the environment (VAR, else NAME), encrypted
@@ -76,6 +78,17 @@ switch (cmd) {
     const id = await createWorkspace(d, { ...inst, config: inst.config as Record<string, unknown> });
     for (const a of inst.assets) await putAsset(d, id, a.path, a.type, a.bytes);
     print({ workspace: id, slug, members: inst.members.map((m) => m.key), assets: inst.assets.map((a) => a.path) });
+    break;
+  }
+  case "own": {
+    // What the image runs at each start when an app store or a person gave it OWNER_KEY: made once, then left alone.
+    const env = process.env;
+    const home = "home";
+    if (!(await workspace(d, home))) await openWorkspace(d, { slug: home, name: env.TEAM_NAME || "My team", config: { actor: "owner", timezone: env.TZ || "UTC", autoAdd: true }, owner: { key: "owner", name: env.OWNER_NAME || "Owner", email: env.OWNER_EMAIL ?? "" } });
+    const w = (await workspace(d, home))!;
+    const owner = (w.members.find((m) => m.role === "owner") ?? w.members[0]!).key;
+    if (!(await giveKey(d, w.id, owner, "OWNER_KEY", env.OWNER_KEY ?? ""))) fail('OWNER_KEY must be bk_ followed by 40 hex characters: echo "bk_$(openssl rand -hex 20)"');
+    print({ workspace: w.slug, name: w.name, signIn: "open /login and type OWNER_KEY" });
     break;
   }
   case "key": {

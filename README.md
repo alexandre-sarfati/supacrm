@@ -22,7 +22,7 @@ in its CRM, and you solve the case by asking your assistant. No account, nothing
 
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
-docker compose up -d --wait                                  # the first build takes a few minutes
+docker compose up -d --wait                                  # pulls the published image, Intel and ARM
 docker compose exec supacrm pnpm -s cli key demo alexandre   # your key, shown once
 ```
 
@@ -142,7 +142,7 @@ of story dated back from today).
 
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
-docker compose up -d --wait                                  # the first build takes a few minutes
+docker compose up -d --wait                                  # pulls the published image, Intel and ARM
 docker compose exec supacrm pnpm -s cli key demo alexandre   # a personal key, shown once
 ```
 
@@ -171,6 +171,17 @@ Postgres, a generated `SECRETS_KEY`, empty until you make a workspace in the ser
 (Railway builds the Dockerfile and checks `/health`; add a Postgres, `DATABASE_URL`, `SECRETS_KEY` and `PORT=3405`).
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexandre-sarfati/supacrm)
+
+**Your own workspace instead of the demo:** give the image a key and it opens empty, yours, with nothing to type in a
+shell. This is what an app store's template sets:
+
+```bash
+export OWNER_KEY="bk_$(openssl rand -hex 20)" SECRETS_KEY="$(openssl rand -hex 32)"; echo "$OWNER_KEY   $SECRETS_KEY"   # keep both
+docker compose up -d --wait
+```
+
+Open `/login` and type `OWNER_KEY`. Optional: `TEAM_NAME`, `OWNER_NAME`, `OWNER_EMAIL`, and `SYNC_MINUTES` (15: how often
+connected sources are read).
 
 ## Self-host in a minute
 
