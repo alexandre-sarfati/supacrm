@@ -152,8 +152,8 @@ A port already taken: `PG_PORT=5439 PORT=3406 docker compose up -d --wait`. Both
 machine only: put a proxy with TLS in front to serve other people. Anywhere but a laptop, set your own
 `SECRETS_KEY` (`openssl rand -hex 32`) before the first start.
 
-The same image is published on every push to main, for a Postgres 15+ you already run (each start applies the schema
-and writes the invented demo workspace again; your own workspaces are left as they are):
+The same image is published on every push to main, for a Postgres 15+ you already run (with no `OWNER_KEY`, each start
+writes the invented demo workspace again; your own workspaces are left as they are):
 
 ```bash
 docker run -d -p 3405:3405 \
