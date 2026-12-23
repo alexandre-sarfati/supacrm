@@ -35,8 +35,8 @@ const HERO = {
   safe: "It never sends a message.",
   title: "The CRM that fills itself.",
   accent: "Just ask your AI.",
-  sub: "The first CRM built for your AI, not for you to fill. Email, DMs, calls, invoices, tickets: every channel feeds it, so it knows everyone you've ever talked to.",
-  short: "The first CRM built for your AI. Every channel feeds it, so it knows everyone.",
+  sub: "A CRM built for your AI, not for you to fill. Connect your email, DMs, calls, invoices and tickets: each event lands on the person it is about, and your assistant can tell you who they are.",
+  short: "A CRM built for your AI. The channels you connect feed it.",
 } as const;
 
 // THE OWNER'S FAVOURITE LINE, right under the hero, as large as the page sets anything: what supacrm is, in one line.
@@ -58,7 +58,7 @@ const STORY = {
   line: "She DMed on Instagram, ordered on Shopify, paid on Stripe. Every trace lands on her, and only her.",
   steps: [
     { title: "A DM comes in.", line: "From a handle, a number, an address. Any channel at all." },
-    { title: "It finds its person.", line: "That handle is Maya's. The DM joins her orders, her invoices, her emails. You typed nothing." },
+    { title: "It finds its person.", line: "That handle is already on Maya's page: the DM joins her orders and her emails. If it is new, it waits for your yes." },
     { title: "Your AI already knows.", line: "Ask anything, any time. Every answer shows where it came from." },
   ],
 } as const;
@@ -124,7 +124,7 @@ const ASK = {
 const BOOK = {
   title: "Your whole network.",
   accent: "Filled while you talk.",
-  line: "Customers, users, candidates, investors. Wherever you talked, it's on their page. Nobody typed a thing.",
+  line: "Customers, users, candidates, investors. It is filled from the channels you connect.",
 } as const;
 
 // THE PIPELINE: the app's board. A stage is a fact the app reads from what came in (packages/rules/src/board.ts),
@@ -136,7 +136,7 @@ const PIPE = {
 } as const;
 
 const PLUG = {
-  title: "Every tool you talk through.",
+  title: "The tools you talk through.",
   accent: "One person.",
   line: "Anything with an MCP or a webhook plugs in. Every email, message, call, form and payment lands on the person it's about.",
   more: "+ anything with an MCP or a webhook",
@@ -147,14 +147,14 @@ const VS = {
   title: "Stop typing into your CRM.",
   line: "A classic CRM waits for you to fill it. This one fills itself while you talk.",
   old: { name: "A classic CRM", items: ["You type every contact.", "It's stale by Friday."] },
-  new: { name: "supacrm", items: ["Your conversations fill it.", "Fresh to the last message."] },
+  new: { name: "supacrm", items: ["Your conversations fill it.", "Each line has its date and source."] },
   more: "Read the full comparison",
 } as const;
 
 const FAQ = {
   title: "Questions",
   items: [
-    { q: "What is supacrm?", a: "supacrm is the first CRM built for AI assistants: free, open source, and it fills itself. It keeps one page per person you talk to, with every email address, number and profile they use, and your AI assistant reads it and writes to it through MCP." },
+    { q: "What is supacrm?", a: "supacrm is a CRM built for AI assistants: free, open source, and filled from the channels you connect. It keeps one page per person you talk to, with every email address, number and profile they use, and your AI assistant reads it and writes to it through MCP." },
     { q: "How do I start?", a: "Copy the line at the top of this page and paste it in your assistant. It adds supacrm and opens the sign-in. Sign in with Google or an email link, and your workspace is ready." },
     { q: "Is it really free?", a: "Yes, for you and your whole team: invite teammates and everyone shares one memory of the people you all talk to. The hosted app is free, and self-hosting always will be." },
     { q: "Is it open source?", a: `Yes, under ${LICENSE}. Run it yourself on one Postgres: the docs show how.` },

@@ -52,7 +52,7 @@ const THEMES = 6;
 const MISSING = 6;
 const REASONS = 10;
 const AUDITS = ["RIGHT", "MOVE", "DOUBT", "WRONG"];
-const EMAILS = ["verified", "unsure", "none", ""];
+const EMAILS = ["verified", "published", "unsure", "none", ""];
 /** The facts the report measures, and where a profile says whether one is known. */
 export const KNOWN = ["email", "words", "dated", "sells", "site", "size"] as const;
 export type Known = (typeof KNOWN)[number];

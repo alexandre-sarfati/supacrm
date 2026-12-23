@@ -30,7 +30,7 @@ export const HOME: SitePage = {
   path: "/",
   // The title says the hero's line, the description its sub-line (app/page.tsx HERO).
   title: `${PRODUCT_NAME}: the CRM that fills itself. Just ask your AI.`,
-  description: "The first CRM built for your AI, not for you to fill. Every channel feeds it by MCP or a webhook, so your AI assistant knows everyone you’ve ever talked to.",
+  description: "An open-source CRM your AI assistant reads and writes over MCP. One page per person, filled from the channels you connect. It never sends a message.",
   name: PRODUCT_NAME,
   published: "2026-12-07",
   updated: "2026-12-07",
@@ -191,7 +191,7 @@ export const COMPARE_PAGE = {
   hub: {
     h1: `${PRODUCT_NAME} vs ${RIVAL_TITLE}: which one should your AI keep?`,
     accent: "your AI keep",
-    answer: `${RIVAL_LIST}: each has its own app, and each now has an MCP server your AI can use. A classic CRM is a place your team opens and types into. ${PRODUCT_NAME} is the first CRM built only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick one of them for reports, custom fields and sequences. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
+    answer: `${RIVAL_LIST}: each has its own app, and each now has an MCP server your AI can use. A classic CRM is a place your team opens and types into. ${PRODUCT_NAME} is a CRM built only for your AI: it fills itself from every channel into one row per person, and you ask instead of opening it. Pick one of them for reports, custom fields and sequences. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
     tldr: [
       "The CRMs you open still win on forecasts, custom reports, custom fields and workflow rules.",
       `${PRODUCT_NAME} listens to mail, WhatsApp, LinkedIn, calls, bookings and any webhook, and keeps every email, number and profile of a person on one row.`,
@@ -201,7 +201,7 @@ export const COMPARE_PAGE = {
   },
   words: {
     h1: `${PRODUCT_NAME} vs a traditional CRM: one your AI runs, or one you type into?`,
-    answer: `A classic, traditional CRM is a place your team opens and types into, with pipelines, forecasts and reports. ${PRODUCT_NAME} is the first CRM built for your AI: it fills itself from every channel, keeps each person as one, and you ask instead of clicking. Pick a classic CRM for reporting and process. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
+    answer: `A classic, traditional CRM is a place your team opens and types into, with pipelines, forecasts and reports. ${PRODUCT_NAME} is a CRM built for your AI: it fills itself from every channel, keeps each person as one, and you ask instead of clicking. Pick a classic CRM for reporting and process. Pick ${PRODUCT_NAME} when nobody on your team wants to type.`,
     tldr: [
       "A classic CRM still wins on forecasts, custom reports, custom fields and workflow rules.",
       `${PRODUCT_NAME} keeps one row per person with every id they use, so a second email or a phone number is not a second record.`,

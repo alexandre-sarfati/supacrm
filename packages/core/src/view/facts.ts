@@ -12,6 +12,8 @@ export const FACTS: readonly Fact[] = [
   { key: "heat", label: "Heat", section: "now", order: HEATS },
   { key: "signal", label: "Signal", section: "now", record: true },
   { key: "signal_day", label: "Signal date", section: "now" },
+  { key: "signal_text", label: "What they wrote", section: "now" },
+  { key: "signal_link", label: "Where they wrote it", section: "now" },
   { key: "sector", label: "Sector", section: "business", record: true },
   { key: "team", label: "Team", section: "business", record: true, order: ["Alone", "2 to 10", "11 to 50", "51 to 200", "Over 200", "Not known"] },
   { key: "country", label: "Country", section: "who" },
@@ -31,6 +33,7 @@ export const FACTS: readonly Fact[] = [
   { key: "seniority_note", label: "Seniority note", section: "who" },
   { key: "size", label: "Company size", section: "business" },
   { key: "industry", label: "Industry", section: "business" },
+  { key: "registry", label: "French company register", section: "business" },
   { key: "founded", label: "Founded", section: "business" },
   { key: "sells", label: "Sells", section: "business", record: true },
   { key: "offer", label: "Offer", section: "business", record: true },
@@ -67,12 +70,20 @@ export const FACTS: readonly Fact[] = [
   { key: "li_note", label: "LinkedIn invitation note", section: "reach" },
   { key: "channel", label: "Write by", section: "reach" },
   { key: "email_check", label: "Email check", section: "reach" },
+  { key: "email_from", label: "Where the address is from", section: "reach" },
+  { key: "site_email", label: "Address on their site", section: "reach" },
   { key: "email_at", label: "Whose address", section: "reach" },
   { key: "email_subject", label: "Email subject", section: "reach" },
   { key: "email_text", label: "Email text", section: "reach" },
   { key: "email_tip", label: "What they get", section: "reach" },
   { key: "email_follow_1", label: "Email 2", section: "reach" },
   { key: "email_follow_2", label: "Email 3", section: "reach" },
+  { key: "estimated", label: "Our estimates", section: "other" },
+  { key: "fit_before", label: "Fit before", section: "other" },
+  { key: "group_before", label: "Group before", section: "other" },
+  { key: "email_before", label: "Address before", section: "other" },
+  { key: "full_at", label: "Record filled on", section: "other" },
+  { key: "mail_mx", label: "Mail server", section: "other" },
   { key: "rank", label: "Rank", section: "other" },
   { key: "fit", label: "Fit", section: "other" },
   { key: "aside", label: "Why set aside", section: "other" },
@@ -113,3 +124,6 @@ export const factLabel = (key: string) => {
   const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_+/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+/** One thing `still_missing` names, in words: a key by its label, the rest as said. */
+export const missingWords = (item: string) => FACT.get(item)?.label ?? (item.charAt(0).toUpperCase() + item.slice(1)).replace(/_/g, " ");

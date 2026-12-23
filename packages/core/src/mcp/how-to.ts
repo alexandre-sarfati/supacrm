@@ -37,7 +37,7 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
                        the book by themselves when they answer or sign up. ${ask} {sql} over list and list_row reads them.
                        The list page reads these \`facts\`, all optional: headline, about (their own LinkedIn text), sells,
                        sells_to, why (why on the list), mindset, quote, quote_day, quote_link, opening, channel (email |
-                       linkedin), group (A first | B | C), rank, email_check (verified | unsure | none), size, industry, site,
+                       linkedin), group (A first | B | C), rank, email_check (verified | published: printed on their own site, mailbox not tested | unsure | none), size, industry, site,
                        founded, offer, finds_clients, aside (why set aside), checked_at, from (where found), source (the post
                        author or search that found them), fit (0-10), doubt, quote_kind (clients | trade), themes (ids, comma
                        separated), audit (RIGHT | MOVE | DOUBT | WRONG, a second reading), audit_reason, audited_at; when they

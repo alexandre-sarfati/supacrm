@@ -166,7 +166,8 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   const repo = join(ROOT, "../..");
   const at = (f: string) => readFileSync(join(repo, f), "utf8");
   const readme = at("README.md");
-  const said = `${readme}\n${at("CONTRIBUTING.md")}\n${SELF_HOST}`;
+  const selfHost = at("docs/self-host.md");
+  const said = `${readme}\n${selfHost}\n${at("docs/connect.md")}\n${at("CONTRIBUTING.md")}\n${SELF_HOST}`;
   const named = (re: RegExp) => [...new Set([...said.matchAll(re)].map((m) => m[1]!))].sort();
 
   // `pnpm <script>` is a script of the root, `pnpm cli <command>` a command the CLI answers.
@@ -198,8 +199,8 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   expect(named(/\b(\d+) (?:invented )?people\b/g).filter((n) => Number(n) !== people && Number(n) !== 500)).toEqual([]);
   expect(readFileSync(join(ROOT, "app/docs/page.tsx"), "utf8")).toContain(`${people} sample people`);
 
-  // The docs page shows the README's block, line for line, without its comments.
-  const block = /## Self-host in a minute[\s\S]*?```bash\n([\s\S]*?)```/.exec(readme)![1]!;
+  // The docs page shows the block of docs/self-host.md, line for line, without its comments.
+  const block = /## Self-host in a minute[\s\S]*?```bash\n([\s\S]*?)```/.exec(selfHost)![1]!;
   expect(block.trim().split("\n").map((l) => l.replace(/\s+#.*$/, "")).join("\n")).toBe(SELF_HOST);
 
   // The first thing a visitor pastes is the block llms.txt gives.

@@ -814,13 +814,15 @@ export class Store {
   /**
    * How full one list's records are, those set aside left out: under `""` the rows (`n`) and the full ones
    * (`unknown`: `complete` 100); then for each key of `data` how many rows say something (`n`), of which `Not known`; a
-   * column is named `:email`, `:country`, …
+   * column is named `:email`, `:country`, …; each thing `still_missing` names (a comma list, `Nothing` when full) is
+   * `?` and its name, `n` the rows that lack it.
    */
   async listFill(list: string): Promise<{ key: string; n: number; unknown: number }[]> {
     return this.q`WITH r AS MATERIALIZED (SELECT data, email, linkedin, role, company, country, nullif(persona,'unknown') AS persona FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND state<>'skipped')
       SELECT '' AS key, count(*)::int AS n, count(*) FILTER (WHERE data->>'complete'='100')::int AS unknown FROM r
       UNION ALL SELECT d.key, count(*)::int, count(*) FILTER (WHERE d.value='Not known')::int FROM r, jsonb_each_text(r.data) d WHERE d.value<>'' GROUP BY 1
-      UNION ALL SELECT c.key, count(*) FILTER (WHERE c.value<>'')::int, 0 FROM r, LATERAL (VALUES (':email', r.email), (':linkedin', r.linkedin), (':role', r.role), (':company', r.company), (':country', r.country), (':persona', r.persona)) c(key, value) GROUP BY 1`;
+      UNION ALL SELECT c.key, count(*) FILTER (WHERE c.value<>'')::int, 0 FROM r, LATERAL (VALUES (':email', r.email), (':linkedin', r.linkedin), (':role', r.role), (':company', r.company), (':country', r.country), (':persona', r.persona)) c(key, value) GROUP BY 1
+      UNION ALL SELECT '?' || m.item, count(*)::int, 0 FROM r, regexp_split_to_table(r.data->>'still_missing', '\\s*,\\s*') m(item) WHERE m.item NOT IN ('', 'Nothing') GROUP BY 1`;
   }
 
   /** Every key any row of a list carries. */

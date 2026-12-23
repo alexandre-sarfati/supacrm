@@ -251,6 +251,20 @@ describe("the closed facts of a list's rows", () => {
     assert.equal(lines.length, 2);
     for (const title of ["Heat", "Sector", "Team", "Record filled", "Own note"]) assert.ok(head!.split(",").includes(title), title);
   });
+
+  it("takes what a row says it misses at its word, and says a published address as such", async () => {
+    const store = await testStore();
+    await log(store, cfg, { list: { name: "Facts" }, people: [
+      { name: "One", company: "A", facts: { still_missing: "LinkedIn About, town", email_check: "published" } },
+      { name: "Two", company: "B", facts: { still_missing: "town" } },
+      { name: "Full", company: "C", facts: { still_missing: "Nothing", complete: "100" } },
+    ] }, "alexandre", NOW);
+    const all = await read(store, {});
+    assert.deepEqual(all.fill!.missing, [{ label: "Town", n: 2 }, { label: "LinkedIn About", n: 1 }]);
+    const csv = await new Response(await listsCsv(store, listsQuery(new URLSearchParams({ list: "facts", show: "all", email: "published" })), NOW, "UTC")).text();
+    assert.match(csv, /On their website/);
+    assert.equal(csv.trimEnd().split("\r\n").length, 2);
+  });
 });
 
 describe("a written email and whose address it goes to", () => {

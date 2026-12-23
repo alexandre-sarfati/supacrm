@@ -189,10 +189,13 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
   if (wrong) uses("site_fit", "site_fit_why");
   if (!aside) uses("fit", "rank", "channel");
   if (m.standing === "ready") uses("group");
+  uses("estimated", d.signal_text && "signal_text", d.signal_text && "signal_link");
   uses("opening", "second_line", "ps", "li_note", "doubt", "audit", "audit_reason", "mindset", "themes", "talks_about", buyers.length > 0 && "buyers", "about");
 
   const value = (key: string, v: string | number): React.ReactNode => {
     const text = String(v);
+    if (key === "site_email") return <a className="link" href={`mailto:${text}`}>{text}</a>;
+    if (key === "phone_public") return <a className="link" href={`tel:${text.replace(/[^+\d]/g, "")}`}>{text}</a>;
     if (/^https?:\/\//i.test(text)) return <a className="link" href={web(text)} {...out}>{bare(text)}</a>;
     if (/^\d{4}-\d{2}-\d{2}(T|$)/.test(text)) return day(text);
     return factValueWords(key, v, open.names);
@@ -211,7 +214,8 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
 
   // What is still to find: of the facts this list's records are made of, those this one has no value for.
   const held = new Set(open.held);
-  const lacking = [
+  // A row that says itself what it misses is taken at its word.
+  const lacking = d.still_missing !== undefined ? [] : [
     ...FACTS.filter((f) => f.record && held.has(f.key) && (d[f.key] === undefined || d[f.key] === UNKNOWN)).map((f) => f.label),
     ...([["Email", m.email], ["LinkedIn", m.linkedin], ["Role", m.role], ["Company", m.company], ["Country", m.country]] as const).filter(([, v]) => !v).map(([k]) => k),
   ];
@@ -233,7 +237,7 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
           {m.email && <li><a href={`mailto:${m.email}`}><Mail aria-hidden="true" />{m.email}</a></li>}
           {m.email && d.email_at !== undefined && <li><span className="check-mark">{WHOSE[d.email_at === "Their own business" ? "safe" : d.email_at === "Another company" ? "other" : "unproven"]}</span></li>}
           {d.phone !== undefined && <li><a href={`tel:${String(d.phone).replace(/[^+\d]/g, "")}`}><Phone aria-hidden="true" />{d.phone}</a></li>}
-          {check && <li><span className="check-mark" data-check={check}>{check === "none" ? "No email" : `Email ${(EMAIL_CHECK[check] ?? check).toLowerCase()}`}</span></li>}
+          {check && <li><span className="check-mark" data-check={check}>{check === "none" ? "No email" : check === "published" ? EMAIL_CHECK.published : `Email ${(EMAIL_CHECK[check] ?? check).toLowerCase()}`}</span></li>}
         </ul>
       )}
 
@@ -317,6 +321,15 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
       {section(
         "Why now",
         facts("now"),
+        d.signal_text && (
+          <div key="signal">
+            <h4>What they wrote</h4>
+            <figure className="ct-quote">
+              <blockquote>{d.signal_text}</blockquote>
+              {d.signal_link && <figcaption><a className="link" href={web(String(d.signal_link))} {...out}>See where they wrote it</a></figcaption>}
+            </figure>
+          </div>
+        ),
         m.triggers.length > 0 && (
           <ul key="triggers" className="ct-triggers">
             {m.triggers.map((t) => (
@@ -383,6 +396,8 @@ export function Contact({ q, open, sheet, now, timezone }: { q: ListsQuery; open
       )}
 
       {section("Sources and notes", facts("other"))}
+
+      {section("Our estimates", d.estimated && <p key="estimated" className="ct-text">Estimated by us, not confirmed: {d.estimated}.</p>)}
     </article>
   );
 }

@@ -9,7 +9,7 @@ import { listsOf, readBook } from "../book/people.ts";
 import type { Config } from "../config.ts";
 import { shownOf } from "./board.ts";
 import { cell } from "./book.ts";
-import { FACT, FACT_KEYS, FACTS, factLabel, UNKNOWN } from "./facts.ts";
+import { FACT, FACT_KEYS, FACTS, factLabel, missingWords, UNKNOWN } from "./facts.ts";
 import type { FactKey } from "./facts.ts";
 import { cleanMail } from "./words.ts";
 import { FRESH, freshRange, KNOWN, listReport } from "./list-report.ts";
@@ -219,13 +219,16 @@ const COLUMN_WORDS = { email: "Email", linkedin: "LinkedIn", role: "Role", compa
 function fillOf(counted: { key: string; n: number; unknown: number }[]): { held: string[]; fill: OpenList["fill"] } {
   const by = new Map(counted.map((c) => [c.key, c]));
   const known = (k: string) => (by.get(k)?.n ?? 0) - (by.get(k)?.unknown ?? 0);
-  const held = [...by.keys()].filter((k) => k && known(k) > 0).map((k) => (k.startsWith(":") ? k.slice(1) : k));
+  const held = [...by.keys()].filter((k) => k && !k.startsWith("?") && known(k) > 0).map((k) => (k.startsWith(":") ? k.slice(1) : k));
   const rows = by.get("")?.n ?? 0;
   const facts = FACTS.filter((f) => f.record && by.has(f.key));
-  if (!rows || !(facts.length || by.has("complete"))) return { held, fill: null };
-  const missing = [...facts.map((f) => ({ label: f.label, n: rows - known(f.key) })), ...Object.entries(COLUMN_WORDS).map(([k, label]) => ({ label, n: rows - known(`:${k}`) }))]
-    .filter((m) => m.n > 0)
-    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  const said = by.has("still_missing");
+  if (!rows || !(said || facts.length || by.has("complete"))) return { held, fill: null };
+  // Rows that say what they miss are taken at their word; else it is counted from the facts a full record has.
+  const lacked = said
+    ? counted.flatMap((c) => (c.key.startsWith("?") ? [{ label: missingWords(c.key.slice(1)), n: c.n }] : []))
+    : [...facts.map((f) => ({ label: f.label, n: rows - known(f.key) })), ...Object.entries(COLUMN_WORDS).map(([k, label]) => ({ label, n: rows - known(`:${k}`) }))];
+  const missing = lacked.filter((m) => m.n > 0).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   return { held, fill: { rows, full: by.has("complete") ? by.get("")!.unknown : null, missing } };
 }
 
@@ -332,7 +335,7 @@ const CSV: [string, (m: ListMember) => string | number | null | undefined][] = [
   ["Email", (m) => m.email],
   ["LinkedIn", (m) => m.linkedin && `https://www.linkedin.com/in/${m.linkedin}`],
   ["Email written", (m) => WRITTEN_WORDS[emailGate(m.data) ?? "none"]],
-  ...Object.entries(CSV_FACTS).map(([k, head]): [string, (m: ListMember) => string | number | undefined] => [head, (m) => m.data[k]]),
+  ...Object.entries(CSV_FACTS).map(([k, head]): [string, (m: ListMember) => string | number | undefined] => [head, (m) => (k === "email_check" && m.data[k] === "published" ? "On their website" : m.data[k])]),
   ["Reasons to write now", (m) => m.triggers.map((t) => [t.day, t.what, t.link].filter(Boolean).join(" ")).join(" | ")],
 ];
 

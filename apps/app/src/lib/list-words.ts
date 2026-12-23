@@ -3,7 +3,7 @@ import { personaWords } from "@gtmsync/core/book/persona";
 import { count } from "@gtmsync/core/view/words";
 import type { Facet, Filter, Sort } from "@gtmsync/core/view/lists";
 import type { Fresh, Known } from "@gtmsync/core/view/list-report";
-import { FACT, FACT_KEYS } from "@gtmsync/core/view/facts";
+import { FACT, FACT_KEYS, missingWords } from "@gtmsync/core/view/facts";
 import type { FactKey } from "@gtmsync/core/view/facts";
 
 /** The words the list pages say for the values a row carries. */
@@ -15,7 +15,7 @@ const CHANNEL: Record<string, string> = { email: "Email", linkedin: "LinkedIn on
 const SITE_FIT: Record<string, string> = { fits: "Fits", wrong: "Does not fit", unclear: "Unclear", "": "Not judged" };
 const SITE_STATE: Record<string, string> = { read: "Read", thin: "Says little", no_answer: "No answer", "": "Not read" };
 
-export const EMAIL_CHECK: Record<string, string> = { verified: "Verified", unsure: "Unsure", none: "No email", "": "Not checked" };
+export const EMAIL_CHECK: Record<string, string> = { verified: "Verified", published: "On their website", unsure: "Unsure", none: "No email", "": "Not checked" };
 export const AUDIT_WORDS: Record<string, string> = { RIGHT: "Right", MOVE: "Moved", DOUBT: "Doubt", WRONG: "Wrong", "": "Not judged" };
 export const FRESH_WORDS: Record<Fresh, string> = { "30": "Last 30 days", "90": "31 to 90 days", year: "3 months to a year", older: "Over a year", none: "No date", silent: "Nothing to quote" };
 export const KNOWN_WORDS: Record<Known, string> = { email: "Email", words: "Their own words", dated: "A dated reason to write", sells: "What they sell", site: "Website", size: "Company size" };
@@ -58,6 +58,7 @@ export function factValueWords(key: string, value: string | number, names: Recor
   if (key === "quality") return `${value} of 100`;
   if (key === "fit") return `${value} of 10`;
   const text = String(value);
+  if (key === "still_missing") return text.split(",").map((t) => missingWords(t.trim())).join(", ");
   if (key === "themes") return text.split(",").map((t) => themeWords(t.trim())).join(", ");
   if (key === "persona" || key === "country" || key === "channel" || key === "email_check" || key === "audit" || key === "site_fit" || key === "site_state") return facetWords(key === "email_check" ? "email" : key, text, names);
   return text;

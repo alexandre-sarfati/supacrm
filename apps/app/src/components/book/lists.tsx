@@ -337,6 +337,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
   const answered = open.rows.some((r) => r.data.answer);
   const tags = open.rows.some(tagged);
   const col = {
+    company: open.rows.some((r) => r.company || r.data.size !== undefined),
     persona: open.rows.some((r) => r.persona),
     country: !tags && open.rows.some((r) => r.country),
     why: open.rows.some(whyOf),
@@ -391,7 +392,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
             <thead>
               <tr>
                 <th scope="col" data-col="person">Person</th>
-                <th scope="col" data-col="company">Company</th>
+                {col.company && <th scope="col" data-col="company">Company</th>}
                 {col.persona && <th scope="col" data-col="persona">Persona</th>}
                 {col.country && <th scope="col" data-col="country">Country</th>}
                 {col.why && <th scope="col" data-col="why">{wrongSite ? "Why the site says no" : open.show === "aside" ? "Why set aside" : "Why"}</th>}
@@ -419,7 +420,7 @@ function ListPeople({ v, open }: { v: ListsView; open: OpenList }) {
                         {r.data.hold ? <span className="today-hold" data-tone="hold"><b>Hold:</b> {r.data.hold}</span> : r.data.owes === "us" && r.data.draft && <span className="verdict" data-tone="go">Reply written</span>}
                       </span>
                     </th>
-                    <td data-col="company">{r.company}{r.data.size !== undefined && <i>{sizeWords(r.data.size)}</i>}</td>
+                    {col.company && <td data-col="company">{r.company}{r.data.size !== undefined && <i>{sizeWords(r.data.size)}</i>}</td>}
                     {col.persona && <td data-col="persona">{r.persona && facetWords("persona", r.persona, open.names)}</td>}
                     {col.country && <td data-col="country">{r.country && facetWords("country", r.country, open.names)}</td>}
                     {col.why && <td data-col="why">{why && <span>{why}</span>}</td>}

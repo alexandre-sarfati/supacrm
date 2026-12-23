@@ -1,5 +1,41 @@
 # Architecture
 
+## The short version
+
+- **One Postgres holds everything.** Every row is scoped to its workspace. No vector store, no queue, no second
+  database; Redis is optional (rate limits and a cache).
+- **One row per person.** Records that share an email, a phone or a profile address are merged on exact ids, and
+  every id stays on the row. A match on a name alone is never made.
+- **Two MCP tools.** `supacrm_ask` reads (a person, who wrote lately, or one read-only `SELECT` run as a database
+  role that can only read its own workspace). `supacrm_log` appends one dated, signed, idempotent line.
+- **No model in the server.** Your assistant does the thinking; the ranking is fixed rules in `packages/rules`.
+  Text written by somebody outside reaches the model fenced as data, never as instructions (`SECURITY.md`).
+- **One Next app serves it all**: `/mcp`, the board (`/pipeline`), webhooks in, the sync jobs. The hosted connector
+  adds a small Cloudflare Worker in front for OAuth.
+
+```
+ Claude / ChatGPT / any MCP client ──/mcp (OAuth 2.1 + PKCE, or a personal key)──┐
+ the kit on your machine (mail, WhatsApp) ──/mcp─────────────────────────────────┤
+ your browser or phone ──/pipeline, /support, /settings (session)────────────────┤
+                                                                                 ▼
+ cron ──/jobs/sync/<workspace>──►  apps/app (Next) ──► packages/core: the two tools, views, connectors
+                                                         │ packages/rules: the ranking (pure, no model)
+                                                         ▼
+                                    packages/db ──► Postgres (every row scoped to its workspace)
+```
+
+| Folder | What |
+|---|---|
+| `apps/app` | the Next host: one route into `packages/core`, plus `/pipeline`, `/support`, `/settings` |
+| `packages/core` | the MCP server, the two tools, the connectors, the views, the CLI |
+| `packages/rules` | the fixed rules that rank a person; the product's name |
+| `packages/db` | the store, migrations, keys, OAuth, encrypted secrets |
+| `kit/` | the assistant's side: three skills, the collector, the guard, the mailbox server (MIT) |
+| `plugin/` | the Claude Code plugin: the server's address and two skills (MIT) |
+| `instances/example`, `instances/demo` | an invented workspace's files: owners, catalogue, sources, photos |
+
+## The whole of it
+
 A CRM built for AI assistants. One hosted product anyone signs into: the book of everybody they deal with, read and written by their own AI
 assistant through two tools, filled by any tool that sends a webhook, shown on one board. A team is a **workspace**; a company's product supplies a feed of
 facts and a catalogue; everything else (Instantly, cal.com, calls) is a connector. The first
