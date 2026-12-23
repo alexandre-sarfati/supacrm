@@ -258,7 +258,19 @@ export const COMPARE_PAGE = {
 } as const;
 
 /** Every indexed page, in the sitemap's order. A channel is a part of /channels, never a page of its own. */
-export const PAGES: readonly SitePage[] = [HOME, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), PRIVACY_PAGE.page, TERMS_PAGE.page];
+export const CASE_PAGE: SitePage = {
+  path: "/case",
+  title: "Who killed the deal? A mystery you solve by asking your AI",
+  description: "A company’s biggest deal died on a Friday. Eight people are in its CRM, and one of them killed it. Question it through your own AI, then accuse. No account.",
+  name: "The Norrgate case",
+  published: "2026-12-23",
+  updated: "2026-12-23",
+  card: { pill: "A mystery · 10 minutes", lines: ["Who killed", "the deal?"], accent: "Ask your AI.", alt: "Who killed the deal? A mystery you solve by asking your AI." },
+  changeFrequency: "monthly",
+  priority: 0.8,
+};
+
+export const PAGES: readonly SitePage[] = [HOME, CASE_PAGE, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), PRIVACY_PAGE.page, TERMS_PAGE.page];
 
 /** A page's metadata: its own title, description, canonical, and share card fields (the image is the segment's opengraph-image.tsx). */
 export function pageMetadata(p: SitePage): Metadata {

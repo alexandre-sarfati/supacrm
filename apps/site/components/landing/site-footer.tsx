@@ -37,7 +37,7 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
     {
       id: "footer-learn",
       title: "Learn",
-      links: [["/docs", "Docs"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
+      links: [["/docs", "Docs"], ["/case", "Who killed the deal?"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
     },
     { id: "footer-legal", title: "Legal", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
   ] as const;

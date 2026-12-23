@@ -3,7 +3,7 @@
 login <name> <mcp-url> <port>: dynamic registration; prints the approval URL, waits for the callback, saves tokens.
 google-login <name> <port> <login-hint> <scope>...: same for Google, with the static client in <name>.client.json.
 header <name>: prints "Bearer <token>", refreshing when needed (used by mcp.json)."""
-import sys, json, os, time, base64, hashlib, secrets, urllib.error, urllib.request, urllib.parse, http.server
+import sys, json, os, time, fcntl, base64, hashlib, secrets, urllib.error, urllib.request, urllib.parse, http.server
 D = os.environ.get("KIT_TOKENS") or os.path.dirname(os.path.abspath(__file__))
 def post(url, data, js=False):
     body = json.dumps(data).encode() if js else urllib.parse.urlencode(data).encode()
@@ -64,6 +64,11 @@ def google_login(n, port, hint, scopes):
 def header(n):
     if not os.path.exists(path(n)): sys.exit("no sign-in yet for %s: no %s" % (n, path(n)))
     s = json.load(open(path(n)))
+    if s["expires_at"] - time.time() < 120 and s.get("refresh_token"):
+        # One refresh at a time: a refresh token works once, so two at the same second (the collector, a session) lost the
+        # sign-in. Who waited reads the file again and finds the new token. The lock goes when the process ends.
+        lock = open(path(n) + ".lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX)
+        s = json.load(open(path(n)))
     if s["expires_at"] - time.time() < 120 and s.get("refresh_token"):
         try: stamp(s, post(s["token_endpoint"], {"grant_type": "refresh_token", "refresh_token": s["refresh_token"], "client_id": s["client_id"], **secret(s)})); save(n, s)
         except urllib.error.HTTPError as e: sys.exit("the %s sign-in expired (%s): sign in again" % (n, e.code))

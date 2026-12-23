@@ -14,6 +14,10 @@ two tools. Give your assistant a memory for people. You don't open a CRM. You as
 *"I just called Sara, she wants a proposal, remind me today." One `supacrm_log` call, and the board
 moves by itself. Invented people, the demo workspace of the quick start below.*
 
+**Play it first: [who killed the deal?](https://supacrm.ai/case)** A company's biggest deal died in one email. Eight people are
+in its CRM, and you solve the case by asking your assistant. No account, nothing to install:
+`claude mcp add --transport http norrgate https://supacrm.ai/case/mcp`, then say *"Start the Norrgate case."*
+
 **Try it on 37 invented people.** It needs Docker and nothing else, no account:
 
 ```bash
