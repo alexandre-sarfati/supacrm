@@ -4,14 +4,14 @@ import { factsOfFeed } from "@gtmsync/rules/feed";
 import type { FeedPerson } from "@gtmsync/rules/feed";
 import { churnRiskOf, closedOf, customerProofOf, emailKindOf, isSupport, pipelineOf, supportCaseOf } from "@gtmsync/rules";
 import type { Channel, Identity, Outcome, PersonFacts, Pipeline, Rulebook, ChurnRisk, Signal, SupportCase, Touch } from "@gtmsync/rules";
-import { MERGE_PLAY } from "@gtmsync/db";
+import { APART_FIELD, MERGE_PLAY, PERSONAL_ALL, PERSONAL_FIELD } from "@gtmsync/db";
 import { properCompany, properName } from "./identity.ts";
 import type { RecordRow, Store, StoryRow } from "@gtmsync/db";
 
 /** A signal older than this is history: the rules do not read it. */
 export const SIGNAL_DAYS = 90;
 
-const IDENTITY_FIELDS = ["name", "email", "country", "city", "language", "linkedinUrl", "role", "company", "companySite", "persona"] as const;
+export const IDENTITY_FIELDS = ["name", "email", "country", "city", "language", "linkedinUrl", "role", "company", "companySite", "persona"] as const;
 
 const EMPTY: Identity = { name: null, email: null, emailKind: null, country: null, city: null, language: null, linkedinUrl: null, role: null, company: null, companySite: null, persona: null };
 
@@ -43,17 +43,6 @@ export const touchOf = (t: StoryRow): Touch => ({
   ...(t.by === COLLECTOR ? { collected: true as const } : {}),
 });
 
-/** The fact that holds the keys a person said are somebody else than this row, a space between two. */
-export const APART_FIELD = "not_same_as";
-
-/**
- * WHAT A MEMBER SAID IS PERSONAL (a friend, family): a human decision, never a guess. The fact holds the channels it
- * covers, a space between two, or `all` for the whole person; empty once lifted. The readers never read a covered
- * conversation, nothing collected from it is written, its lines were taken out of the story when it was said (superseded,
- * like any correction), and somebody wholly personal is on no short list and no board.
- */
-export const PERSONAL_FIELD = "personal";
-export const PERSONAL_ALL = "all";
 export type Personal = { channels: string[]; by: string; at: string; because: string | null };
 /** A reader's name of a channel (a checkpoint's) as the story's lines name it. */
 const LINE_CHANNEL: Record<string, string> = { gmail: "email", campaigns: "email", calls: "call", calendar: "meeting" };

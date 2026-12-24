@@ -129,6 +129,41 @@ describe("one person across sources", () => {
     assert.equal((await write({ person: "u:a2", done: { channel: "email", outcome: "sent", note: "Sent" } })).person, "u:a1");
   });
 
+  it("a merge by hand keeps the values of the row that stays, though the other row was written last, and says what no longer shows", async () => {
+    const { store, write, key } = await book([]);
+    await write({ lead: { name: "Omar Haddad", email: "omar@fernhill.example", company: "Fernhill" }, by: "human" });
+    await write({ lead: { name: "Omar H", email: "omar@home.example", company: "Fernhill Studio", city: "Lyon" }, by: "human" }, "alexandre", new Date(NOW.getTime() + 60_000));
+    const [a, b] = [await key("omar@fernhill.example"), await key("omar@home.example")];
+    await write({ person: a, facts: { role: "VP Sales" }, by: "human" });
+    await write({ person: b, facts: { role: "Founder" }, by: "human" });
+    const out = await write({ person: a, merge: { from: b, because: "He gave both addresses" }, by: "human" });
+    const { identity } = (await loadPeople(store, NOW, a)).facts[0]!;
+    assert.deepEqual([identity.name, identity.email, identity.company, identity.role, identity.city], ["Omar Haddad", "omar@fernhill.example", "Fernhill", "VP Sales", "Lyon"]);
+    assert.deepEqual(out.otherSaid, { name: "Omar H", email: "omar@home.example", company: "Fernhill Studio", role: "Founder" });
+    assert.match((await loadPeople(store, NOW, a)).extra.get(a)!.merged[0]!, /Not kept from the other row: .*role Founder; company Fernhill Studio/);
+  });
+
+  it("a merge adds up what both rows were marked: personal channels, and whom each was told apart from", async () => {
+    const { store, write, key } = await book([account("a1"), account("a2"), account("a3"), account("a4")]);
+    await write({ person: "shop:a1", personal: { channel: "linkedin" }, by: "human" });
+    await write({ person: "shop:a2", personal: { channel: "whatsapp" }, by: "human" });
+    await write({ person: "shop:a1", merge: { from: "shop:a3", because: "another company", apart: true }, by: "human" });
+    await write({ person: "shop:a2", merge: { from: "shop:a4", because: "another city", apart: true }, by: "human" });
+    const [a, a3, a4] = [await key("shop:a1"), await key("shop:a3"), await key("shop:a4")];
+    await write({ person: a, merge: { from: "shop:a2", because: "Same name" }, by: "human" });
+    const extra = (await loadPeople(store, NOW, a)).extra.get(a)!;
+    assert.deepEqual(extra.personal?.channels, ["linkedin", "whatsapp"]);
+    assert.deepEqual(extra.apart, [a3, a4]);
+  });
+
+  it("a merge says which reminder it dropped", async () => {
+    const { write } = await book([account("a1"), account("a2")]);
+    await write({ person: "shop:a1", next: { channel: "email", due: "2026-12-10", what: "Send the recap" }, by: "human" });
+    await write({ person: "shop:a2", next: { channel: "call", due: "2026-12-05", what: "Call about the renewal" }, by: "human" });
+    const out = await write({ person: "shop:a1", merge: { from: "shop:a2", because: "Same name" }, by: "human" });
+    assert.deepEqual(out.dropped, { sales: "call, due 2026-12-05: Call about the renewal" });
+  });
+
   it("a merge keeps the other row's next action when the row that stays had none, and writes the kept one again when a later line would close it", async () => {
     const { store, write } = await book([account("a1", { key: "u:a1" }), account("a2", { key: "u:a2" }), account("a3", { key: "u:a3" })]);
     await write({ person: "u:a2", next: { channel: "call", due: "2026-12-04", what: "Call: theirs" } });

@@ -63,19 +63,20 @@ const TRUNK_ZERO: Record<string, string> = { FR: "33", BE: "32", CH: "41", GB: "
 
 /**
  * A phone number as the book keeps it (E.164: `+` and 8 to 15 digits), from an international one (`+`, `00`) or, with
- * the person's `country`, a national one; null for anything else.
+ * the person's `country`, a national one; null for anything else. No country code starts with 0, and the "(0)" people
+ * write between the code and the number is not dialled.
  */
 export function phoneOf(ref: unknown, country?: string | null): string | null {
   if (typeof ref !== "string" || /[a-z@]/i.test(ref)) return null;
   const s = ref.trim();
-  let digits = s.replace(/\D/g, "");
+  let digits = (/^(\+|00)/.test(s) ? s.replace("(0)", "") : s).replace(/\D/g, "");
   if (!s.startsWith("+")) {
     const cc = country ? TRUNK_ZERO[country.toUpperCase()] : undefined;
     if (digits.startsWith("00")) digits = digits.slice(2);
     else if (cc && /^0\d{8,10}$/.test(digits)) digits = cc + digits.slice(1);
     else return null;
   }
-  return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+  return /^[1-9]\d{7,14}$/.test(digits) ? `+${digits}` : null;
 }
 
 /** The `/in/<slug>` of a LinkedIn profile address, lower case; null for anything else. */
@@ -104,6 +105,18 @@ export type PersonaRow = { id: string; name: string; data: string; updated_at: s
 
 /** The play of the line a merge by hand leaves on the person who stays (`Store.merge`): a line of the ledger no rule reads. */
 export const MERGE_PLAY = "merge";
+
+/** The fact that holds the keys a person said are somebody else than this row, a space between two. */
+export const APART_FIELD = "not_same_as";
+
+/**
+ * WHAT A MEMBER SAID IS PERSONAL (a friend, family): a human decision, never a guess. The fact holds the channels it
+ * covers, a space between two, or `all` for the whole person; empty once lifted. The readers never read a covered
+ * conversation, nothing collected from it is written, its lines were taken out of the story when it was said (superseded,
+ * like any correction), and somebody wholly personal is on no short list and no board.
+ */
+export const PERSONAL_FIELD = "personal";
+export const PERSONAL_ALL = "all";
 
 type Raw = { raw: string };
 const raw = (text: string): Raw => ({ raw: text });
@@ -304,14 +317,30 @@ export class Store {
   /**
    * Everything of `from` becomes `into`'s: two records turned out to be one human. The old key stays an alias, and so
    * does every key that answered to it. A checkpoint both hold is one row.
+   *
+   * Where both say something of one fact, `into`'s stands (a photo beats `none`); the two lists (`PERSONAL_FIELD`,
+   * `APART_FIELD`) are added up, so no mark of either side is lifted by a merge.
    */
   private async mergePeople(from: string, into: string) {
     if (from === into) return;
     const w = this.workspace;
+    const [mine, theirs] = [await this.facts(into), await this.facts(from)];
     await this.q`DELETE FROM history h WHERE workspace_id=${w} AND person=${from} AND EXISTS (SELECT 1 FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=${into} AND x.account=h.account AND x.checkpoint=h.checkpoint)`;
     for (const table of ["record", "signal", "touch", "brief", "fact", "alias", "contact", "history", "list_row"]) await this.q`UPDATE ${raw(table)} SET person=${into} WHERE workspace_id=${w} AND person=${from}`;
     await this.q`INSERT INTO alias(workspace_id,alias,person) VALUES(${w},${from},${into}) ON CONFLICT(workspace_id,alias) DO UPDATE SET person=excluded.person`;
     await this.q`DELETE FROM person WHERE workspace_id=${w} AND id=${from}`;
+    // The newest row of a field is the one read: what stands is written again when the move left another on top.
+    for (const other of theirs) {
+      const own = mine.find((f) => f.field === other.field);
+      if (!own) continue;
+      const newest = own.seq > other.seq ? own : other;
+      let stands = own.field === "avatar" && own.value === "none" ? other : own;
+      if (own.field === PERSONAL_FIELD || own.field === APART_FIELD) {
+        const words = [...new Set(`${own.value ?? ""} ${other.value ?? ""}`.split(" ").filter(Boolean))];
+        stands = { ...newest, value: own.field === PERSONAL_FIELD && words.includes(PERSONAL_ALL) ? PERSONAL_ALL : words.join(" ") };
+      }
+      if (stands.value !== newest.value) await this.appendFact({ ...stands, person: into });
+    }
   }
 
   /**

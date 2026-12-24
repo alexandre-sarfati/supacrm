@@ -113,6 +113,7 @@ claude plugin install supacrm@supacrm
 
 - Run it yourself: [Docker, from source, Render, Railway, Vercel](docs/self-host.md). How it works:
   [architecture](docs/architecture.md).
+- Two records of one person: [what a merge keeps, which side wins, whether it can be undone](docs/merge.md).
 - Questions and ideas: [Discussions](https://github.com/alexandre-sarfati/supacrm/discussions). By mail:
   alexandre@docduo.com. By voice: [book a call](https://cal.com/alexandre-sarfati/supacrm).
 - [Contributing](CONTRIBUTING.md) · [Conduct](CODE_OF_CONDUCT.md) · [Security, and how outside text is treated](SECURITY.md) ·

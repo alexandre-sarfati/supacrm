@@ -6,10 +6,12 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, dayFromWords, dayIn, daysBetween, decisionNote, named, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote, weekdayOf } from "@gtmsync/rules";
 import type { BriefBlock, BriefBlockId, Touch } from "@gtmsync/rules";
 import { namesake, NAMESAKES_SHOWN, nobodyFix, whoOut } from "./ask.ts";
-import { APART_FIELD, COLLECTOR, PERSONAL_ALL, PERSONAL_FIELD, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
+import { COLLECTOR, IDENTITY_FIELDS, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
-import { linkedinSlug, MERGE_PLAY } from "@gtmsync/db";
+import { factsOfFeed } from "@gtmsync/rules/feed";
+import type { FeedPerson } from "@gtmsync/rules/feed";
+import { APART_FIELD, linkedinSlug, MERGE_PLAY, PERSONAL_ALL, PERSONAL_FIELD } from "@gtmsync/db";
 import type { ContactInput, HistoryInput, Store, TouchRow } from "@gtmsync/db";
 import { logSource } from "./any.ts";
 import { PERSONA_ID, PERSONAS_MAX, personaData } from "./persona.ts";
@@ -240,7 +242,7 @@ export const logInput = {
     .describe("How far one channel with somebody already in the book was read: its checkpoint. Read again with no new message, it changes nothing."),
   merge: z
     .object({
-      from: text.describe("The other row of the same human: its key, email address or LinkedIn profile address. Everything it holds moves to `person`."),
+      from: text.describe("The other row of the same human: its key, email address or LinkedIn profile address. Everything it holds moves to `person`, whose own values stand where the two differ."),
       because: text.regex(/^[^\n]+$/).max(300).describe("The exact evidence that the two are one human, in one line: the same name and company, or the conversation that names both addresses. With `apart`: what says they are two."),
       apart: z.literal(true).optional().describe("The two rows carry one name and are two people: nothing moves, and the book never asks about this pair again."),
     })
@@ -305,16 +307,31 @@ async function lanesOf(store: Store, person: string) {
 
 /**
  * TWO ROWS, ONE HUMAN: everything `from` holds becomes `into`'s (records, so both product accounts; signals, lines,
- * briefs, facts, contact points, summaries) and `from`'s keys answer as `into` from now on. One person has
- * one next action: `into`'s stands, `from`'s only when `into` had none; the other is removed like any plan replaced.
- * The merge is a line of its own on `into`. Asked again, it finds one person and writes nothing.
+ * briefs, facts, contact points, summaries) and `from`'s keys answer as `into` from now on. Where the two say
+ * something different of who this is, `into`'s stands (`Store.merge` for what was written by hand; here for what a
+ * lead gave, which would otherwise be read from whichever lead was written last; an account's values win as always).
+ * One person has one next action: `into`'s stands, `from`'s only when `into` had none; the other is removed like any
+ * plan replaced. The merge is a line of its own on `into`, and it says what no longer shows: the other row's values
+ * and reminder. Asked again, it finds one person and writes nothing.
  */
 async function merge(store: Store, into: string, from: string, because: string, actor: string, by: string, now: Date) {
   const nowIso = now.toISOString();
   return store.tx(async () => {
     const [mine, theirs] = [await lanesOf(store, into), await lanesOf(store, from)];
+    const identityOf = async (key: string) => (await loadPeople(store, now, key)).facts[0]?.identity;
+    const [kept, other] = [await identityOf(into), await identityOf(from)];
+    const byHand = new Set([...(await store.facts(into)), ...(await store.facts(from))].map((f) => f.field));
+    const theirAccounts = (await store.records(from)).filter((r) => r.kind === "account").map((r) => factsOfFeed(JSON.parse(r.data) as FeedPerson).identity);
     await store.merge(from, into);
+    let after = await identityOf(into);
+    if (kept) {
+      const lost = IDENTITY_FIELDS.filter((f) => !byHand.has(f) && kept[f] !== null && after?.[f] !== kept[f] && !theirAccounts.some((a) => a[f] !== null));
+      for (const field of lost) await store.appendFact({ person: into, field, value: kept[field], source: "merge: the row that stayed", actor, by, at: nowIso });
+      if (lost.length) after = await identityOf(into);
+    }
+    const otherSaid = Object.fromEntries(IDENTITY_FIELDS.flatMap((f) => (other?.[f] && other[f] !== after?.[f] ? [[f, other[f]]] : [])));
     const nexts: Record<string, string> = {};
+    const dropped: Record<string, string> = {};
     for (const lane of ["sales", "support"] as const) {
       const wanted = nextActionOf(mine[lane]) ?? nextActionOf(theirs[lane]);
       if (!wanted) continue;
@@ -324,12 +341,13 @@ async function merge(store: Store, into: string, from: string, because: string, 
         const row = rowOf(id);
         await store.appendTouch({ ...row, person: into, key: `${row.key}#removed:${nowIso}`, actor, by, supersedes: row.seq, removed: true }, nowIso);
       };
-      let other = wanted === nextActionOf(mine[lane]) ? theirs[lane] : mine[lane];
-      for (let stood = nextActionOf(other); stood && stood !== wanted; stood = nextActionOf(other)) {
+      let rest = wanted === nextActionOf(mine[lane]) ? theirs[lane] : mine[lane];
+      for (let stood = nextActionOf(rest); stood && stood !== wanted; stood = nextActionOf(rest)) {
+        dropped[lane] ??= reminderLine(stood);
         await drop(stood.id);
-        other = other.filter((t) => t !== stood);
+        rest = rest.filter((t) => t !== stood);
       }
-      const lines = wanted === nextActionOf(mine[lane]) ? [...mine[lane], ...other] : [...other, ...theirs[lane]];
+      const lines = wanted === nextActionOf(mine[lane]) ? [...mine[lane], ...rest] : [...rest, ...theirs[lane]];
       // Something the other row did after the plan was written would close it: the plan is written again, as it was.
       if (!nextActionOf(lines)) {
         const row = rowOf(wanted.id);
@@ -337,8 +355,10 @@ async function merge(store: Store, into: string, from: string, because: string, 
       }
       nexts[lane] = reminderLine(wanted);
     }
-    await store.appendTouch({ key: `${into}:${MERGE_PLAY}:${from}`, person: into, play: MERGE_PLAY, channel: "book", outcome: "merged", note: `${from} is this person: ${because}`, owner: actor, actor, by, at: nowIso, written_at: nowIso, external_id: null }, nowIso);
-    return { ok: true, person: into, merged: from, alias: `\`${from}\` and every key it answered to now give this person.`, next: Object.keys(nexts).length ? nexts : "none" };
+    const gone = [...Object.entries(otherSaid).map(([f, v]) => `${f} ${v}`), ...Object.values(dropped).map((d) => `reminder (${d})`)];
+    const note = `${from} is this person: ${because}${gone.length ? `. Not kept from the other row: ${gone.join("; ")}` : ""}`;
+    await store.appendTouch({ key: `${into}:${MERGE_PLAY}:${from}`, person: into, play: MERGE_PLAY, channel: "book", outcome: "merged", note, owner: actor, actor, by, at: nowIso, written_at: nowIso, external_id: null }, nowIso);
+    return { ok: true, person: into, merged: from, alias: `\`${from}\` and every key it answered to now give this person.`, next: Object.keys(nexts).length ? nexts : "none", ...(Object.keys(dropped).length ? { dropped } : {}), ...(Object.keys(otherSaid).length ? { otherSaid } : {}) };
   });
 }
 

@@ -95,6 +95,11 @@ Paths:
 - `a | b`: `a`, or `b` when `a` is empty.
 - `a + b`: both, joined by a space. `"words"` is written as it is.
 
+## Calls from two tools
+
+[Two call tools, one person](two-call-tools.md): a phone tool and an AI caller send their calls, both land on the same
+person. Two requests to copy, and what comes back.
+
 ## Files
 
 The Channels page also takes a file: a CSV of your own, or the people export of HubSpot, Pipedrive, Salesforce, Attio or Apollo, with the column names those tools write. A row needs an email or a LinkedIn address. Somebody the book already holds is left as they are.

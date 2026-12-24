@@ -13,7 +13,8 @@
  *              sample and proposes one (`log {source}`); saved, what waited is read with it
  *   skipped    the mapping leaves this kind of event out, or the event names nobody
  *
- * The same event twice is one row and one line (its id in the tool, else the payload's own hash). The body is kept
+ * The same event twice is one row and one line (its id in the tool, else the payload's own hash; an event of a kind
+ * left out keeps its kind beside the id, so it never hides a later event of the same call). The body is kept
  * for a door's newest `BODIES` events only; the message text never reaches the book, only its first words.
  */
 import { createHmac, randomBytes } from "node:crypto";
@@ -101,7 +102,11 @@ const linkedinSource = (cfg: Config, channel: string) => cfg.sources.find((s) =>
 async function land(store: Store, cfg: Config, channel: string, externalId: string, m: Mapped, now: Date): Promise<Landed> {
   if (!m.line) return { status: "skipped", person: null, why: m.kind ? `the mapping leaves \`${m.kind}\` out` : "the mapping leaves this event out" };
   const refs = refsOf(channel, m);
-  if (!refs.length) return { status: "skipped", person: null, why: "names nobody: no email, phone, LinkedIn address or handle read" };
+  if (!refs.length) {
+    // A national number is somebody: it waits where a person sees it, never dropped, its country never guessed.
+    if (m.phone && /^\(?0[\d ().-]{7,}$/.test(m.phone)) return { status: "stranger", person: null, why: "the number has no country code (send it as +33…)" };
+    return { status: "skipped", person: null, why: "names nobody: no email, phone, LinkedIn address or handle read" };
+  }
   const held = await Promise.all(refs.map(async (r) => {
     const holders = await store.whoHolds(r.ref);
     return { ...r, holders, person: holders.length === 1 ? holders[0]! : null };
@@ -157,7 +162,8 @@ async function takeEvents(store: Store, cfg: Config, channel: string, mapping: M
     const m = mapEvent(event, mapping, channel);
     const text = JSON.stringify(event) ?? "null";
     const externalId = m.externalId ?? `h:${sha(text).slice(0, 24)}`;
-    const seq = await store.takeIn({ channel, externalId, status: "skipped", person: null, mapped: m, payload: text.slice(0, BODY_MAX) }, now.toISOString());
+    // A kind the mapping leaves out does not take the id: a call's `ringing` and its `hangup` carry the same one.
+    const seq = await store.takeIn({ channel, externalId: m.line ? externalId : `${externalId}:${m.kind}`, status: "skipped", person: null, mapped: m, payload: text.slice(0, BODY_MAX) }, now.toISOString());
     if (seq === null) { out.push({ externalId, status: "skipped", person: null, duplicate: true }); continue; }
     const landed = await land(store, cfg, channel, externalId, m, now);
     await store.settleIn(seq, { status: landed.status, person: landed.person, mapped: { ...m, ...(landed.why ? { why: landed.why } : {}), ...(landed.candidates ? { candidates: landed.candidates } : {}) } });

@@ -117,6 +117,34 @@ describe("the ready mappings", () => {
   });
 });
 
+describe("calls", () => {
+  type Answer = { events: { status: string; person: string | null; why?: string }[] };
+
+  it("a `ringing` left out does not swallow the `hangup` of the same call", async () => {
+    const { store, cfg, maya, post, lines } = await book();
+    await logSource(store, cfg, { channel: "ringover" }, undefined, "alexandre", NOW);
+    const sample = presetOf("ringover")!.sample as object;
+    const ringing = (await (await post("ringover", { ...sample, event: "ringing" })).json()) as Answer;
+    const hangup = (await (await post("ringover", sample)).json()) as Answer;
+    assert.deepEqual([ringing.events[0]!.status, hangup.events[0]!.status, hangup.events[0]!.person], ["skipped", "landed", maya]);
+    assert.equal((await lines()).length, 1);
+  });
+
+  it("a number with `(0)` lands; one with no country code waits, and adds nobody", async () => {
+    const { store, cfg, post } = await book();
+    await store.saveLead({ source: "founder", sourceId: "chloe@atelier-onze.example", email: "chloe@atelier-onze.example", phone: "+33199001142" }, NOW.toISOString());
+    const chloe = (await store.findPerson("chloe@atelier-onze.example"))!;
+    await updateWorkspace(store.db, store.workspace, { config: { ...(cfg as unknown as Record<string, unknown>), autoAdd: true } });
+    await logSource(store, cfg, { channel: "dialer", mapping: { phone: "to", externalId: "id" } }, undefined, "alexandre", NOW);
+    const call = async (id: string, to: string) => ((await (await post("dialer", { id, to })).json()) as Answer).events[0]!;
+    assert.equal((await call("1", "+33 (0)1 99 00 11 42")).person, chloe);
+    const national = await call("2", "01 99 00 11 42");
+    assert.deepEqual([national.status, national.person], ["stranger", null]);
+    assert.match(national.why!, /no country code/);
+    assert.deepEqual(await store.whoHolds("+0199001142"), []);
+  });
+});
+
 describe("a tool that serves several accounts of ours", () => {
   it("an event is the line of the member whose account it came through; an account nobody named is the workspace's own", async () => {
     const { store, cfg, maya, post } = await book();
