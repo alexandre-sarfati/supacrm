@@ -1,6 +1,6 @@
 {
   "name": "supacrm",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "The CRM that fills itself. Ask who somebody is before you talk, say what happened after. It never sends a message.",
   "author": { "name": "Alexandre Sarfati", "url": "https://supacrm.ai" },
   "homepage": "https://supacrm.ai",

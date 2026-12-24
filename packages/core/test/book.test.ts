@@ -1074,4 +1074,25 @@ describe("a `lead` for somebody already in the book", () => {
     const identity = (await loadPeople(store, NOW, await key("a1@acme.fr"))).facts[0]!.identity;
     assert.deepEqual([identity.name, identity.language, identity.role], ["Person a1", "de", "Buyer"]);
   });
+
+  it("said twice, a phone number and a profile are written once", async () => {
+    const { write, store, key } = await book();
+    const said = { lead: { email: "a1@acme.fr", name: "Person a1", phone: "+33199001142", linkedinUrl: "https://www.linkedin.com/in/person-a1-again" } } as LogArgs;
+    const first = await write(said);
+    assert.ok(first.filled.includes("phone"));
+    const who = await key("a1@acme.fr");
+    assert.equal(await store.findPerson("+33199001142"), who);
+    const facts = (await store.facts(who)).length;
+    const again = await write(said);
+    assert.deepEqual([again.ok, again.filled], [true, undefined]);
+    assert.equal((await store.facts(who)).length, facts);
+  });
+
+  it("somebody first added with a phone number and told again gets no fact", async () => {
+    const { write, store } = await book();
+    const said = { lead: { email: "new@firm.example", name: "Nora Quill", phone: "+33199001187" } } as LogArgs;
+    const { person } = await write(said);
+    const again = await write(said);
+    assert.deepEqual([again.person, again.filled, (await store.facts(person)).length], [person, undefined, 0]);
+  });
 });

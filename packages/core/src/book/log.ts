@@ -785,12 +785,15 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
         const now_ = identity[field];
         if (now_) {
           if (String(now_).toLowerCase() !== value.toLowerCase()) keptAsItWas[field] = String(now_);
-        } else if (FACT_FIELDS.includes(field) && held[field] === undefined) {
-          held[field] = value;
-          filled.push(field);
         } else {
+          // A way to reach them is not in the identity when a record or a contact point holds it: ask the book, so that the
+          // same sentence twice writes once.
           const kind = field === "linkedinUrl" ? "linkedin" : field;
-          if (kind === "email" || kind === "phone" || kind === "linkedin") {
+          if (kind !== "email" && kind !== "phone" && kind !== "linkedin") {
+            if (!FACT_FIELDS.includes(field) || held[field] !== undefined) continue;
+            held[field] = value;
+            filled.push(field);
+          } else if (held[field] === undefined && contactValue(kind, value, args.facts?.country ?? lead.country) && (await store.findPerson(value)) !== key) {
             points.push({ kind, value: contactValue(kind, value, args.facts?.country ?? lead.country), source: "founder", confidence: "sure", seenAt: now.toISOString() } as (typeof points)[number]);
             filled.push(field);
           }
