@@ -11,7 +11,7 @@ import { MCP_URL, PRODUCT_NAME, REPO_URL, SITE_URL } from "@/lib/site";
 export const SELF_HOST = [
   `git clone ${REPO_URL} && cd ${PRODUCT_NAME}`,
   "pnpm install",
-  "docker compose up -d --wait postgres",
+  "PG_PORT=5432 docker compose up -d --wait postgres",
   "cp .env.example .env",
   "pnpm cli migrate",
   "pnpm cli workspace demo --from instances/demo",

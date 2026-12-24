@@ -57,7 +57,7 @@ You need Node 24, pnpm 10 and Docker (or any Postgres 15+ of your own).
 ```bash
 git clone https://github.com/alexandre-sarfati/supacrm && cd supacrm
 pnpm install
-docker compose up -d --wait postgres            # Postgres on localhost:5432, with the database `book`
+PG_PORT=5432 docker compose up -d --wait postgres   # Postgres on localhost:5432, with the database `book`
 cp .env.example .env                            # DATABASE_URL and SECRETS_KEY; `pnpm cli` and `pnpm dev` read it
 pnpm cli migrate
 pnpm cli workspace demo --from instances/demo   # an invented workspace, two members

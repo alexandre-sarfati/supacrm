@@ -189,7 +189,9 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   expect(named(/localhost:(3\d{3})\b/g)).toEqual([appPort]);
   expect(compose).toContain(`\${PORT:-${appPort}}:${appPort}`);
   expect(at("Dockerfile")).toContain(`EXPOSE ${appPort}`);
-  const pgPort = /\$\{PG_PORT:-(\d+)\}/.exec(compose)![1]!;
+  // The try from Docker alone takes any free port for Postgres: one that is already running must not stop it.
+  expect(compose).toContain("${PG_PORT:-0}:5432");
+  const pgPort = /^PG_PORT=(\d+) docker compose up/m.exec(SELF_HOST)![1]!;
   const env = at(".env.example");
   expect(env).toMatch(new RegExp(`^DATABASE_URL=postgres://postgres@localhost:${pgPort}/book$`, "m"));
   expect(env).toMatch(/^SECRETS_KEY=\S+$/m);
