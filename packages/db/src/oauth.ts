@@ -92,7 +92,7 @@ export async function issueOAuthTokens(d: Db, g: Grant): Promise<Tokens> {
 type TokenRow = { kind: string; client_id: string; workspace_id: string; member: string; resource: string | null; expires_at: string };
 const tokenRow = async (d: Db, token: string) => (await d.pool.query<TokenRow>("SELECT * FROM oauth_token WHERE hash=$1", [hashKey(token)])).rows[0];
 /** A grant lives while its member is still one of the workspace's. */
-const memberLive = async (d: Db, workspace: string, member: string) => ((await d.pool.query("SELECT 1 FROM member WHERE workspace_id=$1 AND key=$2", [workspace, member])).rowCount ?? 0) > 0;
+const memberLive = async (d: Db, workspace: string, member: string) => ((await d.pool.query("SELECT 1 FROM member WHERE workspace_id=$1 AND key=$2 AND removed_at IS NULL", [workspace, member])).rowCount ?? 0) > 0;
 
 /** A refresh token traded once for new tokens (rotation): the old one is revoked in the same step. */
 export async function refreshOAuthTokens(d: Db, a: { refreshToken: string; clientId: string }): Promise<Tokens | null> {

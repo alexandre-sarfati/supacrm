@@ -66,7 +66,8 @@ const slug = args[0] ?? "";
 const open = async () => {
   const w = (await workspace(d, slug)) ?? fail(`no workspace \`${slug}\`\n${USAGE}`);
   const cfg = configOf(w);
-  return { w, cfg, store: new Store(d, w.id), actor: flags.get("as") ?? cfg.actor, env: { ...process.env, ...(process.env.SECRETS_KEY ? await secrets(d, w.id) : {}) } };
+  const actor = flags.get("as") ?? cfg.actor;
+  return { w, cfg, store: new Store(d, w.id, actor), actor, env: { ...process.env, ...(process.env.SECRETS_KEY ? await secrets(d, w.id) : {}) } };
 };
 
 switch (cmd) {

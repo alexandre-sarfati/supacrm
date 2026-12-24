@@ -92,7 +92,28 @@ function MemberRow({ m, me, owner }: { m: TeamMember; me: boolean; owner: boolea
         </form>
       )}
       <div className="sm:pl-[38px]"><Failed result={change.result} /></div>
+      {owner && !m.owner && <Remove m={m} />}
     </li>
+  );
+}
+
+/** The owner takes a member out, after saying yes to what stops and what stays. */
+function Remove({ m }: { m: TeamMember }) {
+  const remove = useAct();
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="mt-1 sm:pl-[38px]">
+      {confirming ? (
+        <div role="group" aria-label={`Remove ${m.name}`} className="flex flex-wrap items-center gap-2" onKeyDown={(e) => { if (e.key === "Escape" && !remove.pending) setConfirming(false); }}>
+          <p className="flex-[1_1_100%] text-sm text-ink">Remove {m.name}? Their sign-in, keys and connected apps stop at once. What they wrote stays in the book. An invite link in force ends.</p>
+          <Button variant="ghost" size="md" autoFocus disabled={remove.pending} onClick={() => setConfirming(false)} className="text-ink-2">Keep</Button>
+          <Button variant="destructive" size="md" loading={remove.pending} onClick={() => remove.run({ do: "removeMember", member: m.key }, (r) => { if (!r.ok) setConfirming(false); })}>Remove</Button>
+        </div>
+      ) : (
+        <Button variant="ghost" size="md" onClick={() => setConfirming(true)} aria-label={`Remove ${m.name}`} className="-ml-3 text-ink-2 hover:bg-destructive/5 hover:text-destructive">Remove from the workspace</Button>
+      )}
+      <Failed result={remove.result} />
+    </div>
   );
 }
 

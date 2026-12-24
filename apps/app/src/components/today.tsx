@@ -26,7 +26,7 @@ function Row({ x, c }: { x: TodayItem; c: Ctx }) {
         </span>
         {x.hold && <span className="today-hold" data-tone="hold"><b>Hold:</b> {x.hold}</span>}
         {x.their?.words && <span className="today-said" data-theirs={x.their.quoted ? "" : undefined}>{x.their.quoted ? `“${x.their.words}”` : x.their.words}<span className="today-when">{x.their.quoted ? `${x.name.split(" ")[0]} · ` : ""}{x.their.channel} · {when(x.their.at)}</span></span>}
-        {x.ours?.words && <span className="today-said">{x.ours.words}<span className="today-when">You · {x.ours.channel} · {when(x.ours.at)}</span></span>}
+        {x.ours?.words && <span className="today-said">{x.ours.words}<span className="today-when">{x.ours.who} · {x.ours.channel} · {when(x.ours.at)}</span></span>}
         <span className="today-step"><b>{x.step}</b>{x.why && <span>{x.why}</span>}</span>
       </span>
       {x.owner && <Avatar name={x.owner.name} src={x.owner.avatar && safeHref(x.owner.avatar)} size={20} labelled />}

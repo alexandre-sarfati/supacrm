@@ -19,7 +19,7 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
 ```json
 {
   "handle": "message.from.id",
-  "phone": "message.contact.phone_number",
+  "phone": "message.contact[user_id=@message.from.id].phone_number",
   "name": "message.from.first_name + message.from.last_name",
   "at": "message.date",
   "text": "message.text",

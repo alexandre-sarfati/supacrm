@@ -92,8 +92,15 @@ Paths:
 - `a.b.c` and `a.list[0].c`: as the payload is written.
 - `fields[type=email].value`: the first item of a list whose `type` is `email`. On an object it is a condition: `data[direction=inbound].from_number`.
 - `items[].email`: the first item that has one.
+- In a condition, `null` fits a value that is empty or absent (`data[answered_at=null].status`), and `@path` is the value found at that path of the event: `message.contact[user_id=@message.from.id].phone_number` is the number only when the contact shared is the sender's own.
 - `a | b`: `a`, or `b` when `a` is empty.
 - `a + b`: both, joined by a space. `"words"` is written as it is.
+
+## When a ready mapping changes
+
+A channel keeps following its ready mapping as long as nobody edited it, including a channel connected before the change. Settings added beside it (`owners`, a kind of event of your own) are kept on top of the new one. A mapping where something was changed or taken out is read exactly as saved; the channel then says, on the Channels page and to your assistant, which settings of the ready mapping changed since. One exception: kinds of your own are not moved onto a new mapping that reads `kind` differently, and the channel says so the same way.
+
+What is already in the book stays as it was written. Where a new mapping reads an event your tool was not told to send (Ringover `call.missed`, Stripe `checkout.session.async_payment_succeeded`, BeReach `message.received`), the channel says which to add.
 
 ## Calls from two tools
 

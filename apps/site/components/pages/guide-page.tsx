@@ -24,6 +24,7 @@ const ABOUT: Record<string, readonly string[]> = {
   "claude-crm": ["claude", "claude-code"],
   "chatgpt-contacts-memory": ["chatgpt"],
   "mcp-connector-safety": ["claude", "chatgpt"],
+  "claude-shared-memory": ["claude", "chatgpt"],
 };
 
 const chatOf = (g: Guide) => g.sections.find((s) => s.chat)?.chat;
@@ -54,6 +55,18 @@ function Section({ s, wash, ai }: { s: GuideSection; wash: boolean; ai: string }
           <Head title={s.h} accent={s.accent} />
           <div className="min-w-0">
             {s.p.map((x, j) => <p key={j} className={j === 0 ? "pg-body t-lead" : "pg-body"}>{x}</p>)}
+            {s.table ? (
+              <table className="pg-table">
+                <thead>
+                  <tr>{s.table.head.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {s.table.rows.map((r) => (
+                    <tr key={r.join()}>{r.map((c, j) => <td key={j} data-label={s.table!.head[j]}>{c}</td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
             {s.chat ? (
               <figure className="pg-chat">
                 <p className="pg-chat-you"><b>You</b>{s.chat.ask}</p>
@@ -81,6 +94,11 @@ function Section({ s, wash, ai }: { s: GuideSection; wash: boolean; ai: string }
               </ul>
             ) : null}
             {s.list?.kind !== "steps" ? pastes.map((x) => <CodeBlock key={x.code} code={x.code} label={x.label} />) : null}
+            {s.more ? (
+              <ul className="pg-more">
+                {s.more.map((m) => <li key={m.href}><a href={m.href} className="pg-a">{m.label}</a></li>)}
+              </ul>
+            ) : null}
           </div>
         </div>
       </Container>

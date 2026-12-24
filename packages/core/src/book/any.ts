@@ -18,16 +18,17 @@
  * for a door's newest `BODIES` events only; the message text never reaches the book, only its first words.
  */
 import { createHmac, randomBytes } from "node:crypto";
-import { hashKey as sha, phoneOf, secrets, setSecret } from "@gtmsync/db";
+import { hashKey as sha, phoneOf, secrets, keepSecret } from "@gtmsync/db";
 import type { ChannelRow, Db, InboxRow, InboxStatus, Store } from "@gtmsync/db";
 import { fence, FENCE_NOTE } from "@gtmsync/rules/fence";
 import { PRODUCT } from "@gtmsync/rules/product";
 import type { Config } from "../config.ts";
 import { publicOrigins } from "../config.ts";
-import { DOOR_NAME, eventsOf, mapEvent, mappingOf } from "../connectors/any.ts";
+import { DOOR_NAME, eventsOf, mapEvent, mappingOf, parseJson } from "../connectors/any.ts";
 import type { Mapped, Mapping } from "../connectors/any.ts";
 import { memberUrl } from "../connectors/types.ts";
-import { presetOf, PRESETS } from "../connectors/presets.ts";
+import { followPreset, presetOf, PRESETS } from "../connectors/presets.ts";
+import type { Following } from "../connectors/presets.ts";
 import { log, refuse } from "./log.ts";
 import { takePush } from "./push.ts";
 
@@ -50,7 +51,7 @@ const channelsPage = () => `${publicOrigins()[0] ?? ""}/channels`;
 export async function doorsSecret(d: Db, workspace: string, make: boolean): Promise<string | null> {
   const held = (await secrets(d, workspace))[SECRET];
   if (held || !make) return held ?? null;
-  await setSecret(d, workspace, SECRET, randomBytes(32).toString("base64url"));
+  await keepSecret(d, workspace, SECRET, randomBytes(32).toString("base64url"));
   return (await secrets(d, workspace))[SECRET]!;
 }
 /** Where a workspace keeps the secret a tool itself asks to be answered with (a handshake's), per door. */
@@ -59,7 +60,25 @@ export const vendorSecretName = (door: string) => `CHANNEL_${door.toUpperCase().
 type Landed = { status: InboxStatus; person: string | null; why?: string; candidates?: string[] };
 export type Taken = Landed & { externalId: string; duplicate?: true };
 
-const mappingIn = (door: ChannelRow | null): Mapping | null => (door?.mapping ? (JSON.parse(door.mapping) as Mapping) : null);
+const savedIn = (door: ChannelRow): Mapping | null => (door.mapping ? (JSON.parse(door.mapping) as Mapping) : null);
+/** The mapping a door is read with: what is saved, or today's preset where the saved one follows it. */
+function mappingIn(door: ChannelRow): Mapping | null {
+  const saved = savedIn(door);
+  return saved && (followPreset(saved, door.preset, door.name)?.mapping ?? saved);
+}
+
+/**
+ * What a person has to know of a door whose tool was set up, or mapping edited, before its preset changed, in one
+ * line; null for any other. The event to tick is said until one such event has arrived.
+ */
+async function noteOf(store: Store, door: ChannelRow, saved: Mapping, f: Following): Promise<string | null> {
+  const { preset, behind } = f;
+  const added = preset.added && !saved.lines?.[preset.added.line] && (f.earlier || behind.includes(`lines.${preset.added.line}`)) ? preset.added : null;
+  const heard = added && (await store.inbox(door.name, ROWS)).some((r) => mappedOf(r)?.kind?.startsWith(added.kind));
+  const tick = added && !heard ? `If ${preset.vendor} does not send \`${added.event}\` yet, add it to the webhook's events there.` : null;
+  if (!behind.length) return tick;
+  return [`Edited by hand, so read as saved: the ready mapping has since changed ${behind.map((k) => `\`${k}\``).join(", ")}; to take that, copy it from docs/channels/${preset.slug}.md into this mapping.`, tick].filter(Boolean).join(" ");
+}
 
 /** The exact keys of an event, as the book looks people up. A handle that is LinkedIn's member id is also the address it opens. */
 function refsOf(channel: string, m: Mapped): { kind: "email" | "linkedin" | "phone" | "handle"; ref: string }[] {
@@ -162,12 +181,16 @@ async function takeEvents(store: Store, cfg: Config, channel: string, mapping: M
     const m = mapEvent(event, mapping, channel);
     const text = JSON.stringify(event) ?? "null";
     const externalId = m.externalId ?? `h:${sha(text).slice(0, 24)}`;
-    // A kind the mapping leaves out does not take the id: a call's `ringing` and its `hangup` carry the same one.
-    const seq = await store.takeIn({ channel, externalId: m.line ? externalId : `${externalId}:${m.kind}`, status: "skipped", person: null, mapped: m, payload: text.slice(0, BODY_MAX) }, now.toISOString());
-    if (seq === null) { out.push({ externalId, status: "skipped", person: null, duplicate: true }); continue; }
-    const landed = await land(store, cfg, channel, externalId, m, now);
-    await store.settleIn(seq, { status: landed.status, person: landed.person, mapped: { ...m, ...(landed.why ? { why: landed.why } : {}), ...(landed.candidates ? { candidates: landed.candidates } : {}) } });
-    out.push({ externalId, ...landed });
+    // The receipt and what it writes are one transaction: a write that fails leaves no receipt, so the tool's retry is
+    // taken; the same event arriving meanwhile waits for it, then is a duplicate.
+    out.push(await store.tx(async (): Promise<Taken> => {
+      // A kind the mapping leaves out does not take the id: a call's `ringing` and its `hangup` carry the same one.
+      const seq = await store.takeIn({ channel, externalId: m.line ? externalId : `${externalId}:${m.kind}`, status: "skipped", person: null, mapped: m, payload: text.slice(0, BODY_MAX) }, now.toISOString());
+      if (seq === null) return { externalId, status: "skipped", person: null, duplicate: true };
+      const landed = await land(store, cfg, channel, externalId, m, now);
+      await store.settleIn(seq, { status: landed.status, person: landed.person, mapped: { ...m, ...(landed.why ? { why: landed.why } : {}), ...(landed.candidates ? { candidates: landed.candidates } : {}) } });
+      return { externalId, ...landed };
+    }));
   }
   return out;
 }
@@ -203,9 +226,11 @@ async function readWaiting(store: Store, cfg: Config, channel: string, mapping: 
   const out: Taken[] = [];
   for (const row of await store.waitingIn("unmapped", channel)) {
     let body: unknown;
-    try { body = JSON.parse(row.payload ?? ""); } catch { continue; }
-    await store.dropIn(row.seq);
-    out.push(...(await takeEvents(store, cfg, channel, mapping, body, now)));
+    try { body = parseJson(row.payload ?? ""); } catch { continue; }
+    out.push(...(await store.tx(async () => {
+      await store.dropIn(row.seq);
+      return takeEvents(store, cfg, channel, mapping, body, now);
+    })));
   }
   return out;
 }
@@ -240,11 +265,13 @@ export async function logSource(store: Store, cfg: Config, a: SourceArgs, person
   const saved = mapping ?? named?.mapping ?? null;
   await store.saveDoor({ name: a.channel, preset: preset?.slug ?? named?.slug ?? null, mapping: saved }, held?.created_by ?? actor, now.toISOString());
   await doorsSecret(store.db, store.workspace, true);
-  const read = saved ? await readWaiting(store, cfg, a.channel, saved, now) : [];
+  const follows = mapping && !preset && saved ? followPreset(saved, null, a.channel) : null;
+  const read = saved ? await readWaiting(store, cfg, a.channel, follows?.mapping ?? saved, now) : [];
   return {
     ok: true,
     channel: a.channel,
     mapped: saved !== null,
+    ...(follows?.earlier ? { follows: `This is ${follows.preset.vendor}'s ready mapping as an earlier version wrote it, so the channel reads today's. To keep a difference, change a setting (a \`says\`, a path).` } : {}),
     address: `/in/<workspace>/any/${a.channel}`,
     key: `The whole address, key included, is on the app's Channels page (${channelsPage()}): the user copies it from there into the tool's webhook settings. The key is never read here.`,
     ...(read.length ? { read: read.map(({ externalId, status, person: p, why }) => ({ externalId, status, ...(p ? { person: p } : {}), ...(why ? { why } : {}) })) } : {}),
@@ -256,7 +283,7 @@ const mappedOf = (row: InboxRow) => (row.mapped ? (JSON.parse(row.mapped) as Map
 /** The strangers as one entry per key they came under: who the event said they are, how often, since when. */
 export async function toConfirm(store: Store) {
   const by = new Map<string, { channel: string; email?: string; phone?: string; linkedin?: string; handle?: string; name: string | null; why: string; candidates?: string[]; events: number; first: string; last: string; lastLine: string | null }>();
-  for (const row of await store.waitingIn("stranger", undefined, 500)) {
+  for (const row of await store.waitingIn("stranger", undefined, 500, true)) {
     const m = mappedOf(row);
     if (!m) continue;
     const key = `${row.channel}\n${m.email ?? m.linkedin ?? m.phone ?? m.handle}`;
@@ -271,7 +298,10 @@ export async function toConfirm(store: Store) {
 export type DoorView = {
   name: string;
   preset: string | null;
+  /** As the door is read (`mappingIn`). */
   mapping: Mapping | null;
+  /** What to tick in the tool, or what an edited mapping misses, in one line (`noteOf`). */
+  note: string | null;
   counts: Partial<Record<InboxStatus, number>>;
   lastAt: string | null;
   /** The newest events: what became of each, what the mapping read, and the body while the door keeps it. */
@@ -283,11 +313,14 @@ export async function doorsView(store: Store): Promise<DoorView[]> {
   const [doors, counts] = await Promise.all([store.doors(), store.inboxCounts()]);
   return Promise.all(
     doors.map(async (d) => {
+      const saved = savedIn(d);
+      const follows = saved && followPreset(saved, d.preset, d.name);
       const mine = counts.filter((c) => c.channel === d.name);
       return {
         name: d.name,
         preset: d.preset,
-        mapping: mappingIn(d),
+        mapping: follows?.mapping ?? saved,
+        note: follows ? await noteOf(store, d, saved!, follows) : null,
         counts: Object.fromEntries(mine.map((c) => [c.status, c.n])),
         lastAt: mine.map((c) => c.lastAt).sort().at(-1) ?? null,
         last: (await store.inbox(d.name, BODIES)).map((r) => {
@@ -312,6 +345,7 @@ export async function askChannels(store: Store, cfg: Config, now: Date) {
       channel: d.name,
       ...(d.preset ? { preset: d.preset } : {}),
       mapping: d.mapping ?? "none yet: what arrives waits",
+      ...(d.note ? { note: d.note } : {}),
       received: d.counts,
       lastAt: d.lastAt,
       // A sample to propose a mapping from: the payload as the tool sent it, outside text.

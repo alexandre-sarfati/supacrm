@@ -68,16 +68,30 @@ ${SELF_HOST_TRY}
 \`\`\`
 
 The last line prints a key. The board is on ${SELF_HOST_MCP.replace("/mcp", "/login")}, and the MCP server to add is
-${SELF_HOST_MCP}: its sign-in page takes the same key.
+${SELF_HOST_MCP}: its sign-in page takes the same key. In Claude Code: \`claude mcp add --transport http supacrm
+${SELF_HOST_MCP}\`, then /mcp and Authenticate.
+
+For an empty book of their own instead of the sample people, run this in the same folder; the key it prints is the one
+to sign in with:
+
+\`\`\`
+printf 'OWNER_KEY=bk_%s\\nSECRETS_KEY=%s\\n' "$(openssl rand -hex 20)" "$(openssl rand -hex 32)" >> .env
+docker compose up -d --wait
+grep OWNER_KEY .env
+\`\`\`
 
 ### First chat: fill it
 
-A new workspace is empty. Right after the sign-in, ask the human one question: "Where do people reach you most: email, chat,
+A new workspace is empty, and \`supacrm_ask {}\` says so in \`empty\`. Right after the sign-in, ask the human one question: "Where do people reach you most: email, chat,
 calls, bookings?" Then open that channel's guide from the list on ${SITE_URL}/channels, connect that one channel, and answer one
 question about a person who is really in it. One channel is enough to start; offer the next one only after that answer.
 
 If they want to try it before they connect anything: ask for one person they spoke to this week, and what was said. Add that
-person with those words, then ask them to open a new chat and say "who is" with the name.
+person with those words:
+
+\`supacrm_log {"lead": {"name": "...", "company": "..."}, "done": {"channel": "call", "outcome": "talked", "note": "what was said"}}\`
+
+Then ask them to open a new chat and say "who is" with the name.
 
 ### Once it works
 

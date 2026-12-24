@@ -7,7 +7,7 @@
  * sends anything: the owner invites by a link they pass on themselves (`/join/…`, seven days, one in force), or adds
  * somebody's Google email; either way the teammate signs in with Google.
  */
-import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, renameMember, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
+import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, renameMember, removeMember, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
 import type { Db, KeyRow, Role } from "@gtmsync/db";
 import { isEmail } from "@gtmsync/rules";
 import { notifyOn } from "../config.ts";
@@ -71,6 +71,7 @@ export type SettingsAction =
   | { do: "addEmail"; member: string; email: string }
   | { do: "removeEmail"; member: string; email: string }
   | { do: "invite"; name: string; email: string }
+  | { do: "removeMember"; member: string }
   | { do: "inviteLink" }
   | { do: "endInvite" }
   | { do: "workspace"; name: string; timezone: string }
@@ -133,7 +134,15 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
     if (!name || name.length > 80) return no("Who is it? Add their name.");
     if (taken(email)) return no("Someone in this workspace already signs in with that email.");
     if (c.w.members.length >= MAX_MEMBERS) return no(`A workspace holds ${MAX_MEMBERS} members.`);
-    await addMember(d, ws, { key: memberKey(email, c.w.members.map((m) => m.key)), name, emails: [email] });
+    await addMember(d, ws, { key: memberKey(email, [...c.w.members, ...(c.w.former ?? [])].map((m) => m.key)), name, emails: [email] });
+  } else if (a.do === "removeMember") {
+    // The one who asks is the owner, so this refuses them themselves too: a workspace always keeps its owner.
+    if (member!.role === "owner") return no("The owner stays: a workspace always has one.");
+    if (!(await removeMember(d, ws, member!.key))) return no("That teammate isn\u2019t in this workspace any more.");
+    const caps = { ...((c.w.config.dailyCap ?? {}) as Record<string, number>) };
+    delete caps[member!.key];
+    // A link they could have kept would let them back in: it ends with them.
+    await updateWorkspace(d, ws, { config: { invite: undefined, ...(c.w.config.dailyCap ? { dailyCap: caps } : {}) } });
   } else if (a.do === "inviteLink") {
     return { ok: true, link: await newInvite(d, c.w, me) };
   } else if (a.do === "endInvite") {

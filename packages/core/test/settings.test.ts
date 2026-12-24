@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
-import { asset, createKey, createWorkspace, membersOfEmail, putAsset, Store, verifyKey, workspace } from "@gtmsync/db";
+import { asset, createKey, createWorkspace, issueOAuthTokens, membersOfEmail, putAsset, refreshOAuthTokens, registerOAuthClient, Store, verifyAccessToken, verifyKey, workspace } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import type { Caller, Db } from "@gtmsync/db";
 import { handle } from "../src/http/app.ts";
+import { ask } from "../src/book/ask.ts";
+import { log } from "../src/book/log.ts";
+import { bookQuery, bookView } from "../src/view/book.ts";
+import { configOf } from "../src/config.ts";
 import { sessionCookie } from "../src/http/session.ts";
 import { readOnlySession, settingsAct, settingsScreen } from "../src/http/settings.ts";
 
@@ -167,5 +171,52 @@ describe("Settings", () => {
     const left = await t.d.pool.query("SELECT count(*)::int AS n FROM record WHERE workspace_id=$1 UNION ALL SELECT count(*)::int FROM member WHERE workspace_id=$1", [t.id]);
     assert.deepEqual(left.rows.map((r) => r.n), [0, 0]);
     assert.deepEqual(await settingsScreen(t.owner, t.d), { redirect: "/login?next=%2Fsettings" });
+  });
+});
+
+describe("removing a member", () => {
+  it("is the owner's: it stops their session, keys and connected apps at once, keeps what they wrote under their name, and frees their seat", async () => {
+    const t = await team();
+    const email = `ben-${t.slug}@acme.example`;
+    const cfg = async () => configOf((await workspace(t.d, t.id))!);
+    const store = new Store(t.d, t.id);
+    const now = new Date("2026-12-08T10:00:00Z");
+    const lead = (await log(store.as("ben"), await cfg(), { lead: { name: "Maya Chen", email: "maya@reed.example" }, done: [{ channel: "call", outcome: "talked", note: "Wants a price." }] }, "ben", now)) as { person: string };
+    const read = async () => (await ask(store.as("alex"), await cfg(), { person: lead.person }, "alex", now)) as { done: string[]; seenIn: string[] };
+    assert.match((await read()).done[0]!, /Wants a price\..* \(Ben's line\) \[line /);
+    assert.deepEqual((await read()).seenIn, ["Ben"], "who added them, never who asks");
+
+    // A page names who did it: "You" to whoever wrote the line, the teammate's own name to anybody else.
+    const said = async (who: string) => (await bookView(store.as(who), await cfg(), bookQuery(new URLSearchParams()), now)).rows[0]!.last!;
+    assert.deepEqual([(await said("alex")).act, (await said("alex")).who], ["Ben called Maya", "Ben"]);
+    assert.deepEqual([(await said("ben")).act, (await said("ben")).who], ["You called Maya", "You"]);
+
+    const key = await createKey(t.d, t.id, "ben", "Claude Code");
+    const app = await registerOAuthClient(t.d, { name: "Claude", redirectUris: ["https://claude.ai/cb"], confidential: false });
+    const tokens = await issueOAuthTokens(t.d, { clientId: app.id, workspace: t.id, member: "ben", resource: null });
+    const link = await settingsAct(t.owner, { do: "inviteLink" }, t.d);
+    assert.ok(link.ok && link.link);
+
+    assert.equal((await settingsAct(t.member, { do: "removeMember", member: "alex" }, t.d)).ok, false, "a member removes nobody");
+    assert.equal((await settingsAct(t.member, { do: "removeMember", member: "ben" }, t.d)).ok, false, "nor themselves");
+    assert.equal((await settingsAct(t.owner, { do: "removeMember", member: "alex" }, t.d)).ok, false, "the only owner stays");
+    assert.deepEqual(await settingsAct(t.owner, { do: "removeMember", member: "ben" }, t.d), { ok: true });
+
+    assert.deepEqual((await workspace(t.d, t.id))!.members.map((m) => m.key), ["alex"]);
+    assert.equal((await mcpCall(key, t.d)).status, 401);
+    assert.equal((await mcpCall(tokens.accessToken, t.d)).status, 401);
+    assert.equal(await verifyKey(t.d, key), null);
+    assert.equal(await verifyAccessToken(t.d, tokens.accessToken), null);
+    assert.equal(await refreshOAuthTokens(t.d, { refreshToken: tokens.refreshToken, clientId: app.id }), null);
+    assert.deepEqual(await settingsScreen(t.member, t.d), { redirect: "/login?next=%2Fsettings" });
+    assert.deepEqual(await membersOfEmail(t.d, email), []);
+    assert.equal((await workspace(t.d, t.id))!.config.invite, undefined, "the link they could have kept is ended");
+
+    const after = await read();
+    assert.match(after.done[0]!, /Wants a price\..* \(Ben's line\)/);
+    assert.deepEqual(after.seenIn, ["Ben"]);
+    // Invited again, they are a new member: the old key, and what was private under it, is not handed back.
+    assert.deepEqual(await settingsAct(t.owner, { do: "invite", name: "Ben", email }, t.d), { ok: true });
+    assert.notEqual((await membersOfEmail(t.d, email))[0]!.member, "ben");
   });
 });

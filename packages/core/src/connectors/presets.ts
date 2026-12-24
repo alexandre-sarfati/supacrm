@@ -5,6 +5,7 @@
  * written from this file (`presetDoc`).
  */
 import type { Mapping } from "./any.ts";
+import { EARLIER } from "./presets/earlier.ts";
 import { sample as aircall, source as aircallDocs } from "./presets/samples/aircall.ts";
 import { sample as bereach, source as bereachDocs } from "./presets/samples/bereach.ts";
 import { sample as calendly, source as calendlyDocs } from "./presets/samples/calendly.ts";
@@ -54,6 +55,11 @@ export type Preset = {
   also?: string[];
   mapping: Mapping;
   sample: unknown;
+  /**
+   * An event the tool has to be told to send that a door connected earlier was not: its name in the tool, the line of
+   * the mapping that reads it, and how the kind of such an event starts.
+   */
+  added?: { event: string; line: string; kind: string };
 };
 
 const ZENDESK_BODY = `{
@@ -133,12 +139,12 @@ export const PRESETS: Preset[] = [
       email: "payload.email",
       phone: "payload.text_reminder_number",
       name: "payload.name",
-      at: "created_at",
-      kind: "event",
+      at: "payload.cancellation.created_at | created_at",
+      kind: "event + payload.cancellation.canceler_type",
       subject: "payload.scheduled_event.name + payload.scheduled_event.start_time",
-      text: "payload.questions_and_answers[0].answer",
+      text: "payload.cancellation.reason | payload[status=active].questions_and_answers[0].answer",
       externalId: "payload.uri + event",
-      lines: { "invitee.created": { channel: "meeting", outcome: "booked", says: "Booked on Calendly", signal: "call_booked" }, "invitee.canceled": { channel: "meeting", outcome: "replied", says: "Cancelled on Calendly" }, "*": null },
+      lines: { "invitee.created": { channel: "meeting", outcome: "booked", says: "Booked on Calendly", signal: "call_booked" }, "invitee.canceled invitee": { channel: "meeting", outcome: "replied", says: "Cancelled on Calendly" }, "invitee.canceled host": { channel: "meeting", outcome: "sent", says: "We cancelled on Calendly", from: "us" }, "*": null },
     },
     sample: calendly,
   },
@@ -213,19 +219,26 @@ export const PRESETS: Preset[] = [
     event: "checkout.session.completed",
     lands: "A checkout completed",
     keys: "email, phone when the checkout asks it",
-    setup: ["In Stripe, open Workbench, then Webhooks, then Create an event destination, for your account.", "Payload format: Snapshot. Select `checkout.session.completed`.", "Destination type: Webhook endpoint. Paste ADDRESS as the endpoint URL."],
-    notes: ["Snapshot, not Thin: a thin event carries an id only.", "The amount is in the currency's smallest unit, as Stripe sends it (2198 usd is 21.98).", "This is a line in their story, not their billing state: what they pay is read from your product's own facts."],
+    setup: ["In Stripe, open Workbench, then Webhooks, then Create an event destination, for your account.", "Payload format: Snapshot. Select `checkout.session.completed` and `checkout.session.async_payment_succeeded`.", "Destination type: Webhook endpoint. Paste ADDRESS as the endpoint URL."],
+    notes: ["Snapshot, not Thin: a thin event carries an id only.", "Only a paid checkout counts as a payment. One paid later (a bank debit) is written as payment pending, then as paid when the money arrives.", "The amount is in the currency's smallest unit, as Stripe sends it (2198 usd is 21.98).", "This is a line in their story, not their billing state: what they pay is read from your product's own facts."],
     docs: stripeCheckoutDocs,
+    added: { event: "checkout.session.async_payment_succeeded", line: "checkout.session.async_payment_succeeded paid", kind: "checkout.session.async_payment_succeeded" },
     mapping: {
       email: "data.object.customer_details.email | data.object.customer_email",
       phone: "data.object.customer_details.phone",
       name: "data.object.customer_details.name",
       handle: "data.object.customer",
       at: "created",
-      kind: "type",
+      kind: "type + data.object.payment_status",
       subject: "data.object.mode + data.object.amount_total + data.object.currency",
       externalId: "id",
-      lines: { "checkout.session.completed": { channel: "event", outcome: "replied", says: "Completed a Stripe checkout", signal: "payment" }, "*": null },
+      lines: {
+        "checkout.session.completed paid": { channel: "event", outcome: "replied", says: "Completed a Stripe checkout", signal: "payment" },
+        "checkout.session.completed unpaid": { channel: "event", outcome: "replied", says: "Completed a Stripe checkout, payment pending" },
+        "checkout.session.completed no_payment_required": { channel: "event", outcome: "replied", says: "Completed a Stripe checkout, nothing to pay" },
+        "checkout.session.async_payment_succeeded paid": { channel: "event", outcome: "replied", says: "Paid a Stripe checkout", signal: "payment" },
+        "*": null,
+      },
     },
     sample: stripeCheckout,
   },
@@ -240,12 +253,13 @@ export const PRESETS: Preset[] = [
     docs: intercomDocs,
     also: ["https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/conversation"],
     mapping: {
-      email: "data.item.source.author.email",
-      name: "data.item.source.author.name",
-      handle: "data.item.source.author.id",
+      // The customer, never the teammate: a conversation your team opened has you as `source.author`, so their reply names them in its part.
+      email: "data.item.conversation_parts.conversation_parts[0].author[type=user].email | data.item.conversation_parts.conversation_parts[0].author[type=lead].email | data.item.source.author[type=user].email | data.item.source.author[type=lead].email",
+      name: "data.item.conversation_parts.conversation_parts[0].author[type=user].name | data.item.conversation_parts.conversation_parts[0].author[type=lead].name | data.item.source.author[type=user].name | data.item.source.author[type=lead].name",
+      handle: "data.item.conversation_parts.conversation_parts[0].author[type=user].id | data.item.conversation_parts.conversation_parts[0].author[type=lead].id | data.item.source.author[type=user].id | data.item.source.author[type=lead].id",
       at: "created_at",
       kind: "topic",
-      text: "data.item.conversation_parts.conversation_parts[0].body | data.item.source.body",
+      text: "data.item.conversation_parts.conversation_parts[0].body | data.item.source[author.type=user].body | data.item.source[author.type=lead].body",
       subject: "data.item.source.subject",
       externalId: "id",
       lines: { "conversation.user.created": { channel: "chat", outcome: "replied", says: "Started a conversation in Intercom" }, "conversation.user.replied": { channel: "chat", outcome: "replied", says: "Replied in Intercom" }, "*": null },
@@ -269,7 +283,7 @@ export const PRESETS: Preset[] = [
       at: "data.timestamp | timestamp",
       kind: "event",
       text: "data.content",
-      externalId: "event + data.session_id + data.fingerprint | event + data.session_id",
+      externalId: "event + data.session_id + data.fingerprint + data.email + data.phone",
       lines: { "message:send": { channel: "chat", outcome: "replied", says: "Wrote in the Crisp chat" }, "session:set_email": { channel: "chat", outcome: "replied", says: "Gave their email in the Crisp chat" }, "session:set_phone": { channel: "chat", outcome: "replied", says: "Gave their phone in the Crisp chat" }, "*": null },
     },
     sample: crisp,
@@ -344,12 +358,12 @@ export const PRESETS: Preset[] = [
   {
     slug: "bereach",
     vendor: "BeReach",
-    event: "invitation.accepted, reply.received, message.sent",
+    event: "invitation.accepted, message.received, message.sent",
     lands: "An invitation accepted, a reply received or a message sent on LinkedIn with BeReach",
     keys: "LinkedIn address, LinkedIn member id",
     setup: [
       "In BeReach, create an API key: Settings, then API keys, then Manage keys, then Create key.",
-      "Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {\"url\": \"ADDRESS\", \"events\": [\"invitation.accepted\", \"reply.received\", \"message.sent\"]}. Only a workspace admin can set it.",
+      "Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {\"url\": \"ADDRESS\", \"events\": [\"invitation.accepted\", \"message.received\", \"message.sent\"]}. Only a workspace admin can set it.",
       "The first answer shows the signing secret once (it starts with whsec_). Paste it on this channel's card, under The tool's own secret. Lost it? POST https://api.bereach.ai/workspace/webhook/secret makes a new one and shows it once.",
       "Check the address: POST https://api.bereach.ai/workspace/webhook/test with the same key. The test event names nobody, so it is answered and nothing is written.",
     ],
@@ -358,15 +372,17 @@ export const PRESETS: Preset[] = [
       "A BeReach workspace has one webhook. Read it first with GET https://api.bereach.ai/workspace/webhook: setting it again moves it to this address and keeps its secret.",
       "The person is found by their LinkedIn address, then by LinkedIn's member id, which stays the same when they change their address. A name alone never places an event.",
       "Several LinkedIn accounts in one BeReach workspace share its webhook: each event says its account (`data.account.id`). Tell your assistant whose each account is and it saves `owners` in the mapping; an account not named is the workspace's own.",
-      "BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click. A reply's text is not sent: the line says they replied, and when.",
+      "BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click.",
+      "`message.received` is every message they write, with its first words. Do not add `reply.received` beside it (an empty `events` list sends both): their first answer would be written twice.",
     ],
     signature: "standard-webhooks",
     docs: bereachDocs,
+    added: { event: "message.received", line: "message.received", kind: "message.received" },
     mapping: {
       linkedin: "data.contact.linkedinUrl",
       handle: "data.contact.profileUrn",
       name: "data.contact.name",
-      at: "data.acceptedAt | data.repliedAt | data.sentAt | timestamp",
+      at: "data.acceptedAt | data.repliedAt | data.receivedAt | data.sentAt | timestamp",
       kind: "type",
       text: "data.text",
       externalId: "id",
@@ -374,6 +390,7 @@ export const PRESETS: Preset[] = [
       lines: {
         "invitation.accepted": { channel: "linkedin", outcome: "replied", says: "Accepted your invitation on LinkedIn", signal: "invitation_accepted", from: "them" },
         "reply.received": { channel: "linkedin", outcome: "replied", says: "Replied on LinkedIn" },
+        "message.received": { channel: "linkedin", outcome: "replied", says: "Wrote to you on LinkedIn" },
         "message.sent": { channel: "linkedin", outcome: "sent", says: "You messaged them on LinkedIn" },
         "*": null,
       },
@@ -386,7 +403,7 @@ export const PRESETS: Preset[] = [
     event: "a reply or an interest, by email or on LinkedIn",
     lands: "A reply or an interest in a lemlist campaign",
     keys: "email, phone, LinkedIn profile",
-    setup: ["Take your API key in lemlist: Settings, then Integrations.", "Create the webhook: POST https://api.lemlist.com/api/hooks, basic auth with an empty login and the API key as the password, body {\"targetUrl\": \"ADDRESS\"}.", "With no `type` in the body, every campaign event is sent; the mapping keeps the replies and the interests."],
+    setup: ["Take your API key in lemlist: Settings, then Integrations.", "Create the webhook: POST https://api.lemlist.com/api/hooks, basic auth with an empty login and the API key as the password, body {\"targetUrl\": \"ADDRESS\"}.", "With no `type` in the body, every campaign event is sent; the mapping keeps the replies (email, LinkedIn, WhatsApp, SMS) and the interests."],
     docs: lemlistDocs,
     mapping: {
       email: "leadEmail | email",
@@ -403,6 +420,11 @@ export const PRESETS: Preset[] = [
         linkedinReplied: { channel: "linkedin", outcome: "replied", says: "Replied on LinkedIn (lemlist)" },
         emailsInterested: { channel: "email", outcome: "replied", says: "Marked interested in lemlist", signal: "cold_interested" },
         linkedinInterested: { channel: "linkedin", outcome: "replied", says: "Marked interested in lemlist", signal: "cold_interested" },
+        whatsappReplied: { channel: "whatsapp", outcome: "replied", says: "Replied on WhatsApp (lemlist)" },
+        smsReplied: { channel: "chat", outcome: "replied", says: "Replied by SMS (lemlist)" },
+        aircallInterested: { channel: "event", outcome: "replied", says: "Marked interested in lemlist", signal: "cold_interested" },
+        manualInterested: { channel: "event", outcome: "replied", says: "Marked interested in lemlist", signal: "cold_interested" },
+        apiInterested: { channel: "event", outcome: "replied", says: "Marked interested in lemlist", signal: "cold_interested" },
         "*": null,
       },
     },
@@ -435,29 +457,37 @@ export const PRESETS: Preset[] = [
     lands: "A call, with its length",
     keys: "phone, the email of a saved contact",
     setup: ["In the Aircall Dashboard, open Integrations & API.", "Install the Webhook integration.", "Name it, paste ADDRESS as its URL, tick `call.ended`, then Add Webhook."],
-    notes: ["A call is on whoever the book holds by that phone number, whichever way it went.", "A missed call reads as a call all the same: the line says who called and the seconds."],
+    notes: ["A call is on whoever the book holds by that phone number, whichever way it went.", "A call nobody answered is written as no answer, not as a conversation. The seconds count from the start, ringing included."],
     docs: aircallDocs,
     mapping: {
       phone: "data.raw_digits",
       email: "data.contact.emails[0].value",
       name: "data.contact.first_name + data.contact.last_name",
       at: "data.started_at",
-      kind: "event + data.direction",
+      // A third word, the call's status, when nobody answered.
+      kind: "event + data.direction + data[answered_at=null].status",
       subject: "data.duration + \"s\"",
       externalId: "data.id",
-      lines: { "call.ended inbound": { channel: "call", outcome: "talked", says: "Called us (Aircall)", from: "them" }, "call.ended outbound": { channel: "call", outcome: "talked", says: "We called them (Aircall)", from: "us" }, "*": null },
+      lines: {
+        "call.ended inbound": { channel: "call", outcome: "talked", says: "Called us (Aircall)", from: "them" },
+        "call.ended outbound": { channel: "call", outcome: "talked", says: "We called them (Aircall)", from: "us" },
+        "call.ended inbound done": { channel: "call", outcome: "no_answer", says: "They called, no answer (Aircall)", from: "them" },
+        "call.ended outbound done": { channel: "call", outcome: "no_answer", says: "We called them, no answer (Aircall)", from: "us" },
+        "*": null,
+      },
     },
     sample: aircall,
   },
   {
     slug: "ringover",
     vendor: "Ringover",
-    event: "call.ended (hangup)",
+    event: "call.ended (hangup), call.missed (missed)",
     lands: "A call, with its length",
     keys: "phone",
-    setup: ["Create an API key in the Ringover dashboard: Developer, then API keys.", "Create the webhook: POST https://public-api.ringover.com/v2/webhooks with the header `Authorization: <the API key>` and the body {\"target_url\": \"ADDRESS\", \"events\": [\"call.ended\"]}."],
-    notes: ["The person is the caller of an inbound call and the number dialled of an outbound one."],
+    setup: ["Create an API key in the Ringover dashboard: Developer, then API keys.", "Create the webhook: POST https://public-api.ringover.com/v2/webhooks with the header `Authorization: <the API key>` and the body {\"target_url\": \"ADDRESS\", \"events\": [\"call.ended\", \"call.missed\"]}."],
+    notes: ["The person is the caller of an inbound call and the number dialled of an outbound one.", "A missed incoming call is written as no answer. If Ringover also sends its hangup, the event that arrives first is the line. An outgoing call nobody picked up reads as a call: the seconds say how long."],
     docs: ringoverDocs,
+    added: { event: "call.missed", line: "missed inbound", kind: "missed" },
     mapping: {
       phone: "data[direction=inbound].from_number | data.to_number",
       at: "data.start_time",
@@ -467,6 +497,7 @@ export const PRESETS: Preset[] = [
       lines: {
         "hangup inbound": { channel: "call", outcome: "talked", says: "Called us (Ringover)", from: "them" },
         "hangup outbound": { channel: "call", outcome: "talked", says: "We called them (Ringover)", from: "us" },
+        "missed inbound": { channel: "call", outcome: "no_answer", says: "They called, no answer (Ringover)", from: "them" },
         "*": null,
       },
     },
@@ -489,7 +520,7 @@ export const PRESETS: Preset[] = [
       kind: "event.type + event.subtype",
       text: "event.text",
       externalId: "event_id",
-      lines: { message: { channel: "chat", outcome: "replied", says: "Wrote in Slack" }, "*": null },
+      lines: { message: { channel: "chat", outcome: "replied", says: "Wrote in Slack" }, "message file_share": { channel: "chat", outcome: "replied", says: "Shared a file in Slack" }, "message thread_broadcast": { channel: "chat", outcome: "replied", says: "Wrote in Slack" }, "message me_message": { channel: "chat", outcome: "replied", says: "Wrote in Slack" }, "*": null },
     },
     sample: slack,
   },
@@ -504,7 +535,8 @@ export const PRESETS: Preset[] = [
     docs: telegramDocs,
     mapping: {
       handle: "message.from.id",
-      phone: "message.contact.phone_number",
+      // Their own number only: a contact card of somebody else carries that person's.
+      phone: "message.contact[user_id=@message.from.id].phone_number",
       name: "message.from.first_name + message.from.last_name",
       at: "message.date",
       text: "message.text",
@@ -568,6 +600,69 @@ export const PRESETS: Preset[] = [
 const DOCS_CHECKED = "2026-12-07";
 
 export const presetOf = (slug: string): Preset | undefined => PRESETS.find((p) => p.slug === slug);
+
+/** A mapping as its separate settings: each path, `owners`, and each kind of `lines`, by name, written one way. */
+function settingsOf(mapping: Mapping): Map<string, string> {
+  const { lines, ...paths } = mapping;
+  const one = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (x && typeof x === "object" ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  return new Map([...Object.entries(paths), ...Object.entries(lines ?? {}).map(([kind, spec]) => [`lines.${kind}`, spec] as const)].map(([name, v]) => [name, one(v)]));
+}
+
+export type Following = {
+  preset: Preset;
+  /** The mapping the door is read with. */
+  mapping: Mapping;
+  /** What is saved is an earlier release of the preset (with or without settings added to it), read as today's. */
+  earlier: boolean;
+  /** An edited mapping, kept as saved: the settings the preset changed since that the edit did not touch. */
+  behind: string[];
+};
+
+/**
+ * THE DOOR FOLLOWS ITS PRESET. A door holds a copy of the mapping its preset had the day it was saved. While nobody
+ * edited it, that copy is one of the preset's releases (`presets/earlier.ts`, or today's) and it is read as today's.
+ * Settings added beside a whole release (BeReach's `owners`, a kind of event of one's own) are kept on top of
+ * today's. Anything else is a hand edit and is read as saved. Read-time only: the saved mapping is never rewritten.
+ * `slug` is the preset the door was made from; a hand-saved door has none and is known by its name, or, renamed, by
+ * holding a release whole. Null for a mapping of no preset.
+ */
+export function followPreset(saved: Mapping, slug: string | null, name: string): Following | null {
+  const named = presetOf(slug ?? name);
+  const mine = settingsOf(saved);
+  for (const preset of named ? [named] : slug === null ? PRESETS : []) {
+    const releases = [...(EARLIER[preset.slug] ?? []), preset.mapping].map(settingsOf);
+    // The release it holds whole, the one that leaves the fewest settings over.
+    let base: { i: number; over: string[] } | null = null;
+    for (let i = releases.length - 1; i >= 0; i--) {
+      const release = releases[i]!;
+      if (![...release].every(([k, v]) => mine.get(k) === v)) continue;
+      const over = [...mine.keys()].filter((k) => !release.has(k));
+      if (!base || over.length < base.over.length) base = { i, over };
+    }
+    if (!base) continue;
+    const { i, over } = base;
+    // A setting left over that a later release wrote: this is that release with something taken out, a hand edit.
+    if (over.some((k) => releases.slice(i + 1).some((later) => later.get(k) === mine.get(k)))) continue;
+    if (i === releases.length - 1) return { preset, mapping: saved, earlier: false, behind: [] };
+    const kinds = over.filter((k) => k.startsWith("lines.")).map((k) => k.slice("lines.".length));
+    // Kinds of one's own are written the way `kind` read them then: where it reads otherwise now, they would be lost.
+    const today = releases.at(-1)!;
+    if (kinds.length && ["kind", "each"].some((k) => releases[i]!.get(k) !== today.get(k))) continue;
+    const added = Object.fromEntries(Object.entries(saved).filter(([k]) => over.includes(k)));
+    const lines = { ...preset.mapping.lines, ...Object.fromEntries(kinds.map((k) => [k, saved.lines![k]!])) };
+    return { preset, mapping: { ...preset.mapping, ...added, lines }, earlier: true, behind: [] };
+  }
+  if (!named) return null;
+  const releases = [...(EARLIER[named.slug] ?? []), named.mapping].map(settingsOf);
+  const today = releases.at(-1)!;
+  const apart = (release: Map<string, string>) => [...new Set([...release.keys(), ...mine.keys()])].filter((k) => release.get(k) !== mine.get(k)).length;
+  // The release the edit was made from: the nearest one, the newest of equals.
+  const from = releases.reduceRight((best, release) => (apart(release) < apart(best) ? release : best));
+  // A mapping written from nothing shares little with any release: the preset has nothing to tell it.
+  const kin = [...from].filter(([k, v]) => mine.get(k) === v).length * 2 >= from.size;
+  const behind = kin ? [...new Set([...from.keys(), ...today.keys()])].filter((k) => from.get(k) !== today.get(k) && mine.get(k) === from.get(k)) : [];
+  return { preset: named, mapping: saved, earlier: false, behind };
+}
 
 /** A preset's page (`docs/channels/<slug>.md`). */
 export function presetDoc(p: Preset): string {

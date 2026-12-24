@@ -161,7 +161,7 @@ const WORDS: Record<string, Words> = {
     answer:
       "A call leaves no trace unless somebody types a note. With Aircall connected, every ended call lands on the person supacrm holds by that phone number, inbound or outbound, with its length. Ask your assistant when you last spoke to someone: it answers with the day and the minutes.",
     asks: ["Who did I call today?", "When did I last speak to Tomás Rivera, and for how long?", "Who called and never got a call back?"],
-    faq: { q: "Is a missed call written too?", a: "Yes. It reads as a call all the same: the line says the direction and the seconds, so a call of zero seconds is easy to spot." },
+    faq: { q: "Is a missed call written too?", a: "Yes, as no answer and not as a conversation, whether they called or you did. The line says which way it went and how many seconds it rang." },
     related: ["ringover", "calls", "zoom"],
   },
   ringover: {
@@ -170,7 +170,7 @@ const WORDS: Record<string, Words> = {
     h1: "Put Ringover calls in the CRM your AI assistant reads",
     description: "Each call ended in Ringover lands on the person's row in supacrm, found by phone number, with its direction and length. No note to type after you hang up.",
     answer:
-      "You hang up, and the call is already on the person's row. supacrm reads Ringover's call.ended event and finds the person by phone number: the caller of an inbound call, the number dialled of an outbound one. The line holds the direction and the length, next to their emails and messages.",
+      "You hang up, and the call is already on the person's row. supacrm reads Ringover's call.ended and call.missed events and finds the person by phone number: the caller of an inbound call, the number dialled of an outbound one. The line holds the direction and the length, next to their emails and messages.",
     asks: ["Who did I speak to this week?", "How long was my last call with Maya Lindqvist?", "Which leads did I call twice with no answer?"],
     faq: { q: "How is the Ringover webhook created?", a: "With one call to Ringover's API, using an API key from its dashboard. The page gives the exact request. There is nothing to install." },
     related: ["aircall", "calls", "whatsapp"],

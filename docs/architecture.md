@@ -108,6 +108,11 @@ The free hosted version runs at **https://app.supacrm.ai** (Vercel, Postgres, Re
 9. **Redis holds only what may be lost** (`http/redis.ts`, REST, no client library): the last good board per
    workspace and query (served while fresh for this revision of the book, recomputed after a write or a pass, served
    stale if computing fails), the last good detail of an account, and a caller's requests a minute.
+   **Who may read a row inside one workspace** is decided in the database (`book_sees_*`, `schema.ts`): what a member
+   marked personal is closed to the others, by the reader's row policies for the assistant's SELECT and by the same
+   functions in `Store` for everything else. A `Store` carries its reader (`Store.as`); with none (a connector, a pass,
+   a message to the team, a read key) nothing covered is shown. A removed member keeps their row (`removed_at`), so
+   their lines keep their name; their sign-in, keys and connected apps stop.
 10. **A customer's admin embeds the board unchanged**: `GET /view/board`, `/view/support`, `/view/person` with the read key, server to server.
 11. **Where a workspace's own data lives**: `workspace.config` (JSON: timezone, sources, catalogue, `dailyCap` by member, `follow` (the members the team only follows, key → the name they are shown under: no cap, their people off every to-do, and a person's answer names who follows them under `followed`), notifier and its language), `member` (owners, in the board's order,
     emails, photo), `asset` (photos, served `/static/<slug>/…`: the owners' from the instance folder, and a person's

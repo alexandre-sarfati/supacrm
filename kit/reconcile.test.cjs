@@ -111,3 +111,13 @@ test("a stranger a tool's webhook left at the app's channels is an item of the s
 	assert.deepEqual([calls[0].contact[0].kind, calls[0].contact[0].source, calls[0].contact[0].confidence], ["email", "typeform", "sure"]);
 	assert.deepEqual(calls[1], { person: "p1", source: { channel: "slack", handle: "U1" } });
 });
+
+test("a lead the model wrote reaches the book with the fields it was asked for only: the book refuses a name it does not know", async () => {
+	const calls = [], book = { log: async a => (calls.push(a), { ok: true, person: "p1" }) };
+	const d = { decision: "create", why: "asked for a quote", lead: { name: "Omar Haddad", company: "Fernhill", country: "us", title: "CTO", confidence: "high" } };
+	await apply({ handle: "omar@fernhill.example", door: "gmail", last: "2026-12-07", account: "gmail" }, d, book);
+	await apply({ handle: "slack:U1", door: "slack", tool: "U1", last: "2026-12-07", account: "any:slack" }, d, book);
+	const said = { name: "Omar Haddad", company: "Fernhill", country: "us" };
+	assert.deepEqual(calls[0].lead, { ...said, email: "omar@fernhill.example" });
+	assert.deepEqual(calls[1].lead, { ...said, id: "slack:U1" });
+});

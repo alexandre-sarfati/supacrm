@@ -8,7 +8,8 @@ Sometimes one human has two rows. You merge them with one call:
   "by": "human" }
 ```
 
-`person` is the row that stays. `from` moves into it. This page is about this merge, asked by a person.
+`person` is the row that stays. `from` moves into it. This is the merge a person asks for. Rows also
+[merge by themselves](#rows-that-merge-by-themselves) when they share an email or a phone number.
 
 ## What is kept
 
@@ -68,6 +69,19 @@ that source does not change it. Change it with `facts`.
 One person has one next action. The reminder of `person` stays. The other row's reminder is used only when `person`
 had none. A dropped reminder is named in `dropped`. Its line stays in the database, marked as removed. Sales and
 support reminders are handled apart.
+
+## Rows that merge by themselves
+
+Two rows become one without anybody asking when a source gives one of them the other's email or LinkedIn
+address, or when somebody gives one of them the other's phone number. Everything in the table above holds: what is
+kept, which side wins, the reminder, the marks. What differs:
+
+- **Which row stays.** The one with an account in your product. Between two leads: for an email or a LinkedIn
+  address, the row that already held it; for a phone number, the person you gave it to.
+- **Two accounts** of one product are never merged this way.
+- **No answer to read.** The line the merge leaves on the person says why (`both hold the same phone number`) and
+  what was not kept, the other row's values and reminder. It is signed `book`.
+- **Told apart** does not stop it: two rows said to be two people still merge if they come to share one of these.
 
 ## Asked again
 

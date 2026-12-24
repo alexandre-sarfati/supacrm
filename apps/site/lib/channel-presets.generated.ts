@@ -21,7 +21,8 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     "paste": null,
     "says": [
       "Booked on Calendly",
-      "Cancelled on Calendly"
+      "Cancelled on Calendly",
+      "We cancelled on Calendly"
     ],
     "reads": [
       "email",
@@ -115,17 +116,21 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     "keys": "email, phone when the checkout asks it",
     "setup": [
       "In Stripe, open Workbench, then Webhooks, then Create an event destination, for your account.",
-      "Payload format: Snapshot. Select `checkout.session.completed`.",
+      "Payload format: Snapshot. Select `checkout.session.completed` and `checkout.session.async_payment_succeeded`.",
       "Destination type: Webhook endpoint. Paste the channel's address as the endpoint URL."
     ],
     "notes": [
       "Snapshot, not Thin: a thin event carries an id only.",
+      "Only a paid checkout counts as a payment. One paid later (a bank debit) is written as payment pending, then as paid when the money arrives.",
       "The amount is in the currency's smallest unit, as Stripe sends it (2198 usd is 21.98).",
       "This is a line in their story, not their billing state: what they pay is read from your product's own facts."
     ],
     "paste": null,
     "says": [
-      "Completed a Stripe checkout"
+      "Completed a Stripe checkout",
+      "Completed a Stripe checkout, payment pending",
+      "Completed a Stripe checkout, nothing to pay",
+      "Paid a Stripe checkout"
     ],
     "reads": [
       "email",
@@ -273,12 +278,12 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
   {
     "slug": "bereach",
     "vendor": "BeReach",
-    "event": "invitation.accepted, reply.received, message.sent",
+    "event": "invitation.accepted, message.received, message.sent",
     "lands": "An invitation accepted, a reply received or a message sent on LinkedIn with BeReach",
     "keys": "LinkedIn address, LinkedIn member id",
     "setup": [
       "In BeReach, create an API key: Settings, then API keys, then Manage keys, then Create key.",
-      "Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {\"url\": \"the channel's address\", \"events\": [\"invitation.accepted\", \"reply.received\", \"message.sent\"]}. Only a workspace admin can set it.",
+      "Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {\"url\": \"the channel's address\", \"events\": [\"invitation.accepted\", \"message.received\", \"message.sent\"]}. Only a workspace admin can set it.",
       "The first answer shows the signing secret once (it starts with whsec_). Paste it on this channel's card, under The tool's own secret. Lost it? POST https://api.bereach.ai/workspace/webhook/secret makes a new one and shows it once.",
       "Check the address: POST https://api.bereach.ai/workspace/webhook/test with the same key. The test event names nobody, so it is answered and nothing is written."
     ],
@@ -287,12 +292,14 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
       "A BeReach workspace has one webhook. Read it first with GET https://api.bereach.ai/workspace/webhook: setting it again moves it to this address and keeps its secret.",
       "The person is found by their LinkedIn address, then by LinkedIn's member id, which stays the same when they change their address. A name alone never places an event.",
       "Several LinkedIn accounts in one BeReach workspace share its webhook: each event says its account (`data.account.id`). Tell your assistant whose each account is and it saves `owners` in the mapping; an account not named is the workspace's own.",
-      "BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click. A reply's text is not sent: the line says they replied, and when."
+      "BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click.",
+      "`message.received` is every message they write, with its first words. Do not add `reply.received` beside it (an empty `events` list sends both): their first answer would be written twice."
     ],
     "paste": null,
     "says": [
       "Accepted your invitation on LinkedIn",
       "Replied on LinkedIn",
+      "Wrote to you on LinkedIn",
       "You messaged them on LinkedIn"
     ],
     "reads": [
@@ -311,14 +318,16 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     "setup": [
       "Take your API key in lemlist: Settings, then Integrations.",
       "Create the webhook: POST https://api.lemlist.com/api/hooks, basic auth with an empty login and the API key as the password, body {\"targetUrl\": \"the channel's address\"}.",
-      "With no `type` in the body, every campaign event is sent; the mapping keeps the replies and the interests."
+      "With no `type` in the body, every campaign event is sent; the mapping keeps the replies (email, LinkedIn, WhatsApp, SMS) and the interests."
     ],
     "notes": [],
     "paste": null,
     "says": [
       "Replied to a lemlist email",
       "Replied on LinkedIn (lemlist)",
-      "Marked interested in lemlist"
+      "Marked interested in lemlist",
+      "Replied on WhatsApp (lemlist)",
+      "Replied by SMS (lemlist)"
     ],
     "reads": [
       "email",
@@ -363,12 +372,14 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     ],
     "notes": [
       "A call is on whoever supacrm holds by that phone number, whichever way it went.",
-      "A missed call reads as a call all the same: the line says who called and the seconds."
+      "A call nobody answered is written as no answer, not as a conversation. The seconds count from the start, ringing included."
     ],
     "paste": null,
     "says": [
       "Called us (Aircall)",
-      "We called them (Aircall)"
+      "We called them (Aircall)",
+      "They called, no answer (Aircall)",
+      "We called them, no answer (Aircall)"
     ],
     "reads": [
       "email",
@@ -380,20 +391,22 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
   {
     "slug": "ringover",
     "vendor": "Ringover",
-    "event": "call.ended (hangup)",
+    "event": "call.ended (hangup), call.missed (missed)",
     "lands": "A call, with its length",
     "keys": "phone",
     "setup": [
       "Create an API key in the Ringover dashboard: Developer, then API keys.",
-      "Create the webhook: POST https://public-api.ringover.com/v2/webhooks with the header `Authorization: <the API key>` and the body {\"target_url\": \"the channel's address\", \"events\": [\"call.ended\"]}."
+      "Create the webhook: POST https://public-api.ringover.com/v2/webhooks with the header `Authorization: <the API key>` and the body {\"target_url\": \"the channel's address\", \"events\": [\"call.ended\", \"call.missed\"]}."
     ],
     "notes": [
-      "The person is the caller of an inbound call and the number dialled of an outbound one."
+      "The person is the caller of an inbound call and the number dialled of an outbound one.",
+      "A missed incoming call is written as no answer. If Ringover also sends its hangup, the event that arrives first is the line. An outgoing call nobody picked up reads as a call: the seconds say how long."
     ],
     "paste": null,
     "says": [
       "Called us (Ringover)",
-      "We called them (Ringover)"
+      "We called them (Ringover)",
+      "They called, no answer (Ringover)"
     ],
     "reads": [
       "phone"
@@ -419,7 +432,8 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     ],
     "paste": null,
     "says": [
-      "Wrote in Slack"
+      "Wrote in Slack",
+      "Shared a file in Slack"
     ],
     "reads": [
       "handle"

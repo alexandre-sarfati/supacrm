@@ -1,12 +1,12 @@
 # BeReach
 
-An invitation accepted, a reply received or a message sent on LinkedIn with BeReach, on the person the book already holds by that exact key. Event: `invitation.accepted, reply.received, message.sent`. Keys read: LinkedIn address, LinkedIn member id.
+An invitation accepted, a reply received or a message sent on LinkedIn with BeReach, on the person the book already holds by that exact key. Event: `invitation.accepted, message.received, message.sent`. Keys read: LinkedIn address, LinkedIn member id.
 
 ## Connect it
 
 1. In the app, open **Channels** and press **Connect** beside BeReach (or ask your assistant: "connect the bereach channel"). Copy the channel's address: `https://<your app>/in/<workspace>/any/bereach?key=<the channel's key>`.
 2. In BeReach, create an API key: Settings, then API keys, then Manage keys, then Create key.
-3. Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {"url": "the channel's address", "events": ["invitation.accepted", "reply.received", "message.sent"]}. Only a workspace admin can set it.
+3. Set the workspace's webhook: PUT https://api.bereach.ai/workspace/webhook with the key as the bearer and the body {"url": "the channel's address", "events": ["invitation.accepted", "message.received", "message.sent"]}. Only a workspace admin can set it.
 4. The first answer shows the signing secret once (it starts with whsec_). Paste it on this channel's card, under The tool's own secret. Lost it? POST https://api.bereach.ai/workspace/webhook/secret makes a new one and shows it once.
 5. Check the address: POST https://api.bereach.ai/workspace/webhook/test with the same key. The test event names nobody, so it is answered and nothing is written.
 
@@ -16,7 +16,8 @@ An invitation accepted, a reply received or a message sent on LinkedIn with BeRe
 - A BeReach workspace has one webhook. Read it first with GET https://api.bereach.ai/workspace/webhook: setting it again moves it to this address and keeps its secret.
 - The person is found by their LinkedIn address, then by LinkedIn's member id, which stays the same when they change their address. A name alone never places an event.
 - Several LinkedIn accounts in one BeReach workspace share its webhook: each event says its account (`data.account.id`). Tell your assistant whose each account is and it saves `owners` in the mapping; an account not named is the workspace's own.
-- BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click. A reply's text is not sent: the line says they replied, and when.
+- BeReach finds an acceptance at its scheduled check of the account, so that line can come hours after the click.
+- `message.received` is every message they write, with its first words. Do not add `reply.received` beside it (an empty `events` list sends both): their first answer would be written twice.
 
 ## What is read
 
@@ -27,7 +28,7 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
   "linkedin": "data.contact.linkedinUrl",
   "handle": "data.contact.profileUrn",
   "name": "data.contact.name",
-  "at": "data.acceptedAt | data.repliedAt | data.sentAt | timestamp",
+  "at": "data.acceptedAt | data.repliedAt | data.receivedAt | data.sentAt | timestamp",
   "kind": "type",
   "text": "data.text",
   "externalId": "id",
@@ -44,6 +45,11 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
       "channel": "linkedin",
       "outcome": "replied",
       "says": "Replied on LinkedIn"
+    },
+    "message.received": {
+      "channel": "linkedin",
+      "outcome": "replied",
+      "says": "Wrote to you on LinkedIn"
     },
     "message.sent": {
       "channel": "linkedin",

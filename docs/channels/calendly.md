@@ -24,10 +24,10 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
   "email": "payload.email",
   "phone": "payload.text_reminder_number",
   "name": "payload.name",
-  "at": "created_at",
-  "kind": "event",
+  "at": "payload.cancellation.created_at | created_at",
+  "kind": "event + payload.cancellation.canceler_type",
   "subject": "payload.scheduled_event.name + payload.scheduled_event.start_time",
-  "text": "payload.questions_and_answers[0].answer",
+  "text": "payload.cancellation.reason | payload[status=active].questions_and_answers[0].answer",
   "externalId": "payload.uri + event",
   "lines": {
     "invitee.created": {
@@ -36,10 +36,16 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
       "says": "Booked on Calendly",
       "signal": "call_booked"
     },
-    "invitee.canceled": {
+    "invitee.canceled invitee": {
       "channel": "meeting",
       "outcome": "replied",
       "says": "Cancelled on Calendly"
+    },
+    "invitee.canceled host": {
+      "channel": "meeting",
+      "outcome": "sent",
+      "says": "We cancelled on Calendly",
+      "from": "us"
     },
     "*": null
   }

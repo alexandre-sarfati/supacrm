@@ -191,6 +191,82 @@ describe("one person across sources", () => {
   });
 });
 
+describe("rows that meet by a shared email or phone", () => {
+  const later = new Date(NOW.getTime() + 60_000);
+
+  it("merge as a person's merge does: the row that stays keeps who it is and its next action, and a line says what left", async () => {
+    const { store, write, key } = await book([]);
+    await write({ lead: { name: "Omar Haddad", email: "omar@fernhill.example", company: "Fernhill" }, by: "human" });
+    await store.saveLead({ source: "campaigns", sourceId: "o2", name: "Omar H", email: "omar@home.example", company: "Fernhill Studio", phone: "+33600000001" }, later.toISOString());
+    const [a, b] = [await key("omar@fernhill.example"), await key("omar@home.example")];
+    await write({ person: a, next: { channel: "email", due: "2026-12-10", what: "Send the recap" }, by: "human" });
+    await write({ person: b, next: { channel: "call", due: "2026-12-05", what: "Call about the renewal" }, by: "human" }, "alexandre", later);
+    await write({ person: a, facts: { phone: "+33600000001" }, by: "human" }, "alexandre", later);
+    const { facts: [p], extra } = await loadPeople(store, NOW, a);
+    assert.equal((await loadPeople(store, NOW)).facts.length, 1);
+    assert.deepEqual([p!.identity.name, p!.identity.company], ["Omar Haddad", "Fernhill"]);
+    assert.equal(nextActionOf(p!.touches)!.note, "Send the recap");
+    const [line] = extra.get(a)!.merged;
+    assert.match(line!, /same phone number/);
+    for (const gone of ["Omar H", "Fernhill Studio", "Call about the renewal"]) assert.ok(line!.includes(gone), gone);
+  });
+
+  it("merge when a source's row takes another's email, keeping who the person was", async () => {
+    const { store, write, key } = await book([]);
+    await write({ lead: { name: "Omar Haddad", email: "omar@fernhill.example", company: "Fernhill" }, by: "human" });
+    await store.saveLead({ source: "campaigns", sourceId: "o2", name: "Omar H", email: "omar@home.example", company: "Fernhill Studio" }, later.toISOString());
+    const a = await key("omar@fernhill.example");
+    await store.saveLead({ source: "campaigns", sourceId: "o2", email: "omar@fernhill.example" }, later.toISOString());
+    const { facts, extra } = await loadPeople(store, NOW);
+    assert.equal(facts.length, 1);
+    assert.deepEqual([facts[0]!.identity.name, facts[0]!.identity.company], ["Omar Haddad", "Fernhill"]);
+    assert.match(extra.get(a)!.merged[0]!, /Not kept from the other row: .*Fernhill Studio/);
+  });
+
+  it("what is written with the number that merged the rows lands on the person who stays", async () => {
+    const { store, write, key } = await book([account("a1", { extra: { phone: "+33612345678" } })]);
+    const lead = (await write({ lead: { name: "Zoé Martin", email: "zoe@home.example" }, by: "human" })).person;
+    const out = await write({ person: lead, facts: { phone: "+33612345678", role: "CTO" }, done: { channel: "call", outcome: "talked", note: "Talked" }, by: "human" });
+    assert.equal(out.person, await key("shop:a1"));
+    const [p] = (await loadPeople(store, NOW)).facts;
+    assert.equal(p!.identity.role, "CTO");
+    assert.equal(p!.touches.length, 1);
+  });
+});
+
+describe("somebody who wrote to us on GitHub", () => {
+  const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
+  const wrote = (days: number): LogArgs => ({ lead: { id: "github:nora-quill", name: "nora-quill" }, signal: { source: "github", kind: "wrote_to_us", at: ago(days) } });
+
+  it("is owed an answer 24 days later: a hand-raise on the short list, under their login", async () => {
+    const { store, write } = await book([]);
+    await write(wrote(24));
+    const [row] = (await readBook(store, cfg, NOW)).pipeline.rows;
+    assert.deepEqual([row!.priority, row!.playId, row!.focus], ["P1", "hand_raise", "new"]);
+    assert.match(row!.why, /^Wrote to us on /);
+    assert.equal(row!.name, "nora-quill");
+  });
+
+  it("is not said to have answered an outreach nobody sent", async () => {
+    const { store, write } = await book([]);
+    await write(wrote(2));
+    assert.equal((await readBook(store, cfg, NOW)).pipeline.rows[0]!.playId, "hand_raise");
+  });
+
+  it("who did answer one still is", async () => {
+    const { store, write } = await book([]);
+    const { person } = await write({ lead: { id: "github:nora-quill", name: "nora-quill" }, signal: { source: "github", kind: "we_reached_out", at: ago(9) } });
+    await write({ person, signal: { source: "github", kind: "wrote_to_us", at: ago(2) } });
+    assert.equal((await readBook(store, cfg, NOW)).pipeline.rows[0]!.playId, "cold_reply");
+  });
+
+  it("is added once", async () => {
+    const { write } = await book([]);
+    assert.equal((await write(wrote(24))).added, true);
+    assert.equal((await write(wrote(24))).added, undefined);
+  });
+});
+
 describe("what was done", () => {
   it("a line logged with no words takes them when the same outside event is read with them", async () => {
     const { store, write, key } = await book();
@@ -851,9 +927,8 @@ describe("who decides and what was quoted", () => {
     const { write, store, key } = await book();
     const person = await key("shop:a1");
     assert.equal((await write({ person, facts: { decider: { name: "Ann Boss", role: "CEO" }, source: "x" } })).error, "decider", "a decider goes with a stance");
-    // A field the schema does not hold is left out by the tool's parse: the refusal names the fields it keeps.
-    const parsed = z.object(logInput).parse({ person, facts: { title: "CEO" } }) as LogArgs;
-    const unkept = (await write(parsed)) as { error: string; fix: { facts: string[] } };
+    // `facts` with nothing it keeps: the refusal names the fields it does.
+    const unkept = (await write({ person, facts: { source: "x" } })) as { error: string; fix: { facts: string[] } };
     assert.equal(unkept.error, "nothing");
     assert.ok(unkept.fix.facts.includes("role") && !unkept.fix.facts.includes("source"), "the fields `facts` keeps, in `fix`");
     assert.equal((await write({ person, offer: { name: "small", amount: 400, currency: "CHF", forObjections: ["price"] } })).error, "offer", "an offer says its floor");

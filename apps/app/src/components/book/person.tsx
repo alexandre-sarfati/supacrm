@@ -86,7 +86,7 @@ function Story({ rows, day }: { rows: Row[]; day: (iso: string) => string }) {
           <li key={`${l.at}-${i}`} data-way={markOfLine(l)} data-from={l.from} data-said={l.said ? "" : undefined}>
             <span className="story-tile">
               <Tile way={markOfLine(l)} size={24} />
-              {Dir && <span className="story-dir" title={l.from === "them" ? "From them" : "From you"}><Dir aria-hidden="true" /></span>}
+              {Dir && <span className="story-dir" title={l.from === "them" ? "From them" : "From your side"}><Dir aria-hidden="true" /></span>}
             </span>
             {hasMore(l) ? (
               <details className="story-line">
@@ -280,7 +280,7 @@ function Panel({ p, me }: { p: PersonView; me: string | null }) {
           <b>{p.turn.step}</b>
           <span>{p.turn.why}</span>
           {p.turn.said.words && <p>{p.header.name.split(" ")[0]} wrote: <q>{p.turn.said.words}</q></p>}
-          {p.turn.ours?.words && <p>You answered: <q>{p.turn.ours.words}</q></p>}
+          {p.turn.ours?.words && <p>{p.turn.ours.who} answered: <q>{p.turn.ours.words}</q></p>}
         </div>
       )}
       {step && <div className="today-turn"><b>{step}</b></div>}

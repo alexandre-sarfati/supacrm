@@ -7,7 +7,7 @@ A reply or an interest in a lemlist campaign, on the person the book already hol
 1. In the app, open **Channels** and press **Connect** beside lemlist (or ask your assistant: "connect the lemlist channel"). Copy the channel's address: `https://<your app>/in/<workspace>/any/lemlist?key=<the channel's key>`.
 2. Take your API key in lemlist: Settings, then Integrations.
 3. Create the webhook: POST https://api.lemlist.com/api/hooks, basic auth with an empty login and the API key as the password, body {"targetUrl": "the channel's address"}.
-4. With no `type` in the body, every campaign event is sent; the mapping keeps the replies and the interests.
+4. With no `type` in the body, every campaign event is sent; the mapping keeps the replies (email, LinkedIn, WhatsApp, SMS) and the interests.
 
 ## What is read
 
@@ -44,6 +44,34 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
     },
     "linkedinInterested": {
       "channel": "linkedin",
+      "outcome": "replied",
+      "says": "Marked interested in lemlist",
+      "signal": "cold_interested"
+    },
+    "whatsappReplied": {
+      "channel": "whatsapp",
+      "outcome": "replied",
+      "says": "Replied on WhatsApp (lemlist)"
+    },
+    "smsReplied": {
+      "channel": "chat",
+      "outcome": "replied",
+      "says": "Replied by SMS (lemlist)"
+    },
+    "aircallInterested": {
+      "channel": "event",
+      "outcome": "replied",
+      "says": "Marked interested in lemlist",
+      "signal": "cold_interested"
+    },
+    "manualInterested": {
+      "channel": "event",
+      "outcome": "replied",
+      "says": "Marked interested in lemlist",
+      "signal": "cold_interested"
+    },
+    "apiInterested": {
+      "channel": "event",
       "outcome": "replied",
       "says": "Marked interested in lemlist",
       "signal": "cold_interested"

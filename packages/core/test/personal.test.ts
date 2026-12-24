@@ -40,7 +40,7 @@ async function friend(store: Store) {
 
 describe("a conversation a member says is personal", () => {
   it("is his word alone, with a person, alone in its call", async () => {
-    const store = await testStore();
+    const store = (await testStore()).as("nora");
     const leo = await friend(store);
     assert.equal((await write(store, { person: leo, personal: { channel: "all" } })).error, "human_only", "an assistant's own idea is refused");
     assert.equal((await write(store, { person: leo, personal: { channel: "all" }, by: "human", done: { channel: "call", outcome: "talked" } })).error, "personal_alone");
@@ -49,7 +49,7 @@ describe("a conversation a member says is personal", () => {
   });
 
   it("the whole person: the story and the reminder go, nothing is deleted, he leaves the to-do and the board, and the answer says who decided", async () => {
-    const store = await testStore();
+    const store = (await testStore()).as("nora");
     const leo = await friend(store);
     const omar = (await write(store, { lead: { name: "Omar Haddad", email: "omar@finch.test" }, next: { channel: "email", due: "2026-12-08", what: "Email Omar the price." } })).person!;
     assert.deepEqual((await todo(store)).sort(), [leo, omar].sort());
@@ -75,7 +75,7 @@ describe("a conversation a member says is personal", () => {
   });
 
   it("the readers' writes are dropped from then on, and an assistant plans and briefs nothing", async () => {
-    const store = await testStore();
+    const store = (await testStore()).as("nora");
     const leo = await friend(store);
     await write(store, { person: leo, personal: { channel: "all" }, by: "human" });
     const later = new Date("2026-12-08T11:00:00Z");
@@ -89,7 +89,7 @@ describe("a conversation a member says is personal", () => {
   });
 
   it("one channel only: its lines go, the business channel stays and keeps them on the to-do; taken back, it is read again", async () => {
-    const store = await testStore();
+    const store = (await testStore()).as("nora");
     const leo = await friend(store);
     const said = await write(store, { person: leo, personal: { channel: "whatsapp" }, by: "human" });
     assert.equal(said.linesTakenOut, 3, "two chat lines and the reminder planned on the chat");

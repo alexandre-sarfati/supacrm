@@ -39,15 +39,18 @@ Postgres, a generated `SECRETS_KEY`, empty until you make a workspace in the ser
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alexandre-sarfati/supacrm)
 
-**Your own workspace instead of the demo:** give the image a key and it opens empty, yours, with nothing to type in a
-shell. This is what an app store's template sets:
+**Your own workspace instead of the demo:** give the image a key and it opens empty, yours. From the cloned folder:
 
 ```bash
-export OWNER_KEY="bk_$(openssl rand -hex 20)" SECRETS_KEY="$(openssl rand -hex 32)"; echo "$OWNER_KEY   $SECRETS_KEY"   # keep both
+printf 'OWNER_KEY=bk_%s\nSECRETS_KEY=%s\n' "$(openssl rand -hex 20)" "$(openssl rand -hex 32)" >> .env
 docker compose up -d --wait
+grep OWNER_KEY .env   # your key
 ```
 
-Open `/login` and type `OWNER_KEY`. Optional: `TEAM_NAME`, `OWNER_NAME`, `OWNER_EMAIL`, and `SYNC_MINUTES` (15: how often
+Compose reads `.env` at every later start, so the same two values stay: keep the file. Open
+`http://localhost:3405/login` and type the key; your assistant takes it too, on `http://localhost:3405/mcp`
+([connect](connect.md)). The demo, if you ran it first, stays beside it in the same database. An app store's template
+sets the same two variables. Optional: `TEAM_NAME`, `OWNER_NAME`, `OWNER_EMAIL`, and `SYNC_MINUTES` (15: how often
 connected sources are read).
 
 ## Self-host in a minute

@@ -12,7 +12,7 @@ import { nameOf, ownerKeyOf, ownerView, shownOf } from "./board.ts";
 import type { OwnerView } from "./board.ts";
 import { doneOf, doorsOf, lastOf, subOf, toolOf } from "./book.ts";
 import type { LastView } from "./book.ts";
-import { saidByThem, withoutIds } from "./words.ts";
+import { saidByThem, withoutIds, usOf } from "./words.ts";
 
 /** The lines a page draws at first, and how many more each "Show more" adds. */
 export const ACTIVITY_PAGE = 100;
@@ -78,6 +78,6 @@ async function activityViewOf(store: Store, cfg: Config, asked: ActivityQuery, n
     q,
     ways: [...count].map(([way, c]) => ({ way, count: c })).sort((a, b) => b.count - a.count || a.way.localeCompare(b.way)),
     members: cfg.owners.flatMap((o) => { const count = all.filter((l) => l.owner?.key === o.key).length; return count ? [{ ...ownerView(cfg.owners, o.key)!, count }] : []; }),
-    lines: found.slice(0, q.shown).map((l): ActivityLine => ({ ...lastOf(l.line, l.id, doors), said: l.said, ...l.who, owner: l.owner })),
+    lines: found.slice(0, q.shown).map((l): ActivityLine => ({ ...lastOf(l.line, l.id, doors, usOf(cfg, store.viewer, l.line.by)), said: l.said, ...l.who, owner: l.owner })),
   };
 }

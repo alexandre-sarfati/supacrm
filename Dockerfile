@@ -4,7 +4,8 @@ FROM node:24-slim
 WORKDIR /app
 RUN npm install -g pnpm@10.33.0
 COPY . .
-RUN pnpm install --frozen-lockfile && pnpm build
+# The app and what it imports, not the site's or the edge worker's tools (a third of the image a first start downloads).
+RUN pnpm install --frozen-lockfile --filter . --filter 'app...' && pnpm build && rm -rf apps/app/.next/cache
 ENV NODE_ENV=production
 EXPOSE 3405
 CMD ["sh", "scripts/start.sh"]

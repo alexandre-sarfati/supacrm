@@ -23,7 +23,7 @@ import type { Mapping } from "../connectors/any.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { doorsOf, toolOf } from "./book.ts";
 import { STATE_WORDS, standingOf } from "./lists.ts";
-import { CHANNEL_WORDS, SIGN, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, cleanMail, withoutChannel, withoutIds } from "./words.ts";
+import { CHANNEL_WORDS, SIGN, agoWords, dayWords, deadlineWords, gistOf, isTheirs, lineWords, n, boardWords, saidByThem, usOf, voiceOf, placeName, reasonWords, signalWords, supportWords, vocabularyOf, waitedWords, cleanMail, withoutChannel, withoutIds } from "./words.ts";
 
 /** What a product's feed says of one account beyond its facts: dated lines for the timeline. `marks` are what happened to a line since ("clicked", when). */
 export type FeedDetail = { timeline?: { at: string; kind: "step" | "email"; title: string; marks?: { label: string; at: string }[] }[] };
@@ -68,7 +68,7 @@ export type PersonView = {
   header: { name: string; /** Their photo, when the book keeps one. */ avatar: string | null; sub: string | null; about: string[]; /** The best phone, E.164 (`contact`). */ phone: string | null; country: string | null; email: string | null; linkedinUrl: string | null; site: string | null };
   /** What a member said is personal with them (`book/people.ts`): the channels in words, or the whole person; who said so and when. Null when nothing is. */
   /** Whose turn it is and the one step (`view/today.ts`), with their words it answers; null when nobody owes a word. */
-  turn: { step: string; why: string; said: Said; /** What you answered, when they went quiet after it. */ ours: Said | null } | null;
+  turn: { step: string; why: string; said: Said; /** What was answered, and by whom, when they went quiet after it. */ ours: (Said & { who: string }) | null } | null;
   /** Their persona's card, when their row names one that has a card: what to know before writing to them. */
   persona: { name: string; line: string | null; asks: string | null } | null;
   /** A reply written and not sent (a list row's `draft`), while nothing of yours went out after what it answers. */
@@ -212,7 +212,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const vocab = vocabularyOf(cfg);
   const day = (d: Date) => dayWords(d, now, tz);
   const first = id.name?.trim().split(/\s+/)[0] || id.email?.split("@")[0] || "They";
-  const who = (owner: string) => ownerView(cfg.owners, owner)?.name.split(/\s+/)[0] ?? "a founder";
+  const who = (owner: string) => [...cfg.owners, ...(cfg.former ?? [])].find((o) => o.key === owner)?.name.split(/\s+/)[0] ?? "a founder";
   const assistant = (owner: string) => `${who(owner)}'s ${words.assistant ?? "assistant"}`;
 
   // A brief of an older shape is read as no brief, in the timeline too.
@@ -237,11 +237,11 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
     if (door) {
       const preset = presetOf(door.preset ?? door.name);
       const from = pushedFrom([door.mapping ? (JSON.parse(door.mapping) as Mapping) : null, preset?.mapping], t);
-      timeline.push({ at: t.at, kind: "touch", title: gist ?? lineWords(t), ...voiceOf(t, first, from), detail: `via ${preset?.vendor ?? door.name}`, tool: preset?.slug ?? door.name, ...(t.note && whole !== gist ? { note: t.note } : {}), channel: t.channel, from });
+      timeline.push({ at: t.at, kind: "touch", title: gist ?? lineWords(t), ...voiceOf(t, first, from, usOf(cfg, store.viewer, t.by)), detail: `via ${preset?.vendor ?? door.name}`, tool: preset?.slug ?? door.name, ...(t.note && whole !== gist ? { note: t.note } : {}), channel: t.channel, from });
       continue;
     }
     const tool = toolOf(t, doors);
-    const voice = voiceOf(t, first, theirs(t));
+    const voice = voiceOf(t, first, theirs(t), usOf(cfg, store.viewer, t.by));
     timeline.push({ at: t.at, kind: "touch", title: gist ? `${lineWords(t)}: ${gist}` : lineWords(t), ...voice, ...(sent ? { quote: gist, quoted: false } : {}), detail: `by ${who(t.by)}`, ...(tool ? { tool } : {}), ...(t.note && whole !== gist ? { note: t.note } : {}), channel: t.channel, from: theirs(t), said: saidByThem(t), ...(call ? { evidence: { recording: call.recording, transcript: call.transcript } } : {}) });
   }
   if (brief) timeline.push({ at: new Date(brief.at), kind: "brief", title: "Brief written", detail: `with ${assistant(brief.actor)}`, from: "us" });
@@ -299,7 +299,7 @@ async function personViewOf(store: Store, cfg: Config, ref: string, now: Date, p
   const from = boardSince(now).getTime();
   const column = open ? "support" : columnOf(book, { ...r, churnRisk: churn.get(key)?.reasons ?? null }, touches.filter((t) => t.at.getTime() >= from), history[0] ? new Date(history[0].at) : null, now);
   return {
-    turn: turn && { ...stepOf(turn), said: turn.their, ours: turn.kind === "quiet" ? turn.ours : null },
+    turn: turn && { ...stepOf(turn), said: turn.their, ours: turn.kind === "quiet" ? { ...turn.ours, who: usOf(cfg, store.viewer, turn.ours.owner) } : null },
     persona: card ? { name: card.name, line: cardData!.line ?? cardData!.who ?? cardData!.situation ?? null, asks: cardData!.first_line ?? cardData!.angle ?? null } : null,
     key,
     draft: draftOf(lists.map((l) => l.row), touches),

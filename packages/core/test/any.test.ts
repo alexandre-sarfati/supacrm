@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { createWorkspace, setSecret, Store, updateWorkspace } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import { askChannels, doorKey, doorsSecret, isMachineSender, logSource, vendorSecretName } from "../src/book/any.ts";
 import { eventsOf, mapEvent, mappingOf, read } from "../src/connectors/any.ts";
-import { PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
+import { followPreset, PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
+import { EARLIER } from "../src/connectors/presets/earlier.ts";
 import { handle } from "../src/http/app.ts";
 import { channelsScreen } from "../src/http/channels.ts";
 import { sessionCookie } from "../src/http/session.ts";
@@ -130,6 +131,29 @@ describe("calls", () => {
     assert.equal((await lines()).length, 1);
   });
 
+  it("two calls whose ids differ past a number's precision are two calls", async () => {
+    const { store, cfg, post, lines } = await book();
+    await logSource(store, cfg, { channel: "ringover" }, undefined, "alexandre", NOW);
+    const sample = JSON.stringify(presetOf("ringover")!.sample);
+    for (const [i, id] of ["1234567890987654321", "1234567890987654322"].entries()) {
+      const answer = (await (await post("ringover", sample.replace(/"call_id":\d+/, `"call_id":${id}`).replace(/"start_time":\d+/, `"start_time":${1796638500 + 60 * i}`))).json()) as { events: { externalId: string; duplicate?: true }[] };
+      assert.deepEqual([answer.events[0]!.externalId, answer.events[0]!.duplicate], [id, undefined]);
+    }
+    assert.equal((await lines()).length, 2);
+  });
+
+  it("a call nobody answered is no answer, not a conversation", () => {
+    const read = (slug: string, event: unknown) => {
+      const { line } = mapEvent(event, presetOf(slug)!.mapping, slug);
+      return line && [line.outcome, line.from];
+    };
+    const aircall = (direction: string, answered_at: number | null) => ({ event: "call.ended", data: { id: 1, direction, status: "done", answered_at, raw_digits: "+1 415 555 0134" } });
+    assert.deepEqual(read("aircall", aircall("inbound", 1796638505)), ["talked", "them"]);
+    assert.deepEqual(read("aircall", aircall("inbound", null)), ["no_answer", "them"]);
+    assert.deepEqual(read("aircall", aircall("outbound", null)), ["no_answer", "us"]);
+    assert.deepEqual(read("ringover", { event: "missed", data: { call_id: 1, direction: "inbound", from_number: "14155550134" } }), ["no_answer", "them"]);
+  });
+
   it("a number with `(0)` lands; one with no country code waits, and adds nobody", async () => {
     const { store, cfg, post } = await book();
     await store.saveLead({ source: "founder", sourceId: "chloe@atelier-onze.example", email: "chloe@atelier-onze.example", phone: "+33199001142" }, NOW.toISOString());
@@ -142,6 +166,46 @@ describe("calls", () => {
     assert.deepEqual([national.status, national.person], ["stranger", null]);
     assert.match(national.why!, /no country code/);
     assert.deepEqual(await store.whoHolds("+0199001142"), []);
+  });
+});
+
+describe("whose act it was, and whose words", () => {
+  const read = (slug: string, event: unknown) => mapEvent(event, presetOf(slug)!.mapping, slug);
+
+  it("a Calendly cancellation by the host is ours, with its reason and its time", () => {
+    const sample = presetOf("calendly")!.sample as { payload: object };
+    const cancel = (canceler_type: string) => read("calendly", { ...sample, event: "invitee.canceled", payload: { ...sample.payload, status: "canceled", cancellation: { canceler_type, reason: null, created_at: "2026-12-08T09:00:00Z" } } });
+    const host = cancel("host");
+    assert.deepEqual([host.line?.outcome, host.line?.from, host.at], ["sent", "us", "2026-12-08T09:00:00.000Z"]);
+    assert.ok(!host.line!.note.includes('"'), "the answer they gave when booking is not what was said at the cancellation");
+    assert.equal(cancel("invitee").line?.outcome, "replied");
+  });
+
+  it("a reply in a conversation a teammate opened in Intercom is the customer's", () => {
+    const admin = { type: "admin", id: "1", email: "sam@acme-test.example" };
+    const customer = { type: "user", id: "u1", email: MAYA.email };
+    const m = read("intercom", { topic: "conversation.user.replied", id: "n1", data: { item: { source: { author: admin, body: "Hello from us" }, conversation_parts: { conversation_parts: [{ author: customer, body: null }] } } } });
+    assert.deepEqual([m.email, m.handle], [MAYA.email, "u1"]);
+    assert.ok(!m.line!.note.includes("Hello from us"));
+  });
+
+  it("a contact card sent to the Telegram bot names its sender only when it is their own", () => {
+    const shared = (user_id?: number) => read("telegram", { update_id: 1, message: { from: { id: 7 }, contact: { phone_number: "+14155550134", ...(user_id ? { user_id } : {}) } } }).phone;
+    assert.deepEqual([shared(7), shared(8), shared()], ["+14155550134", null, null]);
+  });
+
+  it("a Stripe checkout is a payment only once paid", () => {
+    const signal = (type: string, payment_status: string) => read("stripe-checkout", { id: "evt_1", type, data: { object: { payment_status } } }).line?.signal;
+    assert.equal(signal("checkout.session.completed", "paid"), "payment");
+    assert.equal(signal("checkout.session.completed", "unpaid"), undefined);
+    assert.equal(signal("checkout.session.completed", "no_payment_required"), undefined);
+    assert.equal(signal("checkout.session.async_payment_succeeded", "paid"), "payment");
+  });
+
+  it("every message they write on LinkedIn has its words", () => {
+    const sample = presetOf("bereach")!.sample as { data: object };
+    const m = read("bereach", { ...sample, id: "evt_9", type: "message.received", data: { ...sample.data, repliedAt: undefined, receivedAt: "2026-12-07T11:00:00.000Z", text: "Thursday works" } });
+    assert.deepEqual([m.at, m.line?.outcome, m.line?.note], ["2026-12-07T11:00:00.000Z", "replied", 'Wrote to you on LinkedIn: "Thursday works"']);
   });
 });
 
@@ -159,6 +223,74 @@ describe("a tool that serves several accounts of ours", () => {
     assert.equal(owners["bereach:e1"], member, JSON.stringify(owners));
     assert.notEqual(owners["bereach:e2"], member, "the account not named is not theirs");
     assert.ok("bereach:e2" in owners, JSON.stringify(owners));
+  });
+});
+
+describe("a channel connected before its ready mapping changed", () => {
+  type Answer = { events: { status: string }[] };
+  type Channels = { channels: { channel: string; mapping: unknown; note?: string }[] };
+  const before = (slug: string) => EARLIER[slug]!.at(-1)!;
+
+  it("unedited, it is read as today's, and says the event to tick until one arrives; what is saved stays", async () => {
+    const { store, cfg, post, lines } = await book();
+    await store.saveDoor({ name: "ringover", preset: "ringover", mapping: before("ringover") }, "alexandre", NOW.toISOString());
+    const channel = async () => ((await askChannels(store, cfg, NOW)) as unknown as Channels).channels[0]!;
+    assert.deepEqual((await channel()).mapping, presetOf("ringover")!.mapping);
+    assert.match((await channel()).note!, /call\.missed/);
+    const sample = presetOf("ringover")!.sample as { data: object };
+    assert.equal(((await (await post("ringover", { ...sample, event: "missed" })).json()) as Answer).events[0]!.status, "landed");
+    assert.deepEqual((await lines()).map((t) => t.outcome), ["no_answer"]);
+    assert.equal((await channel()).note, undefined);
+    assert.deepEqual(JSON.parse((await store.door("ringover"))!.mapping!), before("ringover"));
+  });
+
+  it("every earlier release of every preset is read as today's", () => {
+    for (const [slug, releases] of Object.entries(EARLIER)) for (const release of releases) assert.deepEqual(followPreset(release, slug, slug)?.mapping, presetOf(slug)!.mapping, slug);
+  });
+
+  it("settings added beside a release are kept on today's, whatever the channel is named", () => {
+    const own = { channel: "linkedin", outcome: "replied", says: "Reacted to your post" } as const;
+    const saved = { ...before("bereach"), owners: { acc_1: "sam" }, lines: { ...before("bereach").lines, "post.reacted": own } };
+    const today = presetOf("bereach")!.mapping;
+    const want = { ...today, owners: { acc_1: "sam" }, lines: { ...today.lines, "post.reacted": own } };
+    assert.deepEqual(followPreset(saved, null, "bereach")?.mapping, want);
+    assert.deepEqual(followPreset(saved, null, "li-sam")?.mapping, want);
+  });
+
+  it("an edited mapping is read as saved, and says which changes it does not have", async () => {
+    const { store, cfg } = await book();
+    const old = before("aircall");
+    const saved = { ...old, lines: { ...old.lines, "call.ended inbound": { ...old.lines!["call.ended inbound"]!, says: "Rang us" } } };
+    await logSource(store, cfg, { channel: "aircall", mapping: saved }, undefined, "alexandre", NOW);
+    const [channel] = ((await askChannels(store, cfg, NOW)) as unknown as Channels).channels;
+    assert.deepEqual(channel!.mapping, saved);
+    assert.match(channel!.note!, /`kind`.*`lines\.call\.ended inbound done`.*docs\/channels\/aircall\.md/);
+  });
+
+  it("a setting taken out of today's mapping is not put back", () => {
+    const { whatsappReplied: _, ...lines } = presetOf("lemlist")!.mapping.lines!;
+    const saved = { ...presetOf("lemlist")!.mapping, lines };
+    assert.deepEqual(followPreset(saved, null, "lemlist")?.mapping, saved);
+  });
+
+  it("a kind of one's own keeps the release it was written for, where `kind` reads otherwise since", () => {
+    const old = before("aircall");
+    const saved = { ...old, lines: { ...old.lines, "call.tagged inbound": { channel: "call", outcome: "replied", says: "Tagged" } as const } };
+    const got = followPreset(saved, null, "aircall")!;
+    assert.deepEqual(got.mapping, saved);
+    assert.ok(got.behind.includes("kind"));
+  });
+
+  it("a mapping of no preset is left alone", () => {
+    const saved = { email: "a.email", at: "a.at" };
+    assert.equal(followPreset(saved, null, "my-backend"), null);
+    assert.deepEqual(followPreset(saved, null, "calendly"), { preset: presetOf("calendly"), mapping: saved, earlier: false, behind: [] });
+  });
+
+  // A preset's mapping that changes without the old one kept in `presets/earlier.ts` strands every channel that holds it.
+  it("today's mappings are the ones `earlier.ts` was last written against", () => {
+    const now = createHash("sha256").update(JSON.stringify(PRESETS.map((p) => [p.slug, p.mapping]))).digest("hex").slice(0, 16);
+    assert.equal(now, "d4a5b8fab6517493", "A preset's mapping changed: add the one it replaces to presets/earlier.ts, then write the new hash here.");
   });
 });
 
@@ -331,5 +463,42 @@ describe("a CRM's export file", () => {
     const apollo = first(`First Name,Last Name,Title,Company Name,Email,Work Direct Phone,Person Linkedin Url,Apollo Contact Id\nMaya,Okafor,Head of Sales,Northwind Labs,${MAYA.email},${MAYA.phone},${MAYA.linkedinUrl},a1`);
     assert.deepEqual([apollo.from, apollo.rows[0]], ["Apollo", { ...want, linkedinUrl: MAYA.linkedinUrl }]);
     assert.equal(first(`name,email\nMaya Okafor,${MAYA.email}`).from, undefined);
+  });
+});
+
+describe("the key of a door", () => {
+  it("is one key, when the first two needs of it come at the same moment", async () => {
+    const { d, id } = await book();
+    const made = await Promise.all([0, 1, 2, 3].map(() => doorsSecret(d, id, true)));
+    assert.equal(new Set(made).size, 1);
+  });
+});
+
+describe("a write that fails", () => {
+  const preset = PRESETS.find((p) => mapEvent(p.sample, p.mapping, p.slug).email === MAYA.email)!;
+
+  it("leaves no receipt: the tool's retry is taken, and counts once", async () => {
+    const { post, lines } = await book();
+    mock.method(Store.prototype, "appendTouch", () => Promise.reject(new Error("the write broke")), { times: 1 });
+    const first = await post(preset.slug, preset.sample).then((r) => r.status, () => 500);
+    mock.restoreAll();
+    assert.notEqual(first, 200);
+    assert.equal((await lines()).length, 0);
+    assert.equal((await post(preset.slug, preset.sample)).status, 200);
+    assert.equal((await lines()).length, 1);
+    assert.equal((await post(preset.slug, preset.sample)).status, 200);
+    assert.equal((await lines()).length, 1);
+  });
+
+  it("the same event twice at the same moment is one line, also when the first of the two breaks", async () => {
+    const { post, lines, store } = await book();
+    mock.method(Store.prototype, "appendTouch", () => Promise.reject(new Error("the write broke")), { times: 1 });
+    const both = await Promise.all([0, 1].map(() => post(preset.slug, preset.sample).then((r) => r.status, () => 500)));
+    mock.restoreAll();
+    assert.equal(both.filter((s) => s === 200).length, 1, "one broke, the other was taken");
+    assert.equal((await lines()).length, 1);
+    await Promise.all([0, 1].map(() => post(preset.slug, preset.sample)));
+    assert.equal((await lines()).length, 1);
+    assert.equal((await store.inbox(preset.slug, 10)).length, 1);
   });
 });

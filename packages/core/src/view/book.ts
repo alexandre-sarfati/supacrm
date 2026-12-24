@@ -13,12 +13,13 @@ import type { BoardColumn, Channel, Touch } from "@gtmsync/rules";
 import { among, cardsOf, companyOf, nameOf, nextView, ownerKeyOf, ownerView, shownOf } from "./board.ts";
 import type { NextView, OwnerView } from "./board.ts";
 import { presetOf } from "../connectors/presets.ts";
-import { gistOf, isTheirs, lineWords, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
+import { gistOf, isTheirs, lineWords, usOf, vocabularyOf, voiceOf, withoutIds } from "./words.ts";
 
 /** One line as a page says it: who did what, the words, through which tool, and who spoke. */
-export function lastOf(t: Touch, id: { name: string | null; email: string | null }, doors: ReadonlyMap<string, { preset: string | null }>): LastView {
+export function lastOf(t: Touch, id: { name: string | null; email: string | null }, doors: ReadonlyMap<string, { preset: string | null }>, us: string): LastView {
   const theirs = isTheirs(t);
-  return { at: t.at.toISOString(), words: gistOf(t.note) ?? lineWords(t), ...voiceOf(t, id.name?.trim().split(/\s+/)[0] || id.email?.split("@")[0] || "They", theirs ? "them" : "us"), channel: t.channel, tool: toolOf(t, doors), theirs };
+  const first = id.name?.trim().split(/\s+/)[0] || id.email?.split("@")[0] || "They";
+  return { at: t.at.toISOString(), words: gistOf(t.note) ?? lineWords(t), ...voiceOf(t, first, theirs ? "them" : "us", us), who: theirs ? first : us, channel: t.channel, tool: toolOf(t, doors), theirs };
 }
 
 type People = Book["people"];
@@ -46,7 +47,7 @@ export function toolOf(t: Pick<Touch, "collected" | "externalId">, doors: Readon
 }
 
 /** The last thing that happened: in words, through what, and whether they spoke (`theirs`) or we did. */
-export type LastView = { at: string; words: string; /** In the page's voice (`voiceOf`): "Maya wrote on WhatsApp". */ act: string; /** What was said, word for word, or the fact the line records. */ quote: string | null; /** Somebody's own words, not a fact. */ quoted: boolean; channel: Channel; tool: string | null; theirs: boolean };
+export type LastView = { at: string; words: string; /** Who spoke: their first name, or `usOf` for ours. */ who: string; /** In the page's voice (`voiceOf`): "Maya wrote on WhatsApp". */ act: string; /** What was said, word for word, or the fact the line records. */ quote: string | null; /** Somebody's own words, not a fact. */ quoted: boolean; channel: Channel; tool: string | null; theirs: boolean };
 export type BookRow = {
   key: string;
   name: string;
@@ -174,7 +175,7 @@ async function heldOf(store: Store, cfg: Config, now: Date, only?: ReadonlySet<s
       who: { name, company: companyOf(id), email: id.email },
     };
   });
-  return { held, words, rowOf: ({ t: _t, top, id, who: _w, ...row }: Held): BookRow => ({ ...row, last: top ? lastOf(top, id, doors) : null }) };
+  return { held, words, rowOf: ({ t: _t, top, id, who: _w, ...row }: Held): BookRow => ({ ...row, last: top ? lastOf(top, id, doors, usOf(cfg, store.viewer, top.by)) : null }) };
 }
 
 /** The view as a page reads it: no tool's own id in any text. */

@@ -6,7 +6,9 @@
  *
  * A PATH is written as the payload is: `data.customer.email`, `answers[0].text`, `fields[type=INPUT_EMAIL].value`
  * (the first item of a list whose `type` is that; on an object, a condition: `data[direction=inbound].from_number`),
- * `items[].email` (the first item that has one). ` | ` tries the
+ * `items[].email` (the first item that has one). In a condition, `null` fits a value that is null or absent
+ * (`data[answered_at=null].status`) and `@path` is the value at that path of the whole event
+ * (`message.contact[user_id=@message.from.id].phone_number`). ` | ` tries the
  * next path when one finds nothing; ` + ` joins pieces with a space; `"words"` is said as written:
  * `data.first_name + data.last_name`, `"Call" + data.direction`.
  *
@@ -99,18 +101,19 @@ function stepsOf(path: string): Step[] | null {
   return steps;
 }
 
-function walk(value: unknown, steps: Step[], i = 0): unknown {
+function walk(value: unknown, steps: Step[], root: unknown, i = 0): unknown {
   if (i === steps.length) return value;
   if (value === null || value === undefined) return undefined;
   const step = steps[i]!;
-  if ("key" in step) return typeof value === "object" && !Array.isArray(value) ? walk((value as Record<string, unknown>)[step.key], steps, i + 1) : undefined;
-  const fits = (item: unknown, where: [string, string]) => scalar(walk(item, stepsOf(where[0]) ?? [])) === where[1];
+  if ("key" in step) return typeof value === "object" && !Array.isArray(value) ? walk((value as Record<string, unknown>)[step.key], steps, root, i + 1) : undefined;
+  const fits = (item: unknown, [key, want]: [string, string]) =>
+    (scalar(walk(item, stepsOf(key) ?? [], root)) ?? "null") === (want.startsWith("@") ? scalar(walk(root, stepsOf(want.slice(1)) ?? [], root)) : want);
   // On an object, `[k=v]` is a condition: the object itself when it fits (`data[direction=inbound].from_number`).
-  if (!Array.isArray(value)) return "where" in step && typeof value === "object" && fits(value, step.where) ? walk(value, steps, i + 1) : undefined;
-  if ("index" in step) return walk(value[step.index], steps, i + 1);
+  if (!Array.isArray(value)) return "where" in step && typeof value === "object" && fits(value, step.where) ? walk(value, steps, root, i + 1) : undefined;
+  if ("index" in step) return walk(value[step.index], steps, root, i + 1);
   for (const item of value) {
     if ("where" in step && !fits(item, step.where)) continue;
-    const found = walk(item, steps, i + 1);
+    const found = walk(item, steps, root, i + 1);
     if (found !== undefined && found !== null && found !== "") return found;
   }
   return undefined;
@@ -121,7 +124,17 @@ export function at(payload: unknown, path: string): unknown {
   const p = path.trim();
   if (p === ".") return payload;
   const steps = stepsOf(p);
-  return steps ? walk(payload, steps) : undefined;
+  return steps ? walk(payload, steps, payload) : undefined;
+}
+
+/**
+ * A request's JSON, with an integer too big for a number kept as its digits (Ringover's `call_id` is a uint64): read
+ * as a number, two different ids would be one and the second event dropped as a repeat.
+ */
+export function parseJson(text: string): unknown {
+  // The text is rewritten, never a reviver's `context.source`: Next replaces `JSON.parse` and drops it. A string is
+  // matched whole, so digits inside one are left alone.
+  return JSON.parse(/\d{16}/.test(text) ? text.replace(/"(?:[^"\\]|\\.)*"|(?<![\w.+-])-?\d{16,}(?![\d.eE])/g, (m) => (m[0] === '"' || Number.isSafeInteger(Number(m)) ? m : `"${m}"`)) : text);
 }
 
 /** What a path expression says of a payload, as one line of text; null for nothing. */

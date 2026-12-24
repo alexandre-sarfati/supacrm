@@ -63,9 +63,11 @@ function usageLine(book: Rulebook, f: PersonFacts): string {
   return step ? counted(step.line, metric(f.usage, step.metric)) : book.usage.nothing;
 }
 
-function playOfSignal(book: Rulebook, kind: string, f: PersonFacts, stage: Stage, now: Date): string {
-  const def = signalDef(book, kind);
-  if (stage === "cold" && (def.spoke || def.play === "cold_reply")) return "cold_reply";
+function playOfSignal(book: Rulebook, s: Signal, f: PersonFacts, stage: Stage, now: Date): string {
+  const def = signalDef(book, s.kind);
+  // "Answered our outreach" only when there was one: somebody who wrote first is a hand-raise.
+  const written = () => f.touches.some((t) => t.outcome === "sent" && t.at < s.at) || f.signals.some((x) => signalDef(book, x.kind).role === "reached_out" && x.at < s.at);
+  if (stage === "cold" && (def.play === "cold_reply" || (def.spoke && written()))) return "cold_reply";
   if (def.spoke) return "hand_raise";
   if (def.role === "paywall") return stage === "churned" ? "win_back" : (def.play ?? "hand_raise");
   if (def.play) return def.play;
@@ -103,7 +105,7 @@ function handRaise(book: Rulebook, f: PersonFacts, r: Read, lead: Signal, now: D
   else if (fit === "A") priority = strong ? (age <= A_STRONG_P1_DAYS ? "P1" : "P2") : age <= (r.stage === "cold" ? A_COLD_WEAK_P2_DAYS : A_WEAK_P2_DAYS) ? "P2" : "P3";
   else if (fit === "B" && strong) priority = age <= B_STRONG_P1_DAYS ? "P1" : age <= B_STRONG_P2_DAYS ? "P2" : "P3";
   const why = signalLine(book, f, lead, r.stage, now) + (heavy ? `; fit C but ${usageLine(book, f)}` : "");
-  return { priority, playId: playOfSignal(book, lead.kind, f, r.stage, now), deadline: null, why };
+  return { priority, playId: playOfSignal(book, lead, f, r.stage, now), deadline: null, why };
 }
 
 /** An answer keeps a cold conversation open this long (the short list's own window, `focusOf`). */
@@ -132,6 +134,9 @@ function decide(book: Rulebook, f: PersonFacts, r: Read, now: Date): Call {
 
   if (r.stage === "cold") {
     if (r.lead) return handRaise(book, f, r, r.lead, now);
+    // Their own words, past the days of a hand-raise: still owed an answer while nothing was done since.
+    const said = f.signals.find((s) => spoke(s) && daysAgo(s.at, now) <= ANSWER_OPEN_DAYS);
+    if (said && !f.touches.some((t) => t.outcome !== "planned" && t.at > said.at)) return handRaise(book, f, r, said, now);
     // A conversation a founder opened: nothing is due from the rules, the planned next action carries it. Their answer since ends it.
     const reached = f.signals.find((s) => roleOf(s) === "reached_out");
     if (reached && !f.signals.some((s) => spoke(s) && s.at > reached.at)) {
@@ -142,8 +147,9 @@ function decide(book: Rulebook, f: PersonFacts, r: Read, now: Date): Call {
     // rules (P3), and the short list keeps it as talking for its 30 days (`focusOf`).
     const heard = f.touches.find((t) => t.outcome !== "planned" && t.outcome !== "skipped" && t.outcome !== "no_answer" && t.outcome !== "sent" && t.outcome !== "proposed");
     if (heard && (heard.outcome === "replied" || heard.outcome === "talked" || heard.outcome === "booked") && daysAgo(heard.at, now) <= ANSWER_OPEN_DAYS) {
-      return none("P3", `${heard.outcome === "replied" ? "They answered" : heard.outcome === "talked" ? "You talked" : "A call was booked"} on ${day(heard.at)}`);
+      return none("P3", `${heard.outcome === "replied" ? "They answered" : heard.outcome === "talked" ? "Talked" : "A call was booked"} on ${day(heard.at)}`);
     }
+    if (said) return none("P3", signalLine(book, f, said, r.stage, now));
     return none("parked", r.fit === "C" ? `Cold, fit C (${r.fitWhy[0]}), no signal` : "Cold, no signal yet");
   }
 

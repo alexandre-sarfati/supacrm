@@ -384,19 +384,21 @@ async function apply(item, d, book = crm) {
 	const point = { kind, value: item.handle, source: item.door ?? channelOf(item), seenAt, externalId: read?.ref ?? `${channelOf(item)}:${item.handle}`, detail: `reconcile, ${proof}${d.why}`.slice(0, 300) };
 	// sameAs: another handle of somebody decided under a first handle: written to whoever that one became.
 	const person = d.sameAs ? d.sameAsPerson : d.person;
+	// The model wrote `lead`: only what the prompt asks of it goes to the book, which refuses a name it does not know.
+	const said = Object.fromEntries(["name", "company", "email", "country"].map(k => [k, d.lead?.[k]]).filter(([, v]) => v));
 	// A tool's own id of them is no email, phone or profile: it is said theirs on its channel, and what waited there lands.
 	if (item.tool) {
 		const theirs = who => book.log({ person: who, source: { channel: item.door, handle: item.tool } });
 		if (d.decision === "attach" || d.sameAs) return theirs(person);
 		if (d.decision !== "create") return;
-		const made = await book.log({ lead: { ...Object.fromEntries(Object.entries(d.lead ?? {}).filter(([, v]) => v)), id: item.handle }, signal: { source: "founder", kind: "wrote_to_us", at: seenAt, detail: d.why.slice(0, 200), externalId: `reconcile:${item.handle}` } });
+		const made = await book.log({ lead: { ...said, id: item.handle }, signal: { source: "founder", kind: "wrote_to_us", at: seenAt, detail: d.why.slice(0, 200), externalId: `reconcile:${item.handle}` } });
 		if (made?.ok === false || !made?.person) return made;
-		const said = await theirs(made.person);
-		return said?.ok === false ? said : made;
+		const landed = await theirs(made.person);
+		return landed?.ok === false ? landed : made;
 	}
 	if (d.decision === "attach" || d.sameAs) return book.log({ person, contact: [{ ...point, confidence: "sure" }] });
 	if (d.decision === "create") {
-		const lead = Object.fromEntries(Object.entries({ ...d.lead, [kind === "linkedin" ? "linkedinUrl" : kind]: item.handle }).filter(([, v]) => v));
+		const lead = { ...said, [kind === "linkedin" ? "linkedinUrl" : kind]: item.handle };
 		if (!lead.email) lead.id = `${channelOf(item)}:${item.handle}`;
 		return book.log({ lead, signal: { source: "founder", kind: "wrote_to_us", at: seenAt, detail: d.why.slice(0, 200), externalId: `reconcile:${item.handle}` }, contact: [{ ...point, confidence: "sure" }] });
 	}

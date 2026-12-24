@@ -32,6 +32,21 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
       "outcome": "replied",
       "says": "Wrote in Slack"
     },
+    "message file_share": {
+      "channel": "chat",
+      "outcome": "replied",
+      "says": "Shared a file in Slack"
+    },
+    "message thread_broadcast": {
+      "channel": "chat",
+      "outcome": "replied",
+      "says": "Wrote in Slack"
+    },
+    "message me_message": {
+      "channel": "chat",
+      "outcome": "replied",
+      "says": "Wrote in Slack"
+    },
     "*": null
   }
 }

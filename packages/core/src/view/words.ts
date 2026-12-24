@@ -3,6 +3,7 @@
  * a day. What is specific to one product (how its signals read in a timeline, which counts a panel shows, where its
  * own admin keeps a customer) is its catalogue's `board` section, never written here. Pure.
  */
+import type { Config } from "../config.ts";
 import { WORKING_DAY_HOURS, localDay, signalDef } from "@gtmsync/rules";
 import type { BoardColumn, Channel, Entrance, Outcome, Rulebook, Stage } from "@gtmsync/rules";
 
@@ -339,12 +340,22 @@ export function saidByThem(t: { channel: Channel; outcome: string; note: string 
 }
 
 /**
+ * A member as a line's doer, said to whoever reads: "You" for their own, the other's first name, else "We". A read
+ * with no member behind it is "You" where the workspace has only one.
+ */
+export function usOf(cfg: Pick<Config, "owners" | "former">, viewer: string | null, by: string | null | undefined): string {
+  if (by && (by === viewer || (viewer === null && cfg.owners.length <= 1))) return "You";
+  return [...cfg.owners, ...(cfg.former ?? [])].find((o) => o.key === by)?.name.split(/\s+/)[0] ?? "We";
+}
+
+/**
  * A thing done in the voice of a person's page: who did what to whom, by their first name ("You called Maya", "Maya
  * wrote on WhatsApp", "Maya filled the demo form"), and what was said, word for word, as its own quote. `from` is
  * whose act it was (`them` or `us`); the quote is the note's first sentence, without the head a channel wrote before it,
  * and `quoted` says whether it is somebody's own words (a message) or a fact (a call's note, a proposal, a tool's record).
  */
-export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | null | undefined }, first: string, from: "us" | "them" | "product"): { act: string; quote: string | null; quoted: boolean } {
+export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | null | undefined }, first: string, from: "us" | "them" | "product", /** Who on our side did it or was written to (`usOf`). */ us = "You"): { act: string; quote: string | null; quoted: boolean } {
+  const me = us === "You" ? "you" : us === "We" ? "us" : us;
   const said = t.note ? firstSentence(saidIn(t.note)) : "";
   const head = SAID_HEAD.exec(said);
   const { channel: c, outcome: o } = t;
@@ -355,15 +366,15 @@ export function voiceOf(t: { channel: Channel; outcome: Outcome; note: string | 
   if (c === "event") return { act: said ? `${first} ${lowerFirst(head?.[1] ?? said)}` : `${first} did something in a tool`, quote: head?.[2] ?? null, quoted: false };
   if (o === "declined") return { act: `${first} said no`, quote, quoted };
   if (o === "accepted") return { act: `${first} said yes`, quote, quoted };
-  if (o === "booked") return { act: from === "them" ? `${first} booked a call` : `You booked a call with ${first}`, quote, quoted };
-  if (o === "proposed") return { act: `You sent ${first} a proposal`, quote, quoted };
+  if (o === "booked") return { act: from === "them" ? `${first} booked a call` : `${us} booked a call with ${first}`, quote, quoted };
+  if (o === "proposed") return { act: `${us} sent ${first} a proposal`, quote, quoted };
   if (from === "them" || o === "replied") {
-    const act = c === "call" ? `${first} called you` : c === "meeting" ? `You met ${first}` : c === "whatsapp" ? `${first} wrote on WhatsApp` : c === "linkedin" ? `${first} replied on LinkedIn` : `${first} wrote to you`;
+    const act = c === "call" ? `${first} called ${me}` : c === "meeting" ? `${us} met ${first}` : c === "whatsapp" ? `${first} wrote on WhatsApp` : c === "linkedin" ? `${first} replied on LinkedIn` : `${first} wrote to ${me}`;
     return { act, quote, quoted };
   }
-  if (o === "no_answer") return { act: c === "call" ? `You called ${first}, no answer` : `${first} did not answer`, quote, quoted };
+  if (o === "no_answer") return { act: c === "call" ? `${us} called ${first}, no answer` : `${first} did not answer`, quote, quoted };
   if (o === "sent" || o === "talked") {
-    const act = c === "call" ? `You called ${first}` : c === "meeting" ? `You met ${first}` : c === "email" ? `You emailed ${first}` : c === "whatsapp" ? `You wrote to ${first} on WhatsApp` : c === "linkedin" ? `You messaged ${first} on LinkedIn` : `You wrote to ${first}`;
+    const act = c === "call" ? `${us} called ${first}` : c === "meeting" ? `${us} met ${first}` : c === "email" ? `${us} emailed ${first}` : c === "whatsapp" ? `${us} wrote to ${first} on WhatsApp` : c === "linkedin" ? `${us} messaged ${first} on LinkedIn` : `${us} wrote to ${first}`;
     return { act, quote, quoted };
   }
   return { act: lineWords(t), quote, quoted };

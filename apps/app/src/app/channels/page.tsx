@@ -123,6 +123,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
               <p className="mt-2 text-sm text-ink-2">
                 {(["landed", "stranger", "unmapped", "skipped"] as const).filter((k) => d.counts[k]).map((k) => `${n(d.counts[k]!)} ${STATUS[k]!.toLowerCase()}`).join(" · ") || "Nothing received yet."}
               </p>
+              {d.note && <p className="mt-1 text-sm text-rule-ink">{d.note}</p>}
 
               <div className="mt-3.5 space-y-4">
                 <Part title="Address" about={v.member ? "Treat it like a password: whoever has this address can push to this channel, and only this one." : "Sign in as yourself to see the full address."}>

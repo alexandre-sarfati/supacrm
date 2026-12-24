@@ -206,3 +206,42 @@ describe("a client that sends every field", () => {
     assert.deepEqual((await call("supacrm_log", { person: "Lena Park", next: { channel: "linkedin", due: "in 2 weeks", what: "LinkedIn: send Lena the case study." } })).due, { day: "2026-12-23", weekday: "Wednesday", inDays: 14 });
   });
 });
+
+describe("what a first call gets back", () => {
+  async function connect(store: TestStore) {
+    const [mine, theirs] = InMemoryTransport.createLinkedPair();
+    await buildServer(store, cfg, "nora", () => NOW, {}).connect(theirs);
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(mine);
+    return async (name: string, args: Record<string, unknown>) => {
+      const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+      return { isError: res.isError === true, text: res.content[0]!.text };
+    };
+  }
+
+  it("an argument the tools do not know is refused by name with the right one, and nothing is read or written", async () => {
+    const store = await testStore();
+    const call = await connect(store);
+    for (const [tool, args, named] of [
+      ["supacrm_ask", { name: "Lena Park" }, /`name`: use `person`/],
+      ["supacrm_ask", { persons: "Lena Park" }, /`persons`: use `person`/],
+      ["supacrm_log", { lead: { name: "Lena Park" }, note: "Met at the fair" }, /`note`: use `done\.note`/],
+      ["supacrm_log", { lead: { name: "Lena Park" }, done: { channel: "call", outcome: "talked", notes: "Wants a quote" } }, /`notes`: use `note`/],
+      ["supacrm_log", { lead: { name: "Lena Park", linkedin_url: "https://www.linkedin.com/in/lena-example" } }, /`linkedin_url`: use `linkedinUrl`/],
+      ["supacrm_log", { lead: { name: "Lena Park" }, mood: "good" }, /`mood`: the arguments here are `person`, `lead`/],
+    ] as const) {
+      const res = await call(tool, args);
+      assert.ok(res.isError, JSON.stringify(args));
+      assert.match(res.text, named);
+    }
+    assert.match((await call("supacrm_ask", { person: "Lena Park" })).text, /"error":"nobody"/, "no refused call wrote her");
+  });
+
+  it("an empty book says it is empty and how the first person enters, until somebody is in it", async () => {
+    const store = await testStore();
+    const call = await connect(store);
+    for (const args of [{}, { person: "Lena Park" }]) assert.match((await call("supacrm_ask", args)).text, /Nobody is in this book yet.*supacrm_log/);
+    await call("supacrm_log", { lead: { name: "Lena Park" } });
+    for (const args of [{}, { person: "Somebody Else" }]) assert.doesNotMatch((await call("supacrm_ask", args)).text, /Nobody is in this book yet/);
+  });
+});

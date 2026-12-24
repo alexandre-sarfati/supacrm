@@ -20,6 +20,8 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+      start_period: 20s
+      start_interval: 1s
   supacrm:
     # The published image; `docker compose up --build` makes it from this folder instead.
     image: ghcr.io/alexandre-sarfati/supacrm:latest
@@ -45,5 +47,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+      # `--wait` returns at the first check that passes: without this the first one comes 5 s after the start.
+      start_interval: 1s
 volumes:
   book:

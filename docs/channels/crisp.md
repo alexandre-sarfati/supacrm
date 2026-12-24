@@ -26,7 +26,7 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
   "at": "data.timestamp | timestamp",
   "kind": "event",
   "text": "data.content",
-  "externalId": "event + data.session_id + data.fingerprint | event + data.session_id",
+  "externalId": "event + data.session_id + data.fingerprint + data.email + data.phone",
   "lines": {
     "message:send": {
       "channel": "chat",

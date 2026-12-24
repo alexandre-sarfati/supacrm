@@ -14,7 +14,7 @@ import { companyOf, nameOf, ownerKeyOf, ownerView } from "./board.ts";
 import type { OwnerView } from "./board.ts";
 import { listsHref, listsQuery } from "./lists.ts";
 import type { ListData, ListsQuery } from "./lists.ts";
-import { CHANNEL_WORDS, cleanMail, dayWords, inGroup, isNotice, isRefusal, saidIn, withoutChannel, withoutIds } from "./words.ts";
+import { CHANNEL_WORDS, cleanMail, dayWords, inGroup, isNotice, isRefusal, saidIn, withoutChannel, withoutIds, usOf } from "./words.ts";
 
 /** What we did; their side is \`ANSWERS\`. */
 const OURS: ReadonlySet<Touch["outcome"]> = new Set(["sent", "proposed", "no_answer"]);
@@ -39,7 +39,7 @@ const PROGRAM = /https?:\/\/\S+\.(?:exe|msi|scr|apk|dmg|bat)\b/i;
 
 /** `by` is the channel's own code, for writing a line back; `channel` its name. */
 /** `quoted`: the words are what was written; else a note about a call or a meeting, never put in somebody's mouth. */
-export type Said = { words: string; at: string; channel: string; by: Touch["channel"]; quoted: boolean };
+export type Said = { /** Whose line. */ owner?: string; words: string; at: string; channel: string; by: Touch["channel"]; quoted: boolean };
 export type Turn =
   | { kind: "move"; their: Said; waitedDays: number }
   | { kind: "quiet"; their: Said; ours: Said; silentDays: number; bookingLink: boolean }
@@ -75,7 +75,7 @@ export function holdOf(rows: readonly { data: string }[]): string | null {
   return null;
 }
 
-const said = (t: Touch): Said => ({ words: t.note ? saidIn(withoutChannel(t.note, t.channel)) : "", at: t.at.toISOString(), channel: CHANNEL_WORDS[t.channel] ?? t.channel, by: t.channel, quoted: t.outcome === "replied" || t.outcome === "sent" });
+const said = (t: Touch): Said => ({ words: t.note ? saidIn(withoutChannel(t.note, t.channel)) : "", at: t.at.toISOString(), channel: CHANNEL_WORDS[t.channel] ?? t.channel, by: t.channel, owner: t.by, quoted: t.outcome === "replied" || t.outcome === "sent" });
 
 /** Whose turn it is with somebody, from their lines in any order; null when neither of you owes the other a word. */
 export function turnOf(touches: readonly Touch[], now: Date, /** A customer who pays is not chased when they go quiet. */ paying = false): Turn | null {
@@ -156,8 +156,8 @@ export function stepOf(t: Turn): { step: string; why: string } {
   if (t.kind === "no") return { step: "Close it", why: "They said no: nothing to answer" };
   if (t.kind === "move") return { step: "Answer them", why: t.waitedDays === 0 ? "They wrote today and nothing was sent after" : `They wrote ${days(t.waitedDays)} ago and nothing was sent after` };
   return t.bookingLink
-    ? { step: "Offer two times in words", why: `You sent a booking link ${days(t.silentDays)} ago; nothing came back` }
-    : { step: "Send one short follow-up", why: `No answer to your message for ${days(t.silentDays)}` };
+    ? { step: "Offer two times in words", why: `A booking link went out ${days(t.silentDays)} ago; nothing came back` }
+    : { step: "Send one short follow-up", why: `No answer to the last message for ${days(t.silentDays)}` };
 }
 
 export type TodayItem = {
@@ -170,7 +170,8 @@ export type TodayItem = {
   /** What the row's own lines and their days do not say already; null when they say it all. */
   why: string | null;
   their: Said | null;
-  ours: Said | null;
+  /** Our last word, and who wrote it (`usOf`). */
+  ours: (Said & { who: string }) | null;
   /** The open proposal's amount, when one is out. */
   amount: string | null;
   /** A list holds a reply ready to send by hand, and nothing holds it back. */
@@ -282,6 +283,7 @@ export async function todayView(store: Store, cfg: Config, asked: { owner: strin
       rank,
     };
   }), move: [], quiet: [], trial: [], due: [], stuck: [], no: [], spam: [] };
+  const named = (x: Said | null) => x && { ...x, who: usOf(cfg, store.viewer, x.owner) };
   for (const f of book.people.facts) {
     const row = rows.get(f.key);
     // Support is not sales, and a person said personal is not work.
@@ -300,7 +302,7 @@ export async function todayView(store: Store, cfg: Config, asked: { owner: strin
       return t ? said(t) : null;
     };
     const text =
-      turn ? { step: stepOf(turn).step, why: turn.kind === "spam" ? stepOf(turn).why : turn.kind === "quiet" && turn.bookingLink ? "Your booking link got no answer" : null }
+      turn ? { step: stepOf(turn).step, why: turn.kind === "spam" ? stepOf(turn).why : turn.kind === "quiet" && turn.bookingLink ? "The booking link got no answer" : null }
       : kind === "trial" ? { step: TRIAL_STEP, why: f.money.trialEndsAt ? `Trial ends ${dayWords(f.money.trialEndsAt, now, cfg.timezone)}` : null }
       : kind === "due" ? { step: planned?.note ? withoutChannel(planned.note, planned.channel) : "Do what you planned", why: late === 0 ? "Late" : "Due today" }
       : { step: PROPOSAL_STEP, why: null };
@@ -314,7 +316,7 @@ export async function todayView(store: Store, cfg: Config, asked: { owner: strin
       owner: cfg.owners.length > 1 ? ownerView(cfg.owners, who?.key ?? null) : null,
       ...text,
       their: turn ? turn.their : last(true),
-      ours: turn?.kind === "quiet" ? turn.ours : turn ? null : last(false),
+      ours: named(turn?.kind === "quiet" ? turn.ours : turn ? null : last(false)),
       amount: deal ? proposalAmount(deal) : null,
       draft: !hold && draftOf(theirs, f.touches) !== null,
       hold,

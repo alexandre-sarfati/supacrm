@@ -122,7 +122,9 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       else if (identity[field] === null) identity[field] = (leadData.map((l) => l.data[field]).find((v) => typeof v === "string" && v !== "") as string | undefined) ?? null;
     }
     // A name and a company as a person writes them (`identity.ts`); what was corrected by hand stands as written.
-    if (!corrected.has("name")) identity.name = properName(identity.name);
+    // A login is not a name: the lead `github:nora-quill` named `nora-quill` keeps it so.
+    const login = leads.some((l) => l.source_id.includes(":") && l.source_id.slice(l.source_id.indexOf(":") + 1) === identity.name);
+    if (!corrected.has("name") && !login) identity.name = properName(identity.name);
     if (!corrected.has("company")) identity.company = properCompany(identity.company);
     if (identity.emailKind === null || corrected.has("email")) identity.emailKind = identity.email ? emailKindOf(identity.email) : null;
 
@@ -180,11 +182,13 @@ export async function readBook(store: Store, cfg: Config, now: Date): Promise<Bo
   if (store.inTx) return rankBook(store, cfg, now);
   const at = `${await store.revision()}:${Math.floor(now.getTime() / 60_000)}:${JSON.stringify(cfg)}`;
   const kept = KEPT.get(store.db) ?? KEPT.set(store.db, new Map()).get(store.db)!;
-  const held = kept.get(store.workspace);
+  // One book a member: what another marked personal is not in theirs.
+  const mine = `${store.workspace}|${store.viewer ?? ""}`;
+  const held = kept.get(mine);
   if (held?.at === at) return held.book;
   const book = rankBook(store, cfg, now);
-  kept.set(store.workspace, { at, book });
-  book.catch(() => kept.get(store.workspace)?.book === book && kept.delete(store.workspace));
+  kept.set(mine, { at, book });
+  book.catch(() => kept.get(mine)?.book === book && kept.delete(mine));
   return book;
 }
 

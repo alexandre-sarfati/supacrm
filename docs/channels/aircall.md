@@ -12,7 +12,7 @@ A call, with its length, on the person the book already holds by that exact key.
 ## Good to know
 
 - A call is on whoever the book holds by that phone number, whichever way it went.
-- A missed call reads as a call all the same: the line says who called and the seconds.
+- A call nobody answered is written as no answer, not as a conversation. The seconds count from the start, ringing included.
 
 ## What is read
 
@@ -24,7 +24,7 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
   "email": "data.contact.emails[0].value",
   "name": "data.contact.first_name + data.contact.last_name",
   "at": "data.started_at",
-  "kind": "event + data.direction",
+  "kind": "event + data.direction + data[answered_at=null].status",
   "subject": "data.duration + \"s\"",
   "externalId": "data.id",
   "lines": {
@@ -38,6 +38,18 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
       "channel": "call",
       "outcome": "talked",
       "says": "We called them (Aircall)",
+      "from": "us"
+    },
+    "call.ended inbound done": {
+      "channel": "call",
+      "outcome": "no_answer",
+      "says": "They called, no answer (Aircall)",
+      "from": "them"
+    },
+    "call.ended outbound done": {
+      "channel": "call",
+      "outcome": "no_answer",
+      "says": "We called them, no answer (Aircall)",
       "from": "us"
     },
     "*": null

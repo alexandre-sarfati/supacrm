@@ -187,7 +187,7 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
     if (mine) return seeOther("/today", [sessionCookie(mine, Date.now(), true), noNonce]);
     if (!join) return inviteGone({ "set-cookie": noNonce });
     if (join.members.length >= MAX_MEMBERS) return shell("This workspace is full", `<h1>This workspace is <em>full.</em></h1><p>A workspace holds ${MAX_MEMBERS} members. Ask the owner to free a seat.</p>`, 403, { "set-cookie": noNonce });
-    const key = memberKey(email, join.members.map((m) => m.key));
+    const key = memberKey(email, [...join.members, ...(join.former ?? [])].map((m) => m.key));
     // An email link brings no name: the address spells one ("ana.lima@" is Ana Lima, "joiner@" is Joiner), never the key.
     await addMember(d, join.id, { key, name: name ?? nameInEmail(email) ?? key.replace(/^./, (c) => c.toUpperCase()), emails: [email] });
     measure("signup_completed", { method, via: "invite" });

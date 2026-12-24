@@ -175,7 +175,7 @@ describe("people who never signed up", () => {
 
   it("somebody who wrote to a founder directly is P1 whatever the fit, and the line says what about", () => {
     const r = rank(coldLead({ identity: { email: "paul@gmail.com", country: "in" }, signals: [signal("wrote_to_us", 1, { source: "founder", detail: "asks for a price for 12 seats" })] }), NOW);
-    expect(r).toMatchObject({ stage: "cold", fit: "C", intent: "hot", priority: "P1", playId: "cold_reply" });
+    expect(r).toMatchObject({ stage: "cold", fit: "C", intent: "hot", priority: "P1", playId: "hand_raise" });
     expect(r.why).toBe("Wrote to us on 2 Dec (asks for a price for 12 seats)");
     expect(r.score.parts).toContainEqual({ label: "Wrote to us yesterday", points: 25 });
   });
@@ -185,9 +185,9 @@ describe("people who never signed up", () => {
     const r = rank(coldLead({ signals: [reached] }), NOW);
     expect(r).toMatchObject({ stage: "cold", intent: "none", lead: null, priority: "P3", playId: null, why: "We reached out, no answer yet (13 Nov: met at the Lyon fair)" });
     expect(r.score.parts.some((p) => p.label.startsWith("We reached out"))).toBe(false);
-    // Their answer is the hand-raise; once it is old, "no answer yet" is no longer true.
+    // Their answer is the hand-raise, still owed after 14 days: "no answer yet" is no longer true.
     expect(rank(coldLead({ signals: [signal("wrote_to_us", 2, { source: "founder" }), reached] }), NOW)).toMatchObject({ priority: "P1", playId: "cold_reply" });
-    expect(rank(coldLead({ signals: [signal("wrote_to_us", 18, { source: "founder" }), reached] }), NOW).why).toBe("Cold, no signal yet");
+    expect(rank(coldLead({ signals: [signal("wrote_to_us", 18, { source: "founder" }), reached] }), NOW)).toMatchObject({ priority: "P1", playId: "cold_reply" });
     // On an account it is no hand-raise and no news.
     expect(rank(signup({ signals: [signal("we_reached_out", 1, { source: "founder" })] }), NOW).lead).toBeNull();
   });

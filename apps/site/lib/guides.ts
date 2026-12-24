@@ -3,10 +3,10 @@ import { ASSISTANTS } from "@/lib/install";
 import type { PersonId } from "@/lib/people";
 import { LICENSE, MCP_URL, PRODUCT_NAME } from "@/lib/site";
 
-// THE GUIDES: four long pages for the questions people ask about this new kind of CRM, one query each (the map:
+// THE GUIDES: five long pages for the questions people ask about this new kind of CRM, one query each (the map:
 // concepts/seo-map.md). /mcp-crm answers "what is an MCP CRM", /claude-crm "how do I use Claude as a CRM",
 // /chatgpt-contacts-memory "how do I make ChatGPT remember my contacts",
-// /mcp-connector-safety "is an MCP connector safe". Each opens on its answer, then its In short,
+// /mcp-connector-safety "is an MCP connector safe", /claude-shared-memory "can a team share Claude's memory". Each opens on its answer, then its In short,
 // then sections a reader can act on, its questions, and the other guides. The people in the examples are the site's
 // painted cast (lib/people.ts). The words live here so llms-full.txt carries the same ones (lib/llms.ts).
 
@@ -20,6 +20,10 @@ export type GuideSection = {
   list?: { kind: "checks" | "steps"; items: readonly { h?: string; p: string }[] };
   /** one example exchange: what you ask, what the assistant answers */
   chat?: { ask: string; answer: string };
+  /** rows of real results under the words; a phone reads each row as a card, the head naming each cell */
+  table?: { head: readonly string[]; rows: readonly (readonly string[])[] };
+  /** where to read on: another guide, or the page a claim comes from */
+  more?: readonly { href: string; label: string }[];
 };
 
 export type Guide = {
@@ -185,6 +189,7 @@ const CLAUDE_CRM: Guide = {
         `A CRM built for Claude is written by the channels themselves. Each email, WhatsApp message, call, booking and payment lands as one dated line on the right person, matched by their exact address, number or profile. Claude reads it through the same kind of connector, so the brief before your 3pm includes the message from 2:40.`,
         `${PRODUCT_NAME} is this kind. You set it up from Claude itself in four steps.`,
       ],
+      more: [{ href: "/claude-shared-memory", label: "Working as a team: what Claude shares between colleagues, and what it does not" }],
       list: {
         kind: "steps",
         items: [
@@ -242,7 +247,7 @@ const CLAUDE_CRM: Guide = {
   who: "tomas",
   alt: "“How to use Claude as your CRM”, beside a painted portrait of Tomás in a ring of channel colours.",
   published: "2026-12-07",
-  updated: "2026-12-08",
+  updated: "2026-12-24",
 };
 
 const CHATGPT_MEMORY: Guide = {
@@ -317,6 +322,7 @@ const CHATGPT_MEMORY: Guide = {
         "One row per person, with every email address, phone number and profile they use, so a WhatsApp from their number and an email from their work address land in the same place. Under it, one dated line per thing that happened: a message, a call, a booking, a payment, a note you asked ChatGPT to write.",
         "Not the full text. Your mail stays in your mailbox and your chats on your phone; the row keeps who, when, on which channel and the first words. Someone new waits for your yes before they are added, so a newsletter never becomes a contact.",
       ],
+      more: [{ href: "/claude-shared-memory", label: "Working as a team: one record two people read and write, in Claude or ChatGPT" }],
     },
   ],
   faq: [
@@ -338,7 +344,7 @@ const CHATGPT_MEMORY: Guide = {
   who: "nilo",
   alt: "“How to make ChatGPT remember the people you work with”, beside a painted portrait of Nilo in a ring of channel colours.",
   published: "2026-12-07",
-  updated: "2026-12-08",
+  updated: "2026-12-24",
 };
 
 const CONNECTOR_SAFETY: Guide = {
@@ -419,7 +425,137 @@ const CONNECTOR_SAFETY: Guide = {
   updated: "2026-12-24",
 };
 
-export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY, CONNECTOR_SAFETY];
+const SHARED_MEMORY: Guide = {
+  slug: "claude-shared-memory",
+  path: "/claude-shared-memory",
+  title: "Claude shared memory for teams: what works today",
+  description: "Claude and ChatGPT keep memory per person. What a shared project gives a team, what two teammates saw on one shared contact record, and what it lacks.",
+  name: "Shared memory for a team",
+  h1: "Can your team share one memory in Claude or ChatGPT?",
+  accent: "share one memory",
+  pill: "Guide",
+  answer: `Not the built-in memory: it belongs to one account. A shared project lets colleagues work from the same files and instructions. For what was said with a client, keep the record outside the chat and connect each person's assistant to it. With ${PRODUCT_NAME}, what one of you notes, the other reads in the next question.`,
+  tldr: [
+    "Claude and ChatGPT do not merge your memory with a colleague’s. Sharing a project shares what is in the project.",
+    "A shared record works across both assistants: each person signs in as themselves and reads the same rows.",
+    "Everyone in the workspace reads what is in it, except the conversations a member marked personal. The owner can remove a member.",
+  ],
+  sections: [
+    {
+      id: "builtin",
+      h: "What the assistants",
+      accent: "share on their own",
+      p: ["As their help centres said on 24 December 2026:"],
+      table: {
+        head: ["Question", "Claude", "ChatGPT"],
+        rows: [
+          ["Who owns the memory?", "Each account has its own.", "Each account has its own."],
+          ["Can a project be shared?", "Classic projects on Team and Enterprise plans. The new projects, in beta, cannot.", "Yes, through shared projects."],
+          ["What does a colleague get?", "The project and its files. Your chats stay private unless you share them.", "The project’s chats and files, with a memory kept to that project that cannot reach anybody’s personal memory."],
+        ],
+      },
+      more: [
+        { href: "https://support.claude.com/en/articles/9519189-manage-project-visibility-and-sharing", label: "Claude help: project visibility and sharing" },
+        { href: "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context", label: "Claude help: memory" },
+        { href: "https://help.openai.com/en/articles/10169521-projects-in-chatgpt", label: "ChatGPT help: projects" },
+      ],
+    },
+    {
+      id: "result",
+      h: "Two people,",
+      accent: "one record",
+      p: [
+        `Dana and Sam are two members of one ${PRODUCT_NAME} workspace, on version 0.2.4. This is what came back on 24 December 2026, each call made with that person’s own key to the two tools an assistant uses.`,
+      ],
+      table: {
+        head: ["Who", "What they did", "What came back"],
+        rows: [
+          ["Dana", "Noted a call with Lena Okafor, giving her email: “Wants the pilot for one team only. Decides in January.”", "Lena added to the workspace."],
+          ["Sam", "Asked about “Lena”.", "Her row, with Dana’s call note word for word."],
+          ["Sam", "Noted “Sent her the security answers.” and set a reminder to call her tomorrow.", "Saved, due Friday 25 December."],
+          ["Dana", "Asked about “Lena”.", "Both notes, newest first, and the reminder, marked as Sam’s."],
+          ["Sam", "Added LENA@brightside.example as somebody new.", "“Somebody in the book already has this email or LinkedIn address: written to that person, no second row.”"],
+          ["Sam", "Added “Lena Okafor” with no email.", "A second row. A name alone never merges two people."],
+        ],
+      },
+    },
+    {
+      id: "who",
+      h: "Who wrote",
+      accent: "which line",
+      p: [
+        "The notes in a person’s brief carry a date and a channel, not the writer’s name. The record keeps it: ask “who noted each line about Lena?” and the assistant can query the record. This is what the query returned after Dana’s note, Sam’s note and Sam’s reminder.",
+      ],
+      table: {
+        head: ["Noted by", "Kind of line", "Line"],
+        rows: [
+          ["sam", "call, planned for 25 December", "Call Lena about the security answers"],
+          ["sam", "email, sent", "Sent her the security answers."],
+          ["dana", "call, talked", "Wants the pilot for one team only. Decides in January."],
+        ],
+      },
+      chat: {
+        ask: "What did Lena say last, and what is next?",
+        answer: "On a call on 24 December she said she wants the pilot for one team only and decides in January. The security answers have been sent since, and a call to her is set for 25 December, on Sam.",
+      },
+    },
+    {
+      id: "setup",
+      h: "Set it up",
+      accent: "in four steps",
+      p: ["One person makes the workspace, the others join it by a link. Claude and ChatGPT can be mixed: the address is the same."],
+      list: {
+        kind: "steps",
+        items: [
+          { h: "Connect your assistant", p: `Add ${MCP_URL} as a connector in Claude or a plugin in ChatGPT, then sign in. Your workspace is made on the way.` },
+          { h: "Make the invite link", p: "On supacrm, open Settings, then Team, and press Make a link under Invite by link. It works for 7 days and is shown once." },
+          { h: "Your teammate joins", p: "They open the link and sign in with their own address, then connect their own assistant the same way. Nobody shares a key or a login." },
+          { h: "Note and ask", p: "Say “note that Lena wants the pilot for one team only”. Later your teammate asks “what did Lena say last?”. Give an email address when you add somebody new." },
+        ],
+      },
+    },
+    {
+      id: "limits",
+      h: "What it does",
+      accent: "not do",
+      p: ["Read this before you invite anybody."],
+      list: {
+        kind: "checks",
+        items: [
+          { h: "Everything is shared unless you say so", p: "Every member reads every line in the workspace. Say “Lena is personal” and what was said with her is for you alone, by any way of asking. Her name, email and company stay visible to the team." },
+          { h: "It cannot take back what was read", p: "Marking a conversation personal closes it from now on. A colleague may have read it, or copied it, before." },
+          { h: "Removing a member closes their access, not their memory", p: "The owner removes a member in Settings and their connected apps stop at once. The lines they wrote stay, under their name." },
+          { h: "Your chats are not shared", p: "Only what is noted, or arrives from a connected channel, reaches the record. What you told Claude and never had it note stays with you." },
+        ],
+      },
+      more: [
+        { href: "/claude-crm", label: "Claude as your CRM: the three ways, and the setup" },
+        { href: "/chatgpt-contacts-memory", label: "Making ChatGPT remember the people you work with" },
+      ],
+    },
+  ],
+  faq: [
+    { q: "Can Claude’s memory be shared with my team?", a: "Not the memory itself. On Team and Enterprise plans a classic project can be shared, with its files and instructions. What each person told Claude in their own chats stays in their own account." },
+    { q: "Can one of us use Claude and the other ChatGPT?", a: `Yes. Both connect to the same address, and the record lives in ${PRODUCT_NAME}, not in either assistant.` },
+    { q: "Does my teammate see my chats with my assistant?", a: `No. ${PRODUCT_NAME} holds the lines written to it and what connected channels bring, not your conversation with Claude or ChatGPT.` },
+    { q: "Do we both see the reminder?", a: "It is one reminder on the person, under the name of the member who set it. Both of you get it when you ask about that person or about later reminders." },
+  ],
+  howTo: {
+    name: `Give a team one shared memory of its contacts with ${PRODUCT_NAME}`,
+    steps: [
+      { name: "Connect your assistant", text: `Add ${MCP_URL} in Claude or ChatGPT and sign in.` },
+      { name: "Make the invite link", text: "On supacrm, open Settings, then Team, then Make a link." },
+      { name: "Your teammate joins", text: "They open the link, sign in, and connect their own assistant." },
+      { name: "Note and ask", text: "One of you notes what was said, the other asks about the person." },
+    ],
+  },
+  who: "lena",
+  alt: "“Can your team share one memory in Claude or ChatGPT?”, beside a painted portrait of Lena in a ring of channel colours.",
+  published: "2026-12-24",
+  updated: "2026-12-24",
+};
+
+export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY, CONNECTOR_SAFETY, SHARED_MEMORY];
 
 /** A guide as a site page: its metadata, share card, breadcrumb name and sitemap entry. */
 export const guideSitePage = (g: Guide): SitePage => ({
@@ -451,7 +587,9 @@ export function guideText(g: Guide, site: string): string {
       "",
       ...s.p.flatMap((x) => [x, ""]).slice(0, -1),
       ...(s.chat ? ["", `> You: ${s.chat.ask}`, `> Assistant: ${s.chat.answer}`] : []),
+      ...(s.table ? ["", `| ${s.table.head.join(" | ")} |`, `|${" --- |".repeat(s.table.head.length)}`, ...s.table.rows.map((r) => `| ${r.join(" | ")} |`)] : []),
       ...(s.list ? ["", ...s.list.items.map((x, i) => `${s.list!.kind === "steps" ? `${i + 1}.` : "-"} ${x.h ? `${x.h}: ` : ""}${x.p}`)] : []),
+      ...(s.more ? ["", ...s.more.map((m) => `- [${m.label}](${m.href.startsWith("/") ? site : ""}${m.href})`)] : []),
     ]),
     "",
     "### Questions",

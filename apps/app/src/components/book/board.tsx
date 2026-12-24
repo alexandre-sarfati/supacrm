@@ -58,7 +58,7 @@ function PersonCard({ x, c }: { x: CardView; c: Ctx }) {
         <span className="deal-said" data-theirs={said.theirs ? "" : undefined}>
           <span className="deal-by">
             <Mark way={mark} />
-            <span className="truncate">{said.theirs ? x.name.split(" ")[0] : "You"} · {markOf(mark).name} · {agoShort(new Date(said.at), c.now, c.tz)}</span>
+            <span className="truncate">{said.who} · {markOf(mark).name} · {agoShort(new Date(said.at), c.now, c.tz)}</span>
             {said.theirs && <span className="sr-only">, they spoke last</span>}
           </span>
           <span className="deal-words">{tidyLine((said.quoted ? said.quote : null) ?? said.act)}</span>

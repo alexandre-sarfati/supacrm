@@ -20,12 +20,12 @@ The mapping this channel starts with. Edit it on the Channels page when your pay
 
 ```json
 {
-  "email": "data.item.source.author.email",
-  "name": "data.item.source.author.name",
-  "handle": "data.item.source.author.id",
+  "email": "data.item.conversation_parts.conversation_parts[0].author[type=user].email | data.item.conversation_parts.conversation_parts[0].author[type=lead].email | data.item.source.author[type=user].email | data.item.source.author[type=lead].email",
+  "name": "data.item.conversation_parts.conversation_parts[0].author[type=user].name | data.item.conversation_parts.conversation_parts[0].author[type=lead].name | data.item.source.author[type=user].name | data.item.source.author[type=lead].name",
+  "handle": "data.item.conversation_parts.conversation_parts[0].author[type=user].id | data.item.conversation_parts.conversation_parts[0].author[type=lead].id | data.item.source.author[type=user].id | data.item.source.author[type=lead].id",
   "at": "created_at",
   "kind": "topic",
-  "text": "data.item.conversation_parts.conversation_parts[0].body | data.item.source.body",
+  "text": "data.item.conversation_parts.conversation_parts[0].body | data.item.source[author.type=user].body | data.item.source[author.type=lead].body",
   "subject": "data.item.source.subject",
   "externalId": "id",
   "lines": {

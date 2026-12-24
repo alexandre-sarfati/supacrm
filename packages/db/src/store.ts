@@ -165,9 +165,54 @@ export class Store {
   readonly db: Db;
   readonly workspace: string;
 
-  constructor(db: Db, workspace: string) {
+  /**
+   * The member reading (their key), or null: a connector, a pass, a message to the whole team. It decides what is
+   * shown of what a member marked personal (`book_sees_*`, `schema.ts`): null is shown nothing of it.
+   */
+  readonly viewer: string | null;
+
+  constructor(db: Db, workspace: string, viewer: string | null = null) {
     this.db = db;
     this.workspace = workspace;
+    this.viewer = viewer;
+  }
+
+  /** The same book as this member reads it; inside `tx`, on the same transaction. */
+  as(viewer: string | null): Store {
+    if (viewer === this.viewer) return this;
+    const store = new Store(this.db, this.workspace, viewer);
+    store.client = this.client;
+    return store;
+  }
+
+  /** `AND` the rows of `alias` (a `table` row) this viewer may read: the database's own rule, which the reader's policies call too. */
+  private open(table: "touch" | "brief" | "signal" | "contact" | "history" | "fact", alias: string): Sql {
+    return sql`AND (${raw(`${alias}.person`)} NOT IN (SELECT m.person COLLATE "C" FROM book_marks(${this.workspace}) m) OR ${raw(`book_sees_${table}(${alias}`)}, ${this.viewer}::text))`;
+  }
+
+  /** As `open`, for the rows a mark reaches without naming their person: a recorded call, a list's row. */
+  private reached(table: '"call"' | "list_row", alias: string): Sql {
+    return sql`AND (NOT EXISTS (SELECT 1 FROM book_marks(${this.workspace})) OR ${raw(`book_sees_${table.replaceAll('"', "")}(${alias}`)}, ${this.viewer}::text))`;
+  }
+
+  /** As `open`, over an inbox row: one column of it, or nothing. */
+  private shown(column: string): Sql {
+    return sql`CASE WHEN NOT EXISTS (SELECT 1 FROM book_marks(${this.workspace})) OR book_sees_inbox(i, ${this.viewer}::text) THEN ${raw(column)} END`;
+  }
+
+  /** Of these members, the one whose hand wrote of this person first; null when none did. */
+  async firstWriter(person: string, members: string[]): Promise<string | null> {
+    return (await this.q<{ actor: string }>`SELECT actor FROM (
+        SELECT actor, logged_at AS written, seq FROM touch WHERE workspace_id=${this.workspace} AND person=${person}
+        UNION ALL SELECT actor, logged_at, seq FROM signal WHERE workspace_id=${this.workspace} AND person=${person}
+        UNION ALL SELECT actor, at, seq FROM fact WHERE workspace_id=${this.workspace} AND person=${person}
+        UNION ALL SELECT actor, logged_at, seq FROM contact WHERE workspace_id=${this.workspace} AND person=${person}
+      ) w WHERE actor = ANY(${members}::text[]) ORDER BY written, seq LIMIT 1`)[0]?.actor ?? null;
+  }
+
+  /** Every mark ever set or taken back on one person, the oldest first: the channels it left standing, and who said so. */
+  async marks(person: string): Promise<{ channels: string[]; actor: string }[]> {
+    return this.q`SELECT string_to_array(coalesce(value,''), ' ') AS channels, actor FROM fact WHERE workspace_id=${this.workspace} AND person=${person} AND field=${PERSONAL_FIELD} ORDER BY seq`;
   }
 
   /** One statement, its values bound in order. Every caller is in this file and names `this.workspace`. */
@@ -296,11 +341,21 @@ export class Store {
       let keep = person;
       if (other && !((await account(person)) && (await account(other)))) {
         keep = (await account(other)) ? other : person;
-        await this.mergePeople(keep === person ? other : person, keep);
+        await this.join(keep, keep === person ? other : person, "both hold the same phone number", new Date().toISOString());
       }
       await this.q`UPDATE record SET phone=${phone} WHERE workspace_id=${w} AND person=${keep} AND phone IS NULL`;
       return keep;
     });
+  }
+
+  /**
+   * How two rows the sources show to be one (a shared email, LinkedIn address or number) become one. Set by the book
+   * (`core/book/log.ts`), which keeps what a bare move of the rows would lose.
+   */
+  static joiner: ((store: Store, into: string, from: string, because: string, now: Date) => Promise<unknown>) | null = null;
+
+  private async join(into: string, from: string, because: string, nowIso: string) {
+    await (Store.joiner ? Store.joiner(this, into, from, because, new Date(nowIso)) : this.mergePeople(from, into));
   }
 
   private async addAlias(alias: string, person: string) {
@@ -324,7 +379,7 @@ export class Store {
   private async mergePeople(from: string, into: string) {
     if (from === into) return;
     const w = this.workspace;
-    const [mine, theirs] = [await this.facts(into), await this.facts(from)];
+    const [mine, theirs] = [await this.newestFacts(into, raw("")), await this.newestFacts(from, raw(""))];
     await this.q`DELETE FROM history h WHERE workspace_id=${w} AND person=${from} AND EXISTS (SELECT 1 FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=${into} AND x.account=h.account AND x.checkpoint=h.checkpoint)`;
     for (const table of ["record", "signal", "touch", "brief", "fact", "alias", "contact", "history", "list_row"]) await this.q`UPDATE ${raw(table)} SET person=${into} WHERE workspace_id=${w} AND person=${from}`;
     await this.q`INSERT INTO alias(workspace_id,alias,person) VALUES(${w},${from},${into}) ON CONFLICT(workspace_id,alias) DO UPDATE SET person=excluded.person`;
@@ -393,7 +448,7 @@ export class Store {
     return rows.find((row) => sameHuman(me, row))?.person;
   }
 
-  private async upsertRecord(r: { source: string; sourceId: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; phone: string | null; accountRef: string | null; data: unknown; hash?: string; key?: string; firstSeenAt?: string; updatedAt?: string }, nowIso: string): Promise<string> {
+  private async upsertRecord(r: { source: string; sourceId: string; kind: "account" | "lead"; email: string | null; linkedin: string | null; phone: string | null; accountRef: string | null; data: unknown; hash?: string; key?: string; firstSeenAt?: string; updatedAt?: string }, nowIso: string, onNew?: () => void): Promise<string> {
     const w = this.workspace;
     const held = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND source=${r.source} AND source_id=${r.sourceId}`)[0];
     // Who this is: the person the record already was, else whoever holds its email, LinkedIn address or phone number, else somebody new.
@@ -405,11 +460,15 @@ export class Store {
     if (!known && !held) known = await this.twinOf(r);
     // Two accounts of one product stay two people, whatever they share: each has its own money and its own use.
     if (known && r.kind === "account" && (await this.q`SELECT 1 FROM record WHERE workspace_id=${w} AND person=${known} AND kind='account' AND source=${r.source} AND source_id<>${r.sourceId} LIMIT 1`).length) known = undefined;
-    let person = held?.person ?? known ?? (await this.newPerson(r.key, nowIso));
+    let person = held?.person ?? known;
+    if (!person) {
+      person = await this.newPerson(r.key, nowIso);
+      onNew?.();
+    }
     // An account's person is the one that stays: a lead who signs up becomes that account's person.
     if (held && known && known !== held.person) {
       const keep = r.kind === "account" ? held.person : known;
-      await this.mergePeople(keep === known ? held.person : known, keep);
+      await this.join(keep, keep === known ? held.person : known, "both hold the same email, LinkedIn address or phone number", nowIso);
       person = keep;
     }
     await this.q`INSERT INTO record(workspace_id,source,source_id,person,kind,email,linkedin,phone,account_ref,data,hash,first_seen_at,updated_at,read_at)
@@ -525,12 +584,12 @@ export class Store {
     return person;
   }
 
-  /** Somebody a source saw outside the product. One record per source and source id: a field the source no longer gives keeps its value. */
-  async saveLead(l: LeadInput, nowIso: string, key?: string): Promise<string> {
+  /** Somebody a source saw outside the product. One record per source and source id: a field the source no longer gives keeps its value. `onNew`: nobody held them, a person was made. */
+  async saveLead(l: LeadInput, nowIso: string, key?: string, onNew?: () => void): Promise<string> {
     const { source, sourceId, accountRef, firstSeenAt, updatedAt, ...given } = l;
     const held = (await this.q<{ data: string }>`SELECT data::text AS data FROM record WHERE workspace_id=${this.workspace} AND source=${source} AND source_id=${sourceId}`)[0];
     const data = { ...(held ? (JSON.parse(held.data) as Record<string, unknown>) : {}), ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) } as Record<string, unknown>;
-    return this.upsertRecord({ source, sourceId, kind: "lead", email: lower(data.email as string | null), linkedin: linkedinSlug(data.linkedinUrl as string | null), phone: phoneOf(data.phone, data.country as string | null), accountRef: accountRef ?? null, data, key, firstSeenAt, updatedAt }, nowIso);
+    return this.upsertRecord({ source, sourceId, kind: "lead", email: lower(data.email as string | null), linkedin: linkedinSlug(data.linkedinUrl as string | null), phone: phoneOf(data.phone, data.country as string | null), accountRef: accountRef ?? null, data, key, firstSeenAt, updatedAt }, nowIso, onNew);
   }
 
   /** The person each of a product's accounts is, by the account's id in that product. */
@@ -554,20 +613,20 @@ export class Store {
   }
 
   async signals(sinceIso: string, person?: string): Promise<SignalRow[]> {
-    return this.q<SignalRow>`SELECT seq, person, kind, source, at, count, detail, external_id, amount, currency FROM signal WHERE workspace_id=${this.workspace} AND at>=${sinceIso}
-      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+    return this.q<SignalRow>`SELECT seq, person, kind, source, at, count, detail, external_id, amount, currency FROM signal s WHERE workspace_id=${this.workspace} AND at>=${sinceIso}
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ${this.open("signal", "s")}
       ORDER BY at DESC, seq DESC`;
   }
 
   /** How many signals of one person are older than a day, and the first of them: what a list of the recent ones leaves out. */
   async signalsBefore(iso: string, person: string): Promise<{ n: number; first: string | null }> {
-    return (await this.q<{ n: number; first: string | null }>`SELECT count(*)::int AS n, min(at) AS first FROM signal WHERE workspace_id=${this.workspace} AND person=${person} AND at<${iso}`)[0]!;
+    return (await this.q<{ n: number; first: string | null }>`SELECT count(*)::int AS n, min(at) AS first FROM signal s WHERE workspace_id=${this.workspace} AND person=${person} AND at<${iso} ${this.open("signal", "s")}`)[0]!;
   }
 
   /** Every payment the book holds of one person, whatever its age, added up: one row a currency. */
   async paid(person: string): Promise<{ currency: string; total: number; n: number; first: string; last: string }[]> {
-    return this.q<{ currency: string; total: number; n: number; first: string; last: string }>`SELECT currency, sum(amount)::float8 AS total, count(*)::int AS n, min(at) AS first, max(at) AS last FROM signal
-      WHERE workspace_id=${this.workspace} AND person=${person} AND kind='payment' AND amount IS NOT NULL AND currency IS NOT NULL GROUP BY currency ORDER BY n DESC, currency`;
+    return this.q<{ currency: string; total: number; n: number; first: string; last: string }>`SELECT currency, sum(amount)::float8 AS total, count(*)::int AS n, min(at) AS first, max(at) AS last FROM signal s
+      WHERE workspace_id=${this.workspace} AND person=${person} AND kind='payment' AND amount IS NOT NULL AND currency IS NOT NULL ${this.open("signal", "s")} GROUP BY currency ORDER BY n DESC, currency`;
   }
 
   /** One line of the ledger. The same key twice is one line: null when it was already held. */
@@ -601,15 +660,19 @@ export class Store {
    * list built from these with a stable sort keeps it, so oldest-first lists read them as they were logged.
    */
   async touches(person?: string): Promise<TouchRow[]> {
-    return this.standing<TouchRow>(TOUCH, person);
+    return this.standing<TouchRow>(TOUCH, person, this.open("touch", "t"));
+  }
+  /** Every standing line of one person, whoever reads: for a write that must move or take out what its author cannot read. Never an answer. */
+  async ledger(person: string): Promise<TouchRow[]> {
+    return this.standing<TouchRow>(TOUCH, person, raw(""));
   }
   /** The same lines as the book reads them: what each says, not how it was written (its key, its actor, what it replaced). */
   async story(person?: string): Promise<StoryRow[]> {
-    return this.standing<StoryRow>(STORY, person);
+    return this.standing<StoryRow>(STORY, person, this.open("touch", "t"));
   }
-  private standing<T>(columns: ReturnType<typeof raw>, person: string | undefined): Promise<T[]> {
+  private standing<T>(columns: ReturnType<typeof raw>, person: string | undefined, open: Sql | Raw): Promise<T[]> {
     return this.q<T>`SELECT ${columns} FROM touch t WHERE workspace_id=${this.workspace} AND removed=0 AND NOT EXISTS (SELECT 1 FROM touch c WHERE c.supersedes=t.seq)
-      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ${open}
       ORDER BY at DESC, seq DESC`;
   }
 
@@ -619,14 +682,14 @@ export class Store {
 
   /** Each person's newest brief. */
   async briefs(person?: string): Promise<BriefRow[]> {
-    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief b WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM brief x WHERE x.workspace_id=b.workspace_id AND x.person=b.person)
+    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief b WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM brief x WHERE x.workspace_id=b.workspace_id AND x.person=b.person ${this.open("brief", "x")})
       AND (${person ?? null}::text IS NULL OR person=${person ?? null})
       ORDER BY seq`;
   }
 
   /** Every brief ever written for one person, the newest first. */
   async briefHistory(person: string): Promise<BriefRow[]> {
-    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief WHERE workspace_id=${this.workspace} AND person=${person} ORDER BY at DESC, seq DESC`;
+    return this.q<BriefRow>`SELECT ${BRIEF} FROM brief b WHERE workspace_id=${this.workspace} AND person=${person} ${this.open("brief", "b")} ORDER BY at DESC, seq DESC`;
   }
 
   /**
@@ -650,8 +713,11 @@ export class Store {
 
   /** The newest value written for each field of each person. */
   async facts(person?: string): Promise<FactRow[]> {
+    return this.newestFacts(person, this.open("fact", "f"));
+  }
+  private newestFacts(person: string | undefined, open: Sql | Raw): Promise<FactRow[]> {
     return this.q<FactRow>`SELECT seq, person, field, value, source, actor, by, at FROM fact f WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM fact x WHERE x.workspace_id=f.workspace_id AND x.person=f.person AND x.field=f.field)
-      AND (${person ?? null}::text IS NULL OR person=${person ?? null})
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ${open}
       ORDER BY seq`;
   }
 
@@ -673,8 +739,8 @@ export class Store {
 
   /** One person's contact points, or everybody's, oldest first. */
   async contacts(person?: string): Promise<ContactRow[]> {
-    return this.q<ContactRow>`SELECT seq, person, kind, value, source, external_id, confidence, detail, seen_at, actor, by FROM contact WHERE workspace_id=${this.workspace}
-      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ORDER BY seq`;
+    return this.q<ContactRow>`SELECT seq, person, kind, value, source, external_id, confidence, detail, seen_at, actor, by FROM contact c WHERE workspace_id=${this.workspace}
+      AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ${this.open("contact", "c")} ORDER BY seq`;
   }
 
   // ---- how far a channel was read
@@ -689,7 +755,7 @@ export class Store {
   /** One person's newest checkpoint on each account. */
   async histories(person: string): Promise<HistoryRow[]> {
     return this.q<HistoryRow>`SELECT seq, person, channel, account, checkpoint, through, since, messages, logged_at FROM history h WHERE workspace_id=${this.workspace} AND person=${person}
-      AND seq=(SELECT max(seq) FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=h.person AND x.account=h.account) ORDER BY channel, account`;
+      AND seq=(SELECT max(seq) FROM history x WHERE x.workspace_id=h.workspace_id AND x.person=h.person AND x.account=h.account) ${this.open("history", "h")} ORDER BY channel, account`;
   }
 
   // ---- lists
@@ -765,7 +831,7 @@ export class Store {
   /** People on a list the book does not hold, by name or company. */
   async listPeople(q: string, limit: number): Promise<Pick<ListRowRow, "list" | "id" | "name" | "email" | "company" | "role">[]> {
     const like = `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
-    return this.q`SELECT list, id, name, email, company, role FROM list_row WHERE workspace_id=${this.workspace} AND person IS NULL AND concat_ws(' ', name, company) ILIKE ${like} ORDER BY name NULLS LAST, list, id LIMIT ${limit}`;
+    return this.q`SELECT list, id, name, email, company, role FROM list_row WHERE workspace_id=${this.workspace} AND person IS NULL AND concat_ws(' ', name, company) ILIKE ${like} ${this.reached("list_row", "list_row")} ORDER BY name NULLS LAST, list, id LIMIT ${limit}`;
   }
 
   /** Whose signup, meeting and payment a list is read by: the rows the book holds as people, and those whose campaign says they met (`met`). */
@@ -805,7 +871,7 @@ export class Store {
       AND (${f.fresh === null}::boolean OR CASE WHEN ${f.fresh?.silent ?? false}::boolean THEN NOT ${WORDS} WHEN ${f.fresh?.undated ?? false}::boolean THEN ${WORDS} AND ${DAY} IS NULL ELSE ${WORDS} AND (${f.fresh?.from ?? null}::text IS NULL OR ${DAY}>=${f.fresh?.from ?? null}) AND (${f.fresh?.until ?? null}::text IS NULL OR ${DAY}<${f.fresh?.until ?? null}) AND ${DAY} IS NOT NULL END)
       AND (${f.has}::text IS NULL OR CASE ${f.has}::text WHEN 'email' THEN ${HAS_EMAIL} WHEN 'words' THEN ${WORDS} WHEN 'dated' THEN ${TRIGGER} IS NOT NULL WHEN 'sells' THEN ${SELLS} WHEN 'site' THEN ${SITE} WHEN 'size' THEN ${SIZE} END)
       AND (NOT ${f.waiting}::boolean OR coalesce(data->>'owes','')='us')
-      AND (${q}::text IS NULL OR concat_ws(' ', name, email, company, role, data->>'headline', data->>'city', data->>'why', data->>'sells', coalesce(data->>'quote', data->>'comment'), data->>'answer', data->>'asks') ILIKE ${q})`;
+      AND (${q}::text IS NULL OR concat_ws(' ', name, email, company, role, data->>'headline', data->>'city', data->>'why', data->>'sells', coalesce(data->>'quote', data->>'comment'), data->>'answer', data->>'asks') ILIKE ${q}) ${this.reached("list_row", "list_row")}`;
   }
 
   /**
@@ -862,7 +928,7 @@ export class Store {
   /** These rows of one list, in the order asked. */
   async listRows(list: string, ids: string[]): Promise<(ListRowRow & { standing: ListStanding })[]> {
     if (!ids.length) return [];
-    const rows = await this.q<ListRowRow & { standing: ListStanding }>`SELECT ${LIST_ROW}, ${STANDING} AS standing FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND id=ANY(${ids}::text[])`;
+    const rows = await this.q<ListRowRow & { standing: ListStanding }>`SELECT ${LIST_ROW}, ${STANDING} AS standing FROM list_row WHERE workspace_id=${this.workspace} AND list=${list} AND id=ANY(${ids}::text[]) ${this.reached("list_row", "list_row")}`;
     const by = new Map(rows.map((r) => [r.id, r]));
     return ids.flatMap((id) => by.get(id) ?? []);
   }
@@ -914,12 +980,12 @@ export class Store {
 
   /** Every list somebody is on: by their key, and by an email address or a LinkedIn one. */
   async onLists(ref: { person?: string; email?: string | null; linkedinUrl?: string | null }): Promise<ListRowRow[]> {
-    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (person=${ref.person ?? null} OR email=${lower(ref.email)} OR linkedin=${linkedinSlug(ref.linkedinUrl)}) ORDER BY last_at DESC NULLS LAST, list`;
+    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (person=${ref.person ?? null} OR email=${lower(ref.email)} OR linkedin=${linkedinSlug(ref.linkedinUrl)}) ${this.reached("list_row", "list_row")} ORDER BY last_at DESC NULLS LAST, list`;
   }
 
   /** Every list row holding a draft or a hold on one, for a page that says who has them; matched to a person as `onLists` does. */
   async replyRows(): Promise<ListRowRow[]> {
-    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (data->>'draft' <> '' OR data->>'hold' <> '') ORDER BY last_at DESC NULLS LAST, list`;
+    return this.q<ListRowRow>`SELECT ${LIST_ROW} FROM list_row WHERE workspace_id=${this.workspace} AND (data->>'draft' <> '' OR data->>'hold' <> '') ${this.reached("list_row", "list_row")} ORDER BY last_at DESC NULLS LAST, list`;
   }
 
   // ---- recorded calls
@@ -934,7 +1000,7 @@ export class Store {
   /** The recording and transcript of the calls behind these external ids (`call:<id>`). */
   async calls(externalIds: string[]): Promise<CallRow[]> {
     if (!externalIds.length) return [];
-    return this.q<CallRow>`SELECT external_id, transcript, recording FROM call WHERE workspace_id=${this.workspace} AND external_id = ANY(${externalIds}::text[]) ORDER BY at`;
+    return this.q<CallRow>`SELECT external_id, transcript, recording FROM call c WHERE workspace_id=${this.workspace} AND external_id = ANY(${externalIds}::text[]) ${this.reached('"call"', "c")} ORDER BY at`;
   }
 
   /** Who else holds these phones, emails or LinkedIn profiles, in a record or as a sure or likely point, unless said not theirs (`wrong`): `kind\nvalue` → people. */
@@ -1023,18 +1089,22 @@ export class Store {
 
   /** A door's newest events, the newest first. */
   async inbox(channel: string, limit: number): Promise<InboxRow[]> {
-    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, mapped::text AS mapped, payload FROM inbox WHERE workspace_id=${this.workspace} AND channel=${channel} ORDER BY seq DESC LIMIT ${limit}`;
+    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, ${this.shown("mapped::text")} AS mapped, ${this.shown("payload")} AS payload FROM inbox i WHERE workspace_id=${this.workspace} AND channel=${channel} ORDER BY seq DESC LIMIT ${limit}`;
   }
 
   /** The events that wait because several people hold their only key, this person one of them; the newest first. */
   async sharedWith(person: string, limit: number): Promise<{ channel: string; received_at: string; mapped: string; others: string[] }[]> {
     return this.q`SELECT i.channel, i.received_at, i.mapped::text AS mapped, ARRAY(SELECT c FROM jsonb_array_elements_text(i.mapped::jsonb->'candidates') c WHERE c <> ${person}) AS others
-      FROM inbox i WHERE i.workspace_id=${this.workspace} AND i.status='stranger' AND i.mapped::jsonb->'candidates' @> to_jsonb(${person}::text) ORDER BY i.seq DESC LIMIT ${limit}`;
+      FROM inbox i WHERE i.workspace_id=${this.workspace} AND i.status='stranger' AND i.mapped::jsonb->'candidates' @> to_jsonb(${person}::text)
+      AND ${this.shown("true")} ORDER BY i.seq DESC LIMIT ${limit}`;
   }
 
   /** The events that wait, the oldest first: strangers (nobody holds their keys) or payloads no mapping read yet. */
-  async waitingIn(status: "stranger" | "unmapped", channel?: string, limit = 200): Promise<InboxRow[]> {
-    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, mapped::text AS mapped, payload FROM inbox WHERE workspace_id=${this.workspace} AND status=${status}
+  async waitingIn(status: "stranger" | "unmapped", channel?: string, limit = 200, asked = false): Promise<InboxRow[]> {
+    // The work of settling reads every event whole; an answer (`asked`) only what its reader may.
+    const mapped = asked ? this.shown("mapped::text") : raw("mapped::text");
+    const payload = asked ? this.shown("payload") : raw("payload");
+    return this.q<InboxRow>`SELECT seq, channel, external_id, received_at, status, person, ${mapped} AS mapped, ${payload} AS payload FROM inbox i WHERE workspace_id=${this.workspace} AND status=${status}
       AND (${channel ?? null}::text IS NULL OR channel=${channel ?? null}) ORDER BY seq LIMIT ${limit}`;
   }
 
@@ -1080,7 +1150,7 @@ export class Store {
     const c = await door.pool.connect();
     try {
       await c.query("BEGIN READ ONLY");
-      await c.query("SELECT set_config('book.scope', $1, true)", [door.sign(this.workspace)]);
+      await c.query("SELECT set_config('book.scope', $1, true), set_config('book.viewer', $2, true)", [door.sign(this.workspace), this.viewer ? door.signViewer(this.workspace, this.viewer) : ""]);
       await c.query("SAVEPOINT asked");
       // The extended protocol takes one statement: a second one after a `;` is refused by the server.
       await c.query({ text: `DECLARE book_q NO SCROLL CURSOR FOR ${sql}`, queryMode: "extended" } as pg.QueryConfig);

@@ -6,7 +6,7 @@ import { READER, STEPS } from "./schema.ts";
 pg.types.setTypeParser(20, Number);
 
 /** The database a process talks to: the owner's pool, and (opened at the first SELECT of an assistant) the reader's. */
-export type Db = { pool: pg.Pool; url: string; reader?: Promise<{ pool: pg.Pool; sign: (workspace: string) => string }> };
+export type Db = { pool: pg.Pool; url: string; reader?: Promise<{ pool: pg.Pool; sign: (workspace: string) => string; signViewer: (workspace: string, member: string) => string }> };
 
 const HOLDER = Symbol.for("book.db");
 type Holder = { [HOLDER]?: Db };
@@ -44,7 +44,7 @@ export function reader(d: Db): NonNullable<Db["reader"]> {
     const url = new URL(d.url);
     url.username = READER;
     url.password = sha(`${secret}:reader`);
-    return { pool: new pg.Pool({ connectionString: url.toString(), max: 3, allowExitOnIdle: true }), sign: (workspace: string) => `${workspace}.${sha(`${secret}:${workspace}`)}` };
+    return { pool: new pg.Pool({ connectionString: url.toString(), max: 3, allowExitOnIdle: true }), sign: (workspace: string) => `${workspace}.${sha(`${secret}:${workspace}`)}`, signViewer: (workspace: string, member: string) => `${member}.${sha(`${secret}:${workspace}:${member}`)}` };
   })());
 }
 

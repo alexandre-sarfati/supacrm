@@ -37,6 +37,11 @@ export function held<T extends Record<string, unknown>>(o: T): Partial<T> {
 const signalOut = (s: Signal) => `${iso(s.at)} ${s.kind} (${s.source})${s.count && s.count > 1 ? ` ${s.count} times` : ""}${s.amount !== undefined ? ` ${s.amount}${s.currency ? ` ${s.currency.toUpperCase()}` : ""}` : ""}${s.detail ? `: ${fence(s.detail)}` : ""}`;
 const nextOut = (t: Touch | null | undefined, owners: Config["owners"]) => (t ? { channel: t.channel, due: dayOf(t.at), what: t.note ?? "", owner: owners.find((o) => o.key === t.by)?.key ?? t.by } : "none");
 const doneOut = (t: Touch) => `${iso(t.at)} ${t.channel} ${t.outcome}${t.note ? `: ${t.note}` : ""}`;
+/** Whose line it is, where the workspace holds more than one member (a removed one keeps their name). */
+const wrote = (cfg: Config, by: string) => {
+  const name = cfg.owners.length + (cfg.former?.length ?? 0) > 1 ? [...cfg.owners, ...(cfg.former ?? [])].find((o) => o.key === by)?.name : null;
+  return name ? ` (${name.split(/\s+/)[0]}'s line)` : "";
+};
 const isNext = (t: Touch) => t.outcome === "planned";
 /** A contact point in one line: the value, then each source with its day and how sure; who else holds it. */
 const pointOut = (p: ContactPoint) =>
@@ -48,10 +53,12 @@ export const whoOut = (r: { name: string | null; company: string | null; email: 
 };
 /** One of several people a saying names: enough to tell them apart, and the key to ask or log again with. */
 export const namesake = (r: PipelineRow, cfg: Config) => held({ key: r.key, who: whoOut(r), country: r.country, ...(cfg.ranks ? { stage: r.stage } : {}) });
+/** Said of a book with nobody in it, so that no count of zero and no "nobody" reads as an answer about somebody. */
+export const EMPTY_BOOK = `Nobody is in this book yet. Add the first person: ${PRODUCT.tool.log} {"lead": {"name": "…", "company": "…"}, "done": {"channel": "call", "outcome": "talked", "note": "what was said"}}. Or plug in a channel that fills it: ${PRODUCT.tool.ask} {"lane": "channels"}.`;
 /** What follows a saying that names nobody: who it may have meant (never taken for them), and how somebody new enters. */
 export function nobodyFix(said: string, rows: readonly PipelineRow[], cfg: Config) {
   const near = closestTo(said, rows);
-  return { ...(near.length ? { closest: near.map((r) => namesake(r, cfg)) } : {}), new: `${PRODUCT.tool.log} {"lead": {"name": "…", "email": "…", "company": "…"}} adds somebody the book does not hold.` };
+  return { ...(rows.length ? {} : { empty: EMPTY_BOOK }), ...(near.length ? { closest: near.map((r) => namesake(r, cfg)) } : {}), new: `${PRODUCT.tool.log} {"lead": {"name": "…", "email": "…", "company": "…"}} adds somebody the book does not hold.` };
 }
 const reasonsOut = (score: Score) => score.parts.slice(0, 2).map((p) => `${p.label} (+${p.points})`);
 const chargeOut = (c: NonNullable<PipelineRow["charge"]>) => `${Math.round(c.amountEur)} EUR on ${dayOf(c.at)}${c.plan ? ` (${c.plan})` : ""}`;
@@ -196,6 +203,7 @@ export async function askTodo(store: Store, cfg: Config, now: Date, asker: strin
   return {
     note: FENCE_NOTE,
     today,
+    ...(book.pipeline.rows.length ? {} : { empty: EMPTY_BOOK }),
     counts: {
       ...Object.fromEntries(groups.map((g, i) => [g, people.filter((p) => p.group === i).length])),
       ...(cfg.ranks ? { waiting: due.filter((r) => !r.focus && !book.support.has(r.key)).length } : {}),
@@ -277,7 +285,7 @@ async function listsOut(store: Store, ref: Parameters<Store["onLists"]>[0]) {
 /** How many events of a shared number an answer about one of its holders lists. */
 const SHARED_SHOWN = 10;
 
-export async function askPerson(store: Store, cfg: Config, ref: string, now: Date, actor?: string): Promise<unknown | Refusal> {
+export async function askPerson(store: Store, cfg: Config, ref: string, now: Date): Promise<unknown | Refusal> {
   const holders = await store.whoHolds(ref);
   const exact = holders.length === 1 ? holders[0]! : null;
   const book = await readBook(store, cfg, now);
@@ -329,13 +337,15 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   // A product's account says what it pays itself (`money`): the book holds only its last payments, no total of them.
   const paid = signup ? [] : await store.paid(key);
   const older = await store.signalsBefore(new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString(), key);
+  const members = [...cfg.owners, ...(cfg.former ?? [])];
+  const addedBy = extra.sources.includes("founder") ? await store.firstWriter(key, members.map((o) => o.key)) : null;
   const side = cfg.follow?.[sideOf(next, facts.touches.find((t) => !isNext(t))) ?? ""];
   return {
     key,
     note: FENCE_NOTE,
     kind: signup ? "has an account" : "contact",
-    // A conversation logged by hand is stored under the source `founder`: said as the member who asks.
-    seenIn: extra.sources.map((s) => (s === "founder" ? (cfg.owners.find((o) => o.key === actor)?.name ?? "you") : s)),
+    // A person a member added by hand is stored under the source `founder`: said by their name, never the asker's.
+    seenIn: extra.sources.map((s) => (s === "founder" ? (members.find((o) => o.key === addedBy)?.name ?? "added by hand") : s)),
     ...(extra.otherAccounts.length ? { otherAccounts: { note: "The same human holds these accounts of the product too (merged by hand). The standing reads the account above; each of these has its own money and its own use.", accounts: extra.otherAccounts } } : {}),
     ...(extra.merged.length ? { merged: extra.merged.map((m) => fence(m)) } : {}),
     ...(extra.personal
@@ -368,7 +378,7 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
     ...(lists.length ? { lists } : {}),
     next: nextOut(next, cfg.owners),
     // Each line ends with the stored line's id: what a correction names.
-    done: facts.touches.filter((t) => !isNext(t)).map((t) => `${doneOut(t)} [line ${store.lineOf(t.id ?? "")}]`),
+    done: facts.touches.filter((t) => !isNext(t)).map((t) => `${doneOut(t)}${wrote(cfg, t.by)} [line ${store.lineOf(t.id ?? "")}]`),
     // The support story, apart from what was done to sell: the request and where it stands, the two proofs, every line of it oldest first.
     ...(requests.length && !cfg.ranks
       ? { support: { request: open ? { ...requestOut(open, false), lane: "Support tab: off the short list while it is open" } : null, lines: supportLines() } }
@@ -505,7 +515,7 @@ export async function ask(store: Store, cfg: Config, args: AskArgs, actor: strin
       return { ok: false, error: "bad_sql", message: `${(err as Error).message}. One SELECT over the book's tables, each with its columns in \`tables\`; \`fix\` says how they read. The connection cannot write.`, fix: SQL_READING, tables: await store.bookColumns() } satisfies Refusal & { tables: Record<string, string[]> };
     }
   }
-  if (person !== undefined) return askPerson(store, cfg, person, now, actor);
+  if (person !== undefined) return askPerson(store, cfg, person, now);
   if (args.lane === "later") return askLater(store, cfg, now, actor, args.after?.trim() || undefined);
   if (args.lane === "support") return askSupport(store, cfg, now);
   if (args.lane === "repair") return askRepair(store, cfg, now);

@@ -25,6 +25,8 @@ export interface Config {
   actor: string;
   /** In the order the board lists them: its owner filter reads left to right as written here. */
   owners: Owner[];
+  /** Members removed from the workspace: what they wrote stays in the book under their name. */
+  former?: Owner[];
   /** The team's days: "due today" and "overdue" are counted in it. */
   timezone: string;
   /** Where the board is served: every link in a notification starts with it. */
@@ -77,12 +79,14 @@ export const notifyOn = (cfg: Pick<Config, "notify">): boolean => Boolean(cfg.no
 const expand = (p: string) => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
 
 /** What `workspace.config` holds: a `Config` without its owners (they are the workspace's members). */
-type WorkspaceConfig = Partial<Omit<Config, "owners">>;
+type WorkspaceConfig = Partial<Omit<Config, "owners" | "former">>;
 
-export function configOf(w: Pick<Workspace, "config" | "members">): Config {
+export function configOf(w: Pick<Workspace, "config" | "members" | "former">): Config {
   const c = w.config as WorkspaceConfig;
   return {
-    actor: c.actor ?? w.members[0]?.key ?? "me",
+    // The member lines are filed under when nobody is named: the configured one while they are still here.
+    actor: (w.former?.some((m) => m.key === c.actor) ? undefined : c.actor) ?? w.members[0]?.key ?? "me",
+    ...(w.former?.length ? { former: w.former.map((m) => ({ key: m.key, name: m.name, emails: [] })) } : {}),
     owners: w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, ...(m.role === "owner" ? { role: "owner" as const } : {}), ...(m.avatar ? { avatar: fileUrl(m.avatar) } : {}) })),
     timezone: c.timezone ?? "UTC",
     // A workspace made by a sign-up names no address of its own: its links open this site, never a laptop (found live, 8 Dec).

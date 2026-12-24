@@ -37,7 +37,7 @@ import { personPath } from "@gtmsync/rules";
 import { takePush } from "../book/push.ts";
 import { doorKey, doorsSecret, settleStrangers, takeAny, vendorSecretName } from "../book/any.ts";
 import { accountFeedOf } from "../book/detail.ts";
-import { DOOR_NAME } from "../connectors/any.ts";
+import { DOOR_NAME, parseJson } from "../connectors/any.ts";
 import { presetOf } from "../connectors/presets.ts";
 import { takeCalls } from "../book/calls.ts";
 import { sync } from "../book/sync.ts";
@@ -109,7 +109,7 @@ export async function ctxOf(d: Db, who: Caller): Promise<Ctx | null> {
   const w = await workspace(d, who.workspace);
   if (!w || (who.member && !w.members.some((m) => m.key === who.member))) return null;
   let env: Promise<Record<string, string>> | undefined;
-  return { d, who, w, slug: w.slug, store: new Store(d, w.id), cfg: configOf(w), env: () => (env ??= secrets(d, w.id)) };
+  return { d, who, w, slug: w.slug, store: new Store(d, w.id, who.member ?? null), cfg: configOf(w), env: () => (env ??= secrets(d, w.id)) };
 }
 /** The same for a browser's cookie header read outside a request (a Next page); null when it holds no session. */
 export async function ctxOfCookie(d: Db, cookie: string | null): Promise<Ctx | null> {
@@ -140,28 +140,30 @@ async function detailOf(c: Ctx, key: string, records: RecordRow[]): Promise<Prod
   return productLines(`detail:${c.store.workspace}:${held.account.source}:${held.account.source_id}`, () => readDetail(held.location, held.tokenEnv ? (env[held.tokenEnv] ?? null) : null, held.account.source_id));
 }
 
+/** A kept page is one member's: what another marked personal is not in theirs (`Store.viewer`). */
+const readBy = (c: Ctx, name: string) => `${name}|${c.store.viewer ?? ""}`;
 // The feed is asked while the book is read, not before it: the panel costs the slower of the two, never their sum.
 const readPerson = (c: Ctx, ref: string, now: Date): Promise<PersonView | null> => personView(c.store, c.cfg, ref, now, (key, records) => detailOf(c, key, records));
 const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
-  return lastGood(c.store.workspace, `board:4:${JSON.stringify(q)}`, BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
+  return lastGood(c.store.workspace, readBy(c, `board:4:${JSON.stringify(q)}`), BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
 };
 /** The board, and beside each person on it what the list knows of them (their ways, their last line, their photo): one read of the book. */
 const readPipeline = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
-  return lastGood(c.store.workspace, `pipeline:2:${JSON.stringify(q)}`, BOARD_FRESH_S, async () => {
+  return lastGood(c.store.workspace, readBy(c, `pipeline:2:${JSON.stringify(q)}`), BOARD_FRESH_S, async () => {
     const book = readBook(c.store, c.cfg, now);
     const board = await boardView(c.store, c.cfg, q, now, book);
     const lines = [...board.columns.flatMap((col) => [...col.shown, ...col.rest]), ...board.queue, ...[board.won, board.lost].flatMap((end) => [...end.shown, ...end.rest]), ...(board.found ?? [])];
     return { board, rows: await bookRows(c.store, c.cfg, now, new Set(lines.map((l) => l.key)), book) };
   });
 };
-const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, `book:2:${JSON.stringify(q)}`, BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
-const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, `lists:6:${JSON.stringify(q)}`, BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
-const readPersonas = (c: Ctx, id: string | null, now: Date) => lastGood(c.store.workspace, `personas:3:${id ?? ""}`, BOARD_FRESH_S, () => personasView(c.store, id, c.cfg.timezone));
-const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, "support:4", BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
-const readToday = (c: Ctx, owner: string | null, now: Date) => lastGood(c.store.workspace, `today:1:${owner ?? ""}`, BOARD_FRESH_S, () => todayView(c.store, c.cfg, { owner }, now));
-const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, `activity:3:${JSON.stringify(q)}`, BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
+const readBookList = (c: Ctx, q: BookQuery, now: Date) => lastGood(c.store.workspace, readBy(c, `book:2:${JSON.stringify(q)}`), BOARD_FRESH_S, () => bookView(c.store, c.cfg, q, now));
+const readLists = (c: Ctx, q: ListsQuery, now: Date) => lastGood(c.store.workspace, readBy(c, `lists:6:${JSON.stringify(q)}`), BOARD_FRESH_S, () => listsView(c.store, c.cfg, q, now));
+const readPersonas = (c: Ctx, id: string | null, now: Date) => lastGood(c.store.workspace, readBy(c, `personas:3:${id ?? ""}`), BOARD_FRESH_S, () => personasView(c.store, id, c.cfg.timezone));
+const readSupport = (c: Ctx, now: Date) => lastGood(c.store.workspace, readBy(c, "support:4"), BOARD_FRESH_S, () => supportView(c.store, c.cfg, now));
+const readToday = (c: Ctx, owner: string | null, now: Date) => lastGood(c.store.workspace, readBy(c, `today:1:${owner ?? ""}`), BOARD_FRESH_S, () => todayView(c.store, c.cfg, { owner }, now));
+const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.workspace, readBy(c, `activity:3:${JSON.stringify(q)}`), BOARD_FRESH_S, () => activityView(c.store, c.cfg, q, now));
 
 /**
  * What a tab of the product's own shows (the Next pages `/pipeline`, `/people` and `/support` draw it), for the browser whose
@@ -353,7 +355,7 @@ async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: 
   } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return shut();
   let body: unknown;
   try {
-    body = JSON.parse(raw);
+    body = parseJson(raw);
   } catch {
     if (!(req.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) return json({ error: "invalid_body", message: "Send JSON." }, 400);
     // A form: its fields as an object; a field that holds JSON (`payload`) is read as such.

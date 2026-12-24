@@ -246,4 +246,97 @@ CREATE TABLE persona (workspace_id ${T} NOT NULL, id ${T} NOT NULL, name TEXT NO
 ${readable("persona")}
 CREATE TRIGGER book_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON persona FOR EACH STATEMENT EXECUTE FUNCTION book_changed();
 `,
+  // PERSONAL IS PRIVATE, AND A MEMBER CAN LEAVE (24 Dec). What a member said is personal left the story, but its rows
+  // stayed readable by every teammate (`SELECT note FROM touch`). WHO MAY READ A ROW is now decided here, for both doors:
+  // the reader's policies (the assistant's SELECT) and the app's own queries (`Store`) call the same `book_sees_*`.
+  //   - what a mark covers that was written before it was lifted stays hidden from the others, for good ("taken out
+  //     stays out"); taking it back shows nobody anything older;
+  //   - the member whose line it is (or who wrote it) keeps reading it; what arrived on a covered conversation after the
+  //     mark (a connector's line, filed under a default member) is for whoever set the mark, or what was typed by hand;
+  //   - a brief and a merge's note quote everybody's lines: under a mark, only whoever set it and wrote it reads them;
+  //   - a support line is never hidden.
+  // Nothing is rewritten: rows written before this step are judged by the same rule. A column added (no default), two
+  // small indexes, functions and policies: brief locks, given up after `lock_timeout` rather than queueing the writers.
+  `
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE member ADD COLUMN removed_at ${T};
+CREATE INDEX fact_personal ON fact(workspace_id, person) WHERE field = 'personal';
+CREATE INDEX touch_external ON touch(workspace_id, external_id) WHERE external_id IS NOT NULL;
+
+CREATE FUNCTION book_viewer() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT CASE WHEN encode(sha256(convert_to((SELECT secret FROM door) || ':' || book_scope() || ':' || left(s, -65), 'UTF8')), 'hex') = right(s, 64) THEN left(s, -65) END
+  FROM (SELECT current_setting('book.viewer', true) AS s) x WHERE length(s) > 65
+$$;
+
+-- The marks of a workspace, each with the moment it stopped standing (NULL: it stands). The reader is told its own only.
+CREATE FUNCTION book_marks(w text) RETURNS TABLE (person text, channels text[], actor text, at text, until text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT f.person::text, string_to_array(coalesce(f.value, ''), ' '), f.actor, f.at::text, lead(f.at::text) OVER (PARTITION BY f.person ORDER BY f.seq)
+  FROM fact f WHERE f.workspace_id = w COLLATE "C" AND f.field = 'personal' AND (session_user <> '${READER}' OR w = book_scope())
+$$;
+-- A channel as a source or a reader names it, as the story's lines do. NULL asks of any channel.
+CREATE FUNCTION book_covers(channels text[], ch text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT cardinality(channels) > 0 AND (ch IS NULL OR 'all' = ANY(channels) OR (CASE ch WHEN 'gmail' THEN 'email' WHEN 'campaigns' THEN 'email' WHEN 'instantly' THEN 'email' WHEN 'calls' THEN 'call' WHEN 'calendar' THEN 'meeting' WHEN 'bereach' THEN 'linkedin' ELSE ch END) = ANY(channels))
+$$;
+-- Under a mark: what was written before it was lifted (\`written\` NULL: under a mark that stands).
+CREATE FUNCTION book_hidden(w text, p text, ch text, written text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM book_marks(w) m WHERE m.person = p COLLATE "C" AND book_covers(m.channels, ch) AND (m.until IS NULL OR written COLLATE "C" < m.until))
+$$;
+CREATE FUNCTION book_marker(w text, p text, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM book_marks(w) m WHERE m.person = p COLLATE "C" AND m.actor = v COLLATE "C" AND cardinality(m.channels) > 0)
+$$;
+-- Whether a member reads a row of their own under a mark: whoever set one reads all of theirs; the others what was
+-- written before it, or typed by hand.
+CREATE FUNCTION book_own(w text, p text, ch text, v text, by_hand boolean, written text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT by_hand OR book_marker(w, p, v) OR NOT EXISTS (SELECT 1 FROM book_marks(w) m WHERE m.person = p COLLATE "C" AND book_covers(m.channels, ch) AND written COLLATE "C" > m.at AND (m.until IS NULL OR written COLLATE "C" < m.until))
+$$;
+
+CREATE FUNCTION book_sees_touch(t touch, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN t.play = 'support' THEN true
+    WHEN t.play = 'merge' THEN NOT book_hidden(t.workspace_id, t.person, NULL, t.logged_at) OR coalesce(v = t.actor AND book_marker(t.workspace_id, t.person, v), false)
+    ELSE NOT book_hidden(t.workspace_id, t.person, t.channel, t.logged_at)
+      OR (coalesce(v = t.owner OR (v = t.actor AND t.removed = 0 AND t.supersedes IS NULL), false) AND book_own(t.workspace_id, t.person, t.channel, v, t.by = 'human', t.logged_at))
+  END
+$$;
+CREATE FUNCTION book_sees_brief(b brief, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM book_marks(b.workspace_id) m WHERE m.person = b.person AND cardinality(m.channels) > 0 AND (b.at <= m.at COLLATE "C" OR ('all' = ANY(m.channels) AND (m.until IS NULL OR b.at < m.until COLLATE "C"))))
+    OR coalesce(v = b.actor AND book_marker(b.workspace_id, b.person, v), false)
+$$;
+CREATE FUNCTION book_sees_signal(s signal, v text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT NOT (book_hidden(s.workspace_id, s.person, s.source, s.logged_at)
+      OR EXISTS (SELECT 1 FROM touch t WHERE t.workspace_id = s.workspace_id AND t.external_id = s.external_id AND t.person = s.person AND NOT book_sees_touch(t, v)))
+    OR (coalesce(v = s.actor, false) AND book_own(s.workspace_id, s.person, s.source, v, false, s.logged_at))
+$$;
+CREATE FUNCTION book_sees_contact(c contact, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT book_hidden(c.workspace_id, c.person, c.source, c.logged_at) OR (coalesce(v = c.actor, false) AND book_own(c.workspace_id, c.person, c.source, v, c.by = 'human', c.logged_at))
+$$;
+CREATE FUNCTION book_sees_history(h history, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT book_hidden(h.workspace_id, h.person, h.channel, h.logged_at) OR (coalesce(v = h.actor, false) AND book_own(h.workspace_id, h.person, h.channel, v, false, h.logged_at))
+$$;
+-- The deal a fact describes may be read from the conversation; who somebody is stays.
+CREATE FUNCTION book_sees_fact(f fact, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT (f.field IN ('quote', 'stance', 'decider') OR starts_with(f.field, 'offer:')) OR NOT book_hidden(f.workspace_id, f.person, 'all', f.at) OR coalesce(book_marker(f.workspace_id, f.person, v), false)
+$$;
+-- A recorded call: by the lines it stands behind, and by who took part.
+CREATE FUNCTION book_sees_call(c "call", v text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM touch t WHERE t.workspace_id = c.workspace_id AND t.external_id = c.external_id AND NOT book_sees_touch(t, v))
+    AND (EXISTS (SELECT 1 FROM touch t WHERE t.workspace_id = c.workspace_id AND t.external_id = c.external_id AND t.owner = v COLLATE "C")
+      OR NOT EXISTS (SELECT 1 FROM book_marks(c.workspace_id) m JOIN record r ON r.workspace_id = c.workspace_id AND r.person = m.person COLLATE "C" CROSS JOIN LATERAL json_array_elements(c.participants) p
+        WHERE m.actor IS DISTINCT FROM v AND (book_covers(m.channels, 'call') OR book_covers(m.channels, 'meeting')) AND (m.until IS NULL OR c.logged_at < m.until COLLATE "C")
+          AND (lower(p->>'email') = r.email COLLATE "C" OR regexp_replace(p->>'phone', '\\D', '', 'g') = ltrim(r.phone, '+') COLLATE "C")))
+$$;
+-- A row of a campaign carries what was written to them and what they answered: under a mark that stands on mail or LinkedIn.
+CREATE FUNCTION book_sees_list_row(l list_row, v text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM book_marks(l.workspace_id) m WHERE m.until IS NULL AND m.actor IS DISTINCT FROM v AND (book_covers(m.channels, 'email') OR book_covers(m.channels, 'linkedin'))
+    AND (m.person = l.person COLLATE "C" OR EXISTS (SELECT 1 FROM record r WHERE r.workspace_id = l.workspace_id AND r.person = m.person COLLATE "C" AND (r.email = l.email OR r.linkedin = l.linkedin))))
+$$;
+-- What a channel received about them (never readable by the reader): the body as sent and what was read in it.
+CREATE FUNCTION book_sees_inbox(i inbox, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM book_marks(i.workspace_id) m WHERE m.actor IS DISTINCT FROM v AND (m.person = i.person COLLATE "C" OR coalesce(i.mapped::jsonb->'candidates' ? m.person, false))
+    AND book_covers(m.channels, i.mapped::jsonb->'line'->>'channel') AND (m.until IS NULL OR i.received_at < m.until COLLATE "C"))
+$$;
+
+${["touch", "brief", "signal", "contact", "history", "fact"].map((t) => `ALTER POLICY one_workspace ON ${t} USING (workspace_id = book_scope() AND (person NOT IN (SELECT m.person COLLATE "C" FROM book_marks(book_scope()) m) OR book_sees_${t}(${t}, book_viewer())));`).join("\n")}
+${["call", "list_row"].map((t) => `ALTER POLICY one_workspace ON ${t} USING (workspace_id = book_scope() AND (NOT EXISTS (SELECT 1 FROM book_marks(book_scope())) OR book_sees_${t}(${t === "call" ? `"call"` : t}, book_viewer())));`).join("\n")}
+`,
 ];

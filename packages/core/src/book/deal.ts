@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FactRow, Store } from "@gtmsync/db";
+import { strict } from "./strict.ts";
 
 /**
  * WHO DECIDES, WHAT WAS QUOTED, WHAT THE OWNER LETS BE SAID. Kept as `fact` rows of the person, like `persona`: the
@@ -23,22 +24,21 @@ export const day = z.iso.date().meta({ pattern: undefined });
 const money = z.number().nonnegative();
 const currency = z.string().regex(/^[A-Z]{3}$/).describe("ISO 4217.");
 const per = text.max(40).describe("What the amount buys: `once`, `month`, `meeting`, `3 months`…");
-const amount = z.object({ what: text.max(200).describe("As the quote writes it, in their language."), amount: money, per });
+const amount = strict({ what: text.max(200).describe("As the quote writes it, in their language."), amount: money, per });
 
-export const deciderShape = z.object({ name: text.max(120), role: text.max(120) }).describe("Who decides, when it is not them: their name and role.");
-export const quoteShape = z
-  .object({
+export const deciderShape = strict({ name: text.max(120), role: text.max(120) }).describe("Who decides, when it is not them: their name and role.");
+export const quoteShape = strict({
     reference: z.string().trim().regex(/^\S+$/).describe("The document's own reference, without spaces."),
     currency,
     total: money.optional().describe("What the first step costs in all, when the quote says it."),
     amounts: z.array(amount).min(1).max(12).describe("Each priced part of the quote, as it is written."),
     options: z
-      .array(z.object({ name: text.max(40), what: text.max(300), amounts: z.array(amount).max(6).optional() }))
+      .array(strict({ name: text.max(40), what: text.max(300), amounts: z.array(amount).max(6).optional() }))
       .max(6)
       .optional()
       .describe("The choices the quote offers after the first step, each with its own amounts (none: nothing to pay)."),
     proofs: z
-      .array(z.object({ kind: z.string().regex(/^[a-z_]+$/).describe("What kind of proof, as the personas' objections name them (`proofKinds`): `market_study`, `price_benchmark`, `scope`, `limit`, `case`…"), says: text.max(400).describe("One sentence the voice may say, in their language, figures included.") }))
+      .array(strict({ kind: z.string().regex(/^[a-z_]+$/).describe("What kind of proof, as the personas' objections name them (`proofKinds`): `market_study`, `price_benchmark`, `scope`, `limit`, `case`…"), says: text.max(400).describe("One sentence the voice may say, in their language, figures included.") }))
       .max(12)
       .optional()
       .describe("What was sent with the quote or is true of the deal, one sentence each: the call brief's proofs. Their figures may be said."),
@@ -46,8 +46,7 @@ export const quoteShape = z
     source: text.max(300).describe("Where it was read: the mail or the document that carries it."),
   })
   .describe("The deal's quote, as sent. A new one replaces it.");
-export const offerShape = z
-  .object({
+export const offerShape = strict({
     name: text.max(80).describe(`What it is called (\`small audit\`). \`${NO_OFFER}\`: no smaller step, time with the owner only.`),
     amount: money.optional(),
     currency: currency.optional(),

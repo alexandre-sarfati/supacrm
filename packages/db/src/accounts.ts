@@ -12,7 +12,7 @@ const now = () => new Date().toISOString();
 /** `owner`: runs the workspace (its team, the daily caps, its name and time zone). Every workspace has one. */
 export type Role = "owner" | "member";
 export type Member = { key: string; name: string; emails: string[]; avatar: string | null; role?: Role };
-export type Workspace = { id: string; slug: string; name: string; config: Record<string, unknown>; members: Member[] };
+export type Workspace = { id: string; slug: string; name: string; config: Record<string, unknown>; members: Member[]; /** Removed: no sign-in, no key; their name stays on what they wrote, and their key is never given again. */ former?: Member[] };
 /** Who a request is: a member of a workspace, or (`member: null`) a reader of its views. */
 export type Caller = { workspace: string; member: string | null };
 
@@ -48,8 +48,10 @@ export async function openWorkspace(d: Db, w: { slug: string; name: string; conf
 export async function workspace(d: Db, idOrSlug: string): Promise<Workspace | null> {
   const row = (await d.pool.query<{ id: string; slug: string; name: string; config: Record<string, unknown> }>("SELECT id, slug, name, config FROM workspace WHERE id=$1 OR slug=$1 OR id=(SELECT workspace_id FROM workspace_alias WHERE slug=$1) ORDER BY (slug=$1 OR id=$1) DESC LIMIT 1", [idOrSlug])).rows[0];
   if (!row) return null;
-  const members = (await d.pool.query<Member>("SELECT key, name, emails, avatar, role FROM member WHERE workspace_id=$1 ORDER BY position, key", [row.id])).rows;
-  return { ...row, members };
+  const all = (await d.pool.query<Member & { removed_at: string | null }>("SELECT key, name, emails, avatar, role, removed_at FROM member WHERE workspace_id=$1 ORDER BY position, key", [row.id])).rows;
+  const members: Member[] = [], former: Member[] = [];
+  for (const { removed_at, ...m } of all) (removed_at ? former : members).push(m);
+  return { ...row, members, former };
 }
 
 export const workspaceIds = async (d: Db): Promise<string[]> => (await d.pool.query<{ id: string }>("SELECT id FROM workspace ORDER BY created_at")).rows.map((r) => r.id);
@@ -169,13 +171,34 @@ export async function addMember(d: Db, workspaceId: string, m: { key: string; na
   await d.pool.query("INSERT INTO member(workspace_id,key,name,emails,avatar,position,role) VALUES($1,$2,$3,$4,NULL,(SELECT coalesce(max(position),-1)+1 FROM member WHERE workspace_id=$1),'member')", [workspaceId, m.key, m.name, m.emails.map((e) => e.trim().toLowerCase())]);
 }
 
+/**
+ * A member leaves the workspace: no sign-in, every key and connected app stopped, in one transaction. What they wrote
+ * stays in the book under their name (the row stays, marked). The owner is never removed: false, as for somebody gone.
+ */
+export async function removeMember(d: Db, workspaceId: string, member: string, now = new Date()): Promise<boolean> {
+  return transaction(d, async (c) => {
+    const at = now.toISOString();
+    const gone = await c.query("UPDATE member SET removed_at=$3 WHERE workspace_id=$1 AND key=$2 AND role<>'owner' AND removed_at IS NULL", [workspaceId, member, at]);
+    if (!gone.rowCount) return false;
+    await c.query("UPDATE api_key SET revoked_at=$3 WHERE workspace_id=$1 AND member=$2 AND revoked_at IS NULL", [workspaceId, member, at]);
+    await c.query("UPDATE oauth_token SET revoked_at=$3 WHERE workspace_id=$1 AND member=$2 AND revoked_at IS NULL", [workspaceId, member, at]);
+    await c.query("DELETE FROM oauth_code WHERE workspace_id=$1 AND member=$2", [workspaceId, member]);
+    return true;
+  });
+}
+
 /** The members an email signs in as: one per workspace it belongs to. */
 export async function membersOfEmail(d: Db, email: string): Promise<{ workspace: string; member: string }[]> {
-  return (await d.pool.query<{ workspace: string; member: string }>("SELECT m.workspace_id AS workspace, m.key AS member FROM member m JOIN workspace w ON w.id=m.workspace_id WHERE m.emails @> ARRAY[$1] ORDER BY w.created_at, m.key", [email.trim().toLowerCase()])).rows;
+  return (await d.pool.query<{ workspace: string; member: string }>("SELECT m.workspace_id AS workspace, m.key AS member FROM member m JOIN workspace w ON w.id=m.workspace_id WHERE m.emails @> ARRAY[$1] AND m.removed_at IS NULL ORDER BY w.created_at, m.key", [email.trim().toLowerCase()])).rows;
 }
 
 export async function setSecret(d: Db, workspaceId: string, name: string, value: string) {
   await d.pool.query("INSERT INTO secret(workspace_id,name,cipher) VALUES($1,$2,$3) ON CONFLICT(workspace_id,name) DO UPDATE SET cipher=excluded.cipher", [workspaceId, name, seal(value)]);
+}
+
+/** Keeps `value` only when the workspace has no such secret: of two first needs at the same moment, one value stands. */
+export async function keepSecret(d: Db, workspaceId: string, name: string, value: string) {
+  await d.pool.query("INSERT INTO secret(workspace_id,name,cipher) VALUES($1,$2,$3) ON CONFLICT(workspace_id,name) DO NOTHING", [workspaceId, name, seal(value)]);
 }
 
 /** A workspace's secrets, by name, in clear: what its connectors and its notifier read as their environment. */

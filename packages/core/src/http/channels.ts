@@ -113,10 +113,10 @@ export async function channelsAct(cookie: string | null, a: ChannelsAction, d: D
   if (a.do === "mapping") {
     try { mapping = JSON.parse(a.mapping) as Record<string, unknown>; } catch { return { ok: false, message: "The mapping is not valid JSON." }; }
   }
-  const res = (await logSource(c.store, c.cfg, { channel: name, ...(a.do === "connect" && a.preset ? { preset: a.preset } : {}), ...(mapping ? { mapping } : {}) }, undefined, me, now)) as { ok: boolean; message?: string; unchanged?: true; read?: { status: string }[] };
+  const res = (await logSource(c.store, c.cfg, { channel: name, ...(a.do === "connect" && a.preset ? { preset: a.preset } : {}), ...(mapping ? { mapping } : {}) }, undefined, me, now)) as { ok: boolean; message?: string; unchanged?: true; follows?: string; read?: { status: string }[] };
   if (!res.ok) return { ok: false, message: res.message ?? "That didn\u2019t save. Try again." };
   await touched(c.w.id);
   if (a.do === "connect") return { ok: true, said: res.unchanged ? `${name} is connected already.` : `${name.charAt(0).toUpperCase()}${name.slice(1)} is in. Paste its address in the tool, then send a test event.` };
   const read = res.read ?? [];
-  return { ok: true, said: `Mapping saved.${read.length ? ` ${read.length} waiting ${read.length === 1 ? "event" : "events"} read with it: ${read.filter((r) => r.status === "landed").length} landed, ${read.filter((r) => r.status === "stranger").length} to confirm.` : ""}` };
+  return { ok: true, said: `Mapping saved.${read.length ? ` ${read.length} waiting ${read.length === 1 ? "event" : "events"} read with it: ${read.filter((r) => r.status === "landed").length} landed, ${read.filter((r) => r.status === "stranger").length} to confirm.` : ""}${res.follows ? ` ${res.follows}` : ""}` };
 }
