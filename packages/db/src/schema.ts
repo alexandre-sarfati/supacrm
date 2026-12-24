@@ -339,4 +339,37 @@ $$;
 ${["touch", "brief", "signal", "contact", "history", "fact"].map((t) => `ALTER POLICY one_workspace ON ${t} USING (workspace_id = book_scope() AND (person NOT IN (SELECT m.person COLLATE "C" FROM book_marks(book_scope()) m) OR book_sees_${t}(${t}, book_viewer())));`).join("\n")}
 ${["call", "list_row"].map((t) => `ALTER POLICY one_workspace ON ${t} USING (workspace_id = book_scope() AND (NOT EXISTS (SELECT 1 FROM book_marks(book_scope())) OR book_sees_${t}(${t === "call" ? `"call"` : t}, book_viewer())));`).join("\n")}
 `,
+  // EACH MARK IS ITS AUTHOR'S (26 Dec). A mark is now what one member holds on one person: their newest row, not the
+  // newest row of anybody. What stands is the union, so nobody's word ends another's, whether by `all`, by a merge or
+  // by the order things were said. Rows written before are read the same way, so a mark a teammate had lifted or a
+  // merge had signed again stands again. And holding a mark opens nothing that another member's mark closes.
+  `
+CREATE OR REPLACE FUNCTION book_marks(w text) RETURNS TABLE (person text, channels text[], actor text, at text, until text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT f.person::text, string_to_array(coalesce(f.value, ''), ' '), f.actor, f.at::text, lead(f.at::text) OVER (PARTITION BY f.person, f.actor ORDER BY f.seq)
+  FROM fact f WHERE f.workspace_id = w COLLATE "C" AND f.field = 'personal' AND (session_user <> '${READER}' OR w = book_scope())
+$$;
+-- Whether a member other than \`v\` holds a mark on them that covers \`ch\` (NULL: any mark).
+CREATE FUNCTION book_others(w text, p text, ch text, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM book_marks(w) m WHERE m.person = p COLLATE "C" AND m.actor IS DISTINCT FROM v AND book_covers(m.channels, ch))
+$$;
+CREATE OR REPLACE FUNCTION book_own(w text, p text, ch text, v text, by_hand boolean, written text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT by_hand OR NOT EXISTS (SELECT 1 FROM book_marks(w) m WHERE m.person = p COLLATE "C" AND m.actor IS DISTINCT FROM v AND book_covers(m.channels, ch) AND written COLLATE "C" > m.at AND (m.until IS NULL OR written COLLATE "C" < m.until))
+$$;
+CREATE OR REPLACE FUNCTION book_sees_touch(t touch, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT CASE
+    WHEN t.play = 'support' THEN true
+    WHEN t.play = 'merge' THEN NOT book_hidden(t.workspace_id, t.person, NULL, t.logged_at) OR coalesce(v = t.actor AND book_marker(t.workspace_id, t.person, v) AND NOT book_others(t.workspace_id, t.person, NULL, v), false)
+    ELSE NOT book_hidden(t.workspace_id, t.person, t.channel, t.logged_at)
+      OR (coalesce(v = t.owner OR (v = t.actor AND t.removed = 0 AND t.supersedes IS NULL), false) AND book_own(t.workspace_id, t.person, t.channel, v, t.by = 'human', t.logged_at))
+  END
+$$;
+CREATE OR REPLACE FUNCTION book_sees_brief(b brief, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM book_marks(b.workspace_id) m WHERE m.person = b.person AND cardinality(m.channels) > 0 AND (b.at <= m.at COLLATE "C" OR ('all' = ANY(m.channels) AND (m.until IS NULL OR b.at < m.until COLLATE "C"))))
+    OR coalesce(v = b.actor AND book_marker(b.workspace_id, b.person, v) AND NOT book_others(b.workspace_id, b.person, NULL, v), false)
+$$;
+CREATE OR REPLACE FUNCTION book_sees_fact(f fact, v text) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT NOT (f.field IN ('quote', 'stance', 'decider') OR starts_with(f.field, 'offer:')) OR NOT book_hidden(f.workspace_id, f.person, 'all', f.at)
+    OR coalesce(book_marker(f.workspace_id, f.person, v) AND (v = f.actor OR NOT book_others(f.workspace_id, f.person, 'all', v)), false)
+$$;
+`,
 ];

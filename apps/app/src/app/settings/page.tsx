@@ -67,6 +67,11 @@ export default async function Settings() {
               <Keys keys={v.keys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, created: at(k.createdAt), used: at(k.usedAt) }))} />
             </Part></div>
           )}
+          {v.readKeys && (
+            <div id="read-keys" className="scroll-mt-20"><Part title="Read keys" about="For a server or a page of yours that shows the board. A read key reads it and changes nothing.">
+              <Keys read keys={v.readKeys.map((k) => ({ id: k.id, label: k.label, hint: k.hint, created: at(k.createdAt), used: at(k.usedAt) }))} />
+            </Part></div>
+          )}
           {v.members.length > 1 && <Part title="Who is connected" about="When each teammate’s assistant last asked or logged something.">
             <ul aria-label="Last call by member" className={list}>
               {v.members.map((m) => (
@@ -88,7 +93,7 @@ export default async function Settings() {
           about="Who is in, the emails each one signs in with, and how many people each one handles a day. Anyone above that number waits."
           state={<StatePill on>{n(v.members.length)} {v.members.length === 1 ? "member" : "members"}</StatePill>}
         >
-          <Team me={v.me.key} owner={v.me.owner} inviteUntil={v.inviteUntil} origin={origin} members={v.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: m.avatar, owner: m.role === "owner", cap: m.cap }))} />
+          <Team me={v.me.key} owner={v.me.owner} inviteUntil={v.inviteUntil} shared={v.shared} origin={origin} members={v.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: m.avatar, owner: m.role === "owner", cap: m.cap }))} />
           {!v.me.owner && <p className="text-sm text-ink-3">Only the owner can change the team.</p>}
         </Section>
 

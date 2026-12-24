@@ -212,7 +212,7 @@ function Hero() {
 export default function Home() {
   return (
     <>
-      <SiteBar>
+      <SiteBar fr={HOME.twin}>
         <nav aria-label="On this page" className="hidden items-center gap-1 min-[1100px]:flex">
           {PLACES.map(([href, text]) => (
             <a key={href} href={href} className={BAR_LINK}>{text}</a>

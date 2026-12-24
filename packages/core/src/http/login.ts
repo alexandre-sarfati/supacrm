@@ -157,7 +157,7 @@ function createPage(email: string, name: string | null, method: Method, v: { tea
   return shell(
     "Create your workspace",
     `<h1>Name <em>your workspace.</em></h1><p>Signed in as <b>${esc(email)}</b>. One workspace holds everyone your team talks to. You own it, and teammates join with a link you send.</p>${v.error ? `<p class="err" role="alert">${esc(v.error)}</p>` : ""}
-<form method="post" action="/login/create">${hidden({ ticket: signed({ e: email, name, n: next, m: method } satisfies Create, TICKET_MS), tz: "" })}
+<form method="post" action="/login/create">${hidden({ ticket: signed("create", { e: email, name, n: next, m: method } satisfies Create, TICKET_MS), tz: "" })}
 ${name ? "" : `<label>Your name<input name="me" value="${esc(v.me ?? "")}" maxlength="80" placeholder="Jane Doe" autocomplete="name" required autofocus></label>\n`}<label>Team name<input name="team" value="${esc(team)}" maxlength="80" placeholder="Acme" required${name ? " autofocus" : ""}></label>
 <p><button>Create my workspace</button></p></form>
 <p class="muted">${esc(FAIR_USE)}</p>
@@ -200,7 +200,7 @@ async function asMember(d: Db, email: string, name: string | null, next: string,
       found.map(async (f) => {
         const w = await workspace(d, f.workspace);
         const me = w?.members.find((m) => m.key === f.member);
-        return `<form method="post" action="/login/pick">${hidden({ ticket: signed({ w: f.workspace, m: f.member, n: next }, TICKET_MS) })}<p><button class="quiet">${esc(w?.name ?? f.workspace)}, as ${esc(me?.name ?? f.member)}</button></p></form>`;
+        return `<form method="post" action="/login/pick">${hidden({ ticket: signed("pick", { w: f.workspace, m: f.member, n: next }, TICKET_MS) })}<p><button class="quiet">${esc(w?.name ?? f.workspace)}, as ${esc(me?.name ?? f.member)}</button></p></form>`;
       }),
     );
     return shell("Pick a workspace", `<h1>Which <em>workspace?</em></h1><p><b>${esc(email)}</b> belongs to ${found.length}. Pick one.</p>${rows.join("")}`, 200, { "set-cookie": noNonce });
@@ -290,13 +290,13 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     return asMember(d, id.email, id.name, localPath(next), "google");
   }
   if (path === "/login/pick") {
-    const t = opened<Pick>(form.get("ticket"));
+    const t = opened<Pick>("pick", form.get("ticket"));
     // The membership is read again: one removed since the ticket opens nothing.
     const still = t ? Boolean((await workspace(d, t.w))?.members.some((m) => m.key === t.m)) : false;
     return t && still ? seeOther(localPath(t.n), [sessionCookie({ workspace: t.w, member: t.m }, Date.now(), true)]) : expired();
   }
   if (path === "/login/create") {
-    const t = signupOpen() ? opened<Create>(form.get("ticket")) : null;
+    const t = signupOpen() ? opened<Create>("create", form.get("ticket")) : null;
     if (!t) return expired();
     // Made once: an email that is a member by now (a second click, a second tab) signs in instead.
     const method = t.m ?? "google";

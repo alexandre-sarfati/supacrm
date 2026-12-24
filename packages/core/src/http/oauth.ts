@@ -11,6 +11,7 @@ import type { Db, Tokens } from "@gtmsync/db";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { publicOrigins } from "../config.ts";
 import { googleButton } from "./google.ts";
+import { ctxOf } from "./app.ts";
 import { emailForm } from "./login.ts";
 import { mailOn } from "./mail.ts";
 import { askedOrigin, hostOf, sessionCookie, sessionOf } from "./session.ts";
@@ -194,11 +195,17 @@ const NO_NAME = "An assistant";
 
 const ERRORS: Record<string, string> = { key: "That isn\u2019t a personal key. Yours starts with bk_.", signed_out: "Sign in first, then press Allow." };
 
+/** The browser's session, when it still opens: a cookie made from a key since revoked allows no app (`ctxOf`). */
+async function signedIn(d: Db, req: Request) {
+  const who = sessionOf(req);
+  return who && (await ctxOf(d, who)) ? who : null;
+}
+
 async function authorizePage(d: Db, req: Request, url: URL) {
   const p = Object.fromEntries(url.searchParams);
   const read = await readAuthorize(d, p, originOf(req));
   if (!read.ok) return "redirect" in read ? seeOther(read.redirect) : shell("Nothing to allow", `<h1>Nothing to <em>allow.</em></h1><p>${esc(read.show)}</p>`, 400);
-  const who = sessionOf(req);
+  const who = await signedIn(d, req);
   const w = who?.member ? await workspace(d, who.workspace) : null;
   const me = w?.members.find((m) => m.key === who!.member);
   const fields = Object.entries(p).filter(([k]) => k !== "error");
@@ -258,7 +265,7 @@ async function authorizeAnswer(d: Db, req: Request) {
   // A typed key first; else the member this browser is signed in as (the cookie is read here again: SameSite=Lax
   // keeps it off another site's form).
   const key = form.get("key")?.trim();
-  const who = key ? await verifyKey(d, key) : sessionOf(req);
+  const who = key ? await verifyKey(d, key) : await signedIn(d, req);
   if (!who?.member) return page(key ? "key" : "signed_out");
   const code = await issueOAuthCode(d, { clientId: ask.clientId, workspace: who.workspace, member: who.member, redirectUri: ask.redirectUri, codeChallenge: ask.codeChallenge, resource: ask.resource });
   // A key typed here also signs this browser in: the next connector is one click.

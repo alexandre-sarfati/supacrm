@@ -7,5 +7,7 @@ COPY . .
 # The app and what it imports, not the site's or the edge worker's tools (a third of the image a first start downloads).
 RUN pnpm install --frozen-lockfile --filter . --filter 'app...' && pnpm build && rm -rf apps/app/.next/cache
 ENV NODE_ENV=production
+# Given no SECRETS_KEY, the first start makes one and keeps it here (mount a volume on /app/data to keep it).
+ENV SECRETS_KEY_FILE=/app/data/secrets_key
 EXPOSE 3405
 CMD ["sh", "scripts/start.sh"]

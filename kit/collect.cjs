@@ -277,7 +277,7 @@ async function calendarSince(since) {
 /** Instantly: the emails of our own mailboxes, newest first, down to the moment asked. */
 async function campaignsSince(since) {
 	const key = names.secret("INSTANTLY_API_KEY");
-	if (!key) throw x.notRead("no Instantly key that may read emails yet (INSTANTLY_API_KEY in the Keychain)");
+	if (!key) throw x.notRead(`no Instantly key that may read emails yet (INSTANTLY_API_KEY in ${names.keyStore})`);
 	const ours = x.ourBoxes();
 	const by = new Map();
 	for (let after = "", page = 0; page < 20; page++) {

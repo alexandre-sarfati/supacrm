@@ -2,6 +2,10 @@
 # What the image runs. With OWNER_KEY: an empty workspace of your own, opened by that key. Without: the invented demo.
 # Every start applies the schema; the rest changes nothing when it is already there.
 set -e
+# The key that signs sessions and seals the sources' tokens: yours, else one made at the first start and kept in the
+# volume (never a key printed in this repository).
+SECRETS_KEY="$(pnpm -s cli secrets-key)"
+export SECRETS_KEY
 pnpm -s cli migrate
 if [ -n "$OWNER_KEY" ]; then
   pnpm -s cli own

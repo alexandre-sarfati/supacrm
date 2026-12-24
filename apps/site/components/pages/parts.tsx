@@ -11,9 +11,9 @@ import type { SitePage } from "@/lib/pages";
 // questions, the close. One rhythm with the home (`band-y`), one red italic phrase per heading, the same rise on scroll.
 
 /** The visible trail, the page itself last and unlinked. */
-export function Crumbs({ trail, page }: { trail: readonly SitePage[]; page: SitePage }) {
+export function Crumbs({ trail, page, label = "Breadcrumb" }: { trail: readonly SitePage[]; page: SitePage; label?: string }) {
   return (
-    <nav aria-label="Breadcrumb">
+    <nav aria-label={label}>
       <ol className="pg-crumbs">
         {trail.map((t) => (
           <li key={t.path}><a href={t.path}>{t.name}</a></li>
@@ -79,10 +79,10 @@ export function PageHero({ crumbs, pill, children, lead, updated, tldr, after, p
 }
 
 /** The page in short: three self-contained lines, each a fact the answer below does not repeat. */
-export function InShort({ lines }: { lines: readonly string[] }) {
+export function InShort({ lines, label = "In short" }: { lines: readonly string[]; label?: string }) {
   return (
-    <aside aria-label="In short" data-tldr="" className="pg-tldr">
-      <p>In short</p>
+    <aside aria-label={label} data-tldr="" className="pg-tldr">
+      <p>{label}</p>
       <ul>
         {lines.map((x) => <li key={x}>{x}</li>)}
       </ul>

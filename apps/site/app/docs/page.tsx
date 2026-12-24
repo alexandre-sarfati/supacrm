@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { FR_GUIDE } from "@/lib/fr";
+import { GUIDES } from "@/lib/guides";
+import { PlansNote } from "@/components/pages/plans-note";
 import { Tile } from "@/components/brand/ring";
 import { SetupPanel } from "@/components/home/setup";
 import { SeoPage } from "@/components/landing/seo-page";
@@ -26,6 +29,7 @@ const SECTIONS = [
   { id: "ask", label: "Ask it" },
   { id: "fill", label: "Let it fill itself" },
   { id: "self-host", label: "Run it yourself" },
+  { id: "guides", label: "Guides" },
 ] as const;
 const FILLS = ["gmail", "whatsapp", "linkedin", "bereach", "cal-com", "stripe-checkout", "calls", "webhook"].flatMap((s) => channelPage(s) ?? []);
 
@@ -140,6 +144,7 @@ export default function Docs() {
                     </h3>
                     <CodeBlock code={a.line} label={`${a.name}: the line to copy`} />
                     <p>{a.steps}</p>
+                    {a.note ? <PlansNote /> : null}
                   </li>
                 ))}
               </ul>
@@ -176,6 +181,14 @@ export default function Docs() {
               <p className={P}>
                 {REPO_PUBLIC ? <>Every step is in the <a href={REPO_URL} className={A}>README</a>.</> : "The repo opens soon; its README holds every step."} Stuck? {REPO_PUBLIC ? <>Open an <a href={ISSUES_URL} className={A}>issue</a>, or contact us through </> : "Contact us through "}<a href={CONTACT} className={A}>{CONTACT_LABEL}</a>. Not sure it fits your team? See <a href={COMPARE_PAGE.page.path} className={A}>how supacrm compares with other CRMs</a>.
               </p>
+            </section>
+
+            <section id="guides">
+              <h2 className="headline">Guides</h2>
+              <ul className="pg-more">
+                {GUIDES.map((g) => <li key={g.path}><a href={g.path} className={A}>{g.name}</a></li>)}
+                <li><a href={FR_GUIDE.path} hrefLang="fr" lang="fr" className={A}>{FR_GUIDE.name}</a></li>
+              </ul>
             </section>
           </div>
 

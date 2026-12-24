@@ -4,6 +4,7 @@ import { CONTACT_LABEL, LICENSE, PRODUCT_NAME, SITE_URL } from "@/lib/site";
 import { GUIDES, guideSitePage } from "@/lib/guides";
 import { RIVAL_LINE, RIVAL_LIST, RIVAL_TITLE, RIVALS } from "@/lib/rivals";
 import { PEOPLE, type PersonId } from "@/lib/people";
+import { FR_GUIDE, FR_HOME } from "@/lib/fr";
 
 // THE SITE'S PAGES, one record each: the address, what a results page shows (title under ~60 characters, description
 // under ~160), the share card's words, the breadcrumb name, and the day its words last changed (the sitemap's lastmod:
@@ -22,12 +23,17 @@ export type SitePage = {
   card: { pill: string; lines: readonly string[]; accent: string; alt: string; who?: PersonId };
   /** where the share image is served, when not at `<path>/opengraph-image` (a channel page's carries its own alt) */
   image?: string;
+  /** the page's language, English when left out */
+  lang?: "fr";
+  /** the path of the same page in the other language (hreflang, the bar's link) */
+  twin?: string;
   changeFrequency: "weekly" | "monthly" | "yearly";
   priority: number;
 };
 
 export const HOME: SitePage = {
   path: "/",
+  twin: "/fr",
   // The title says the hero's line, the description its sub-line (app/page.tsx HERO).
   title: `${PRODUCT_NAME}: the CRM that fills itself. Just ask your AI.`,
   description: "An open-source CRM your AI assistant reads and writes over MCP. One page per person, filled from the channels you connect. It never sends a message.",
@@ -270,16 +276,18 @@ export const CASE_PAGE: SitePage = {
   priority: 0.8,
 };
 
-export const PAGES: readonly SitePage[] = [HOME, CASE_PAGE, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), PRIVACY_PAGE.page, TERMS_PAGE.page];
+export const PAGES: readonly SitePage[] = [HOME, CASE_PAGE, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), FR_HOME, guideSitePage(FR_GUIDE), PRIVACY_PAGE.page, TERMS_PAGE.page];
 
 /** A page's metadata: its own title, description, canonical, and share card fields (the image is the segment's opengraph-image.tsx). */
 export function pageMetadata(p: SitePage): Metadata {
+  // English is the default version of a page that stands in both.
+  const en = p.lang ? p.twin! : p.path;
+  const fr = p.lang ? p.path : p.twin;
   return {
     title: p.title,
     description: p.description,
-    // One language: the page is its own English and default version.
-    alternates: { canonical: p.path, languages: { en: p.path, "x-default": p.path } },
-    openGraph: { type: "website", siteName: PRODUCT_NAME, locale: "en_US", url: p.path, title: p.title, description: p.description },
+    alternates: { canonical: p.path, languages: { en, ...(fr ? { fr } : {}), "x-default": en } },
+    openGraph: { type: "website", siteName: PRODUCT_NAME, locale: p.lang ? "fr_FR" : "en_US", url: p.path, title: p.title, description: p.description },
     twitter: { card: "summary_large_image", title: p.title, description: p.description },
   };
 }

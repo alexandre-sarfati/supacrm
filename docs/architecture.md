@@ -98,7 +98,8 @@ The free hosted version runs at **https://app.supacrm.ai** (Vercel, Postgres, Re
    verified email, `member.emails`), by a one-use link mailed to a member's address (`/login/email`, sent through
    Resend with `RESEND_API_KEY` and `MAIL_FROM`, or POSTed to any sender of yours at `MAIL_URL`: `http/mail.ts`), or
    by typing a key once (`http/login.ts`, `google.ts`); each ends in a signed cookie (`session.ts`), and that session
-   is who presses Allow on the consent page. Every line is signed with the caller's member key.
+   is who presses Allow on the consent page. A session made from a key, a ticket or a connected app carries which one,
+   and ends when it is revoked or its member removed. Every line is signed with the caller's member key.
 7. **Secrets per workspace, encrypted at rest**: `secret(workspace_id, name, cipher)`, AES-256-GCM under the
    deployment's `SECRETS_KEY`. A source names its token (`tokenEnv`); a pass reads the workspace's secrets as its
    environment. Nothing of a customer is a Vercel variable.
@@ -109,10 +110,12 @@ The free hosted version runs at **https://app.supacrm.ai** (Vercel, Postgres, Re
    workspace and query (served while fresh for this revision of the book, recomputed after a write or a pass, served
    stale if computing fails), the last good detail of an account, and a caller's requests a minute.
    **Who may read a row inside one workspace** is decided in the database (`book_sees_*`, `schema.ts`): what a member
-   marked personal is closed to the others, by the reader's row policies for the assistant's SELECT and by the same
+   marked personal is closed to the others (each member's mark is their own: nobody lifts another current member's), by the reader's row policies for the assistant's SELECT and by the same
    functions in `Store` for everything else. A `Store` carries its reader (`Store.as`); with none (a connector, a pass,
    a message to the team, a read key) nothing covered is shown. A removed member keeps their row (`removed_at`), so
-   their lines keep their name; their sign-in, keys and connected apps stop.
+   their lines keep their name; their sign-in, keys and connected apps stop. Settings then offers the owners, once, to
+   change what the member may have copied (the workspace's read keys and the channel addresses) and says what to paste
+   again; nothing changes until an owner says so.
 10. **A customer's admin embeds the board unchanged**: `GET /view/board`, `/view/support`, `/view/person` with the read key, server to server.
 11. **Where a workspace's own data lives**: `workspace.config` (JSON: timezone, sources, catalogue, `dailyCap` by member, `follow` (the members the team only follows, key → the name they are shown under: no cap, their people off every to-do, and a person's answer names who follows them under `followed`), notifier and its language), `member` (owners, in the board's order,
     emails, photo), `asset` (photos, served `/static/<slug>/…`: the owners' from the instance folder, and a person's
@@ -245,7 +248,7 @@ beside it; `instances/example/sources.json` is an example.
 | `instantly` | `GET /api/v2/campaigns`, `POST /api/v2/leads/list` | leads, `cold_email_clicked`, `cold_email_replied`, `cold_interested`; with `lists: true`, every campaign and everybody in it as a list | live |
 | `calls`, `webhook: true` | pushed to `POST /in/<workspace>/<name>`, the secret named by `tokenEnv` as the bearer: `{ calls: [{ id, at, durationS, answered, title, summary, transcript, recording, by, participants }] }`, or with `provider: "upmeet"` one meeting read back (`{ meeting, attendees, speakers, transcript }`); `owner`, the member whose recorder it is | the call whole in `call` (its evidence: transcript, recording); a line `call talked` (the summary's gist and the length) or `call no_answer` on each participant the book holds by an exact email or phone, never by a name or a title; a call matching nobody (a stranger, the team alone, a founder's private call), a failed recording or a group call is not kept at all | live |
 | `calls`, `provider: "earline"` | each pass, `GET <location>?since=<cursor>` with a key that reads calls (`calls:read`) as `tokenEnv`: Earline's finished calls (`{ calls: [{ id, at, number, answered, summary, by, contactName, durationSec, page }] }`), the calls to the account's own numbers left out; the cursor is the last call's end | as a pushed call, the one it was with being the number dialled (never the name typed); `call:<id>` is Earline's call id, so a call already logged by hand is one line | built; live once deployed with the secret set |
-| `calcom`, `webhook: true` | pushed to `POST /in/<workspace>/<name>` by the account's webhook (booking created, cancelled, rescheduled), signed with the secret named by `tokenEnv` (`X-Cal-Signature-256`, hex HMAC-SHA256 of the body); `owner`, whose cal.com it is; `exclude`, words of an event type or title left out | on the outside guest, by that exact address (a booking lets in a guest the book does not hold): `meeting booked` "Booked: …" and `call_booked` (`calcom:<uid>`); a cancellation `meeting replied` "Cancelled: the meeting of …" (`calcom:<uid>:cancelled`); a move both, the old one "Rescheduled: …". The same ids and words as the kit's own read, so either writes the line once; every line `collected`, so a plan stands | live |
+| `calcom`, `webhook: true` | pushed to `POST /in/<workspace>/<name>` by the account's webhook (booking created, cancelled, rescheduled), signed with the secret named by `tokenEnv` (`X-Cal-Signature-256`, hex HMAC-SHA256 of the body); `owner`, whose cal.com it is; `exclude`, words of an event type or title left out | on the outside guest, by that exact address (a booking lets in a guest the book does not hold): `meeting booked` "Booked: …" and `call_booked` (`calcom:<uid>`); a cancellation `meeting replied` "Cancelled: the meeting of …" (`calcom:<uid>:cancelled`; one that arrives before its booking lets nobody in and is written when the booking comes); a move both, the old one "Rescheduled: …". The same ids and words as the kit's own read, so either writes the line once; every line `collected`, so a plan stands | live |
 | `instantly`, `webhook: true` | pushed to `POST /in/<workspace>/<name>` by Instantly's webhooks (`reply_received`, `lead_interested`), the secret named by `tokenEnv` as the bearer; `include`, `exclude` as the read; `ownerByMailbox` (member key → a pattern of his campaign mailboxes: a reply through one is a line of his) | on the lead the book holds by that exact address, for a campaign of ours only: `email replied` (subject, their first words, our mailbox; `instantly:<email id>`, the kit's id for the same mail) and `cold_interested` | live |
 | any tool, no `sources` entry | pushed to `POST /in/<workspace>/any/<channel>` with the channel's key (derived from one secret of the workspace); a saved mapping per channel (`channel` table; ready ones in `connectors/presets.ts`) reads the person's keys, the moment, the kind and the first words (`connectors/any.ts`, pure; `book/any.ts`) | on the one person the book holds by an exact key: a `collected` line (`<channel>:<event id>`) and the signal the mapping names; the event's other keys as `likely` contact points, the tool's own id as an alias. Nobody is created: a stranger, or a key two people hold, waits in `inbox` (not a book table; the last 5 payloads per channel) and is listed by `ask {lane: "channels"}`. `docs/channels/` | live |
 
@@ -307,8 +310,11 @@ the model; a page words only the days ("2 days ago", "in 3 days (8 Dec)") in its
 | `GET /view/person?p=<key>` or `/view/person/<key>` | `PersonView`; `404 {"error":"nobody"}` |
 | `GET /pipeline` (and `/`), `/support` | the product's two tabs; `?p=<key>` opens the side panel on either |
 
-A read key reads the views and the tabs and is refused the tools (`403 read_only`). A browser's session cookie is
-only read on `GET`. `GET /health` (only "up") and `GET /static/<slug>/<path>` (the photos) need no key, so a
+A read key reads the views and the tabs and is refused the tools (`403 read_only`); the owner makes and revokes read
+keys in Settings. Only a read key in an address (`/open?token=br_…`) opens a session; a member's key there opens
+nothing. A link to another workspace than the one signed in asks first. A browser's session cookie is only read on
+`GET`. A channel's sender is answered that each event was `received` (or `unmapped`), never about whom. An offer is
+approved by the owner alone, signed in with Google, and only as it was shown (`/approve`). `GET /health` (only "up") and `GET /static/<slug>/<path>` (the photos) need no key, so a
 customer's admin on another origin loads them. The owners' photos are the team's own and named as the instance
 folder names them. A person's photo is a public profile photo of somebody the team sells to: its file is
 `people/<32 random hex digits>.<type>`, an address nobody can guess and no route lists, so who is in a book cannot be

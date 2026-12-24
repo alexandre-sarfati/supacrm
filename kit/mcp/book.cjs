@@ -22,7 +22,7 @@ async function server(name) {
 	const local = names.local();
 	if (name === names.server && local.book) {
 		const key = names.secret("KIT_BOOK_KEY");
-		if (!key) throw new Error(`no key of the book in the Keychain: security add-generic-password -U -s ${names.name} -a KIT_BOOK_KEY -w`);
+		if (!key) throw new Error(`no key of the book in ${names.keyStore}: ${names.addKey("KIT_BOOK_KEY")}`);
 		return { url: new URL("/mcp", local.book).href, auth: `Bearer ${key}` };
 	}
 	return entry(name, local.servers?.[name] ?? JSON.parse(fs.readFileSync(MCP_JSON(), "utf8")).mcpServers?.[name], { KIT_TOKENS: names.tokens });

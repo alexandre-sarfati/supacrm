@@ -20,7 +20,10 @@
 # --uninstall: takes away what this script made (links, MCP entries, jobs, the Keychain key, the local file's entries).
 #   The state folder and the OAuth tokens stay unless --purge.
 set -eu
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+# launchd and cron start with a bare PATH: the usual places are added. In front on macOS; on Linux behind, so that the
+# caller's node stands before an old one of the system's.
+USUAL="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+if [ "$(uname)" = Darwin ]; then export PATH="$USUAL:$PATH"; else export PATH="$PATH:$USUAL"; fi
 KIT="$(cd "$(dirname "$0")" && pwd -P)"
 SKILLS="crm-listen crm-brief crm-next-action"
 
@@ -46,6 +49,7 @@ die() { echo "STOPPED: $*" >&2; exit 1; }
 prune() { local d="$1"; while [ -n "$d" ] && [ "$d" != "$HOME" ] && [ "$d" != / ] && [ "$d" != . ] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done; return 0; }
 LOCAL="${KIT_LOCAL:-$HOME/.gtmsync/instance.json}"
 ACCOUNT="KIT_BOOK_KEY"
+MAC=""; [ "$(uname)" != Darwin ] || MAC=yes
 # One value of the local file, by dotted path; nothing when absent.
 local_get() { [ -f "$LOCAL" ] || return 0; node -e 'const v = process.argv[2].split(".").reduce((o, k) => o?.[k], JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))); if (v != null) console.log(Array.isArray(v) ? v.join("\n") : v)' "$LOCAL" "$1"; }
 
@@ -72,8 +76,9 @@ if [ -n "$UNINSTALL" ]; then
       if (Object.keys(j).length === 1 && !Object.keys(j.mcpServers ?? { x: 1 }).length) fs.rmSync(file); else fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n");' "$MCP" $(local_get installed.mcp)
     say "MCP servers removed from $MCP: $(local_get installed.mcp | tr '\n' ' ')"
   fi
-  if [ -z "$DRY" ]; then security delete-generic-password -s "$KIT_NAME" -a "$ACCOUNT" >/dev/null 2>&1 && say "the book's key: removed from the Keychain" || true; fi
   TOKENS="$(local_get tokens)"
+  if [ -z "$DRY" ] && [ -n "$MAC" ]; then security delete-generic-password -s "$KIT_NAME" -a "$ACCOUNT" >/dev/null 2>&1 && say "the book's key: removed from the Keychain" || true
+  elif [ -z "$DRY" ] && [ -f "$TOKENS/$ACCOUNT.key" ]; then rm "$TOKENS/$ACCOUNT.key"; say "the book's key: its file is removed"; fi
   if [ -n "$PURGE" ]; then
     rm -rf "$KIT_STATE"; say "state folder removed: $KIT_STATE"
     [ -n "$TOKENS" ] && [ "$(local_get installed.tokens)" = yes ] && { rm -rf "$TOKENS"; say "tokens removed: $TOKENS"; }
@@ -95,7 +100,9 @@ NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 say "node $(node -v)"
 command -v pnpm >/dev/null || die "pnpm is not installed: npm install -g pnpm, then run this again"
 say "pnpm: $(command -v pnpm)"
-command -v python3 >/dev/null || die "python3 is not installed (the sign-in helper needs it): xcode-select --install"
+command -v python3 >/dev/null || die "python3 is not installed (the sign-ins and the run ledger need it): ${MAC:+xcode-select --install}${MAC:-install python3 with your package manager}"
+# Without the time zone files every zone reads as UTC, silently: the hourly window would move.
+[ -n "$MAC" ] || [ -e /usr/share/zoneinfo/Europe/Paris ] || die "the time zone files are missing: install the tzdata package"
 say "python3 $(python3 -c 'import platform; print(platform.python_version())')"
 
 # A team's own instance file lives outside the checkout (KIT_INSTANCES, default ~/.gtmsync/instances); the kit's
@@ -130,11 +137,16 @@ if [ -n "$DRY" ]; then
     || say "key: TEST ONLY, none given: export KIT_BOOK_KEY=<the member's key> before run.sh doctor"
 else
   KEY=""
+  # Where there is no Keychain, a file beside the sign-in tokens, readable by its owner alone (names.cjs, `secret`).
+  STORED="$(local_get tokens)"; STORED="${STORED:-$(dirname "$LOCAL")/tokens}/$ACCOUNT.key"
   if [ -n "$KEY_FILE" ]; then KEY="$(tr -d '[:space:]' < "$KEY_FILE")"; [ -n "$KEY" ] || die "$KEY_FILE is empty"
-  elif security find-generic-password -s "$PRODUCT" -a "$ACCOUNT" -w >/dev/null 2>&1; then say "key: already in the Keychain, kept"
-  else [ -t 0 ] || die "no key of the book in the Keychain: give --key-file <file holding your key>"
+  elif [ -n "$MAC" ] && security find-generic-password -s "$PRODUCT" -a "$ACCOUNT" -w >/dev/null 2>&1; then say "key: already in the Keychain, kept"
+  elif [ -z "$MAC" ] && [ -s "$STORED" ]; then say "key: already in $STORED, kept"
+  else [ -t 0 ] || die "no key of the book stored: give --key-file <file holding your key>"
     read -r -s -p "  Your own key of the book (bk_..., asked from whoever runs the workspace; not shown): " KEY; echo; [ -n "$KEY" ] || die "no key given"; fi
-  if [ -n "$KEY" ]; then security add-generic-password -U -s "$PRODUCT" -a "$ACCOUNT" -w "$KEY"; say "key: stored in the Keychain (service $PRODUCT, account $ACCOUNT)"; fi
+  if [ -z "$KEY" ]; then :
+  elif [ -n "$MAC" ]; then security add-generic-password -U -s "$PRODUCT" -a "$ACCOUNT" -w "$KEY"; say "key: stored in the Keychain (service $PRODUCT, account $ACCOUNT)"
+  else mkdir -p "$(dirname "$STORED")"; chmod 700 "$(dirname "$STORED")"; (umask 077; printf '%s\n' "$KEY" > "$STORED"); chmod 600 "$STORED"; say "key: stored in $STORED (mode 600: no Keychain on this system)"; fi
 fi
 
 # ---- 3 and 4. where the assistant keeps its skills, the local file, the links
@@ -190,7 +202,7 @@ fs.writeFileSync(local, JSON.stringify(l, null, 2) + "\n");
 console.log(added.join(", "));
 JS
 )"
-  say "MCP servers in $MCP: ${ADDED:-none added (already there)}; the key is read from the Keychain at each start"
+  say "MCP servers in $MCP: ${ADDED:-none added (already there)}; the key is read at each start, never written there"
 else
   say "Claude Code: add the book once, then sign in with your key when it asks:"
   say "  claude mcp add -s user --transport http $SERVER $BOOK/mcp"
@@ -204,7 +216,7 @@ if [ "$(uname)" = Darwin ]; then
   KIT_NO_LAUNCHD="$DRY" "$KIT/run.sh" install | sed 's/^/  /'
   [ -z "$DRY" ] || say "TEST ONLY: launchd was not told"
   say "they start only when you say so: $KIT/run.sh enable"
-else say "not macOS: no launchd. Cron: */5 * * * * node $KIT/collect.cjs  and  0 * * * * $KIT/run.sh tick"; fi
+else say "no launchd on this system: $KIT/run.sh enable prints the two lines for your crontab"; fi
 
 # ---- 6. the doctor
 if [ -n "$DOCTOR" ]; then

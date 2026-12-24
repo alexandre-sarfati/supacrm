@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Analytics } from "@/components/landing/analytics";
 import { SetupDoor } from "@/components/home/setup";
+import { Document } from "@/components/landing/document";
 
 // The brand's three families: Fraunces for headlines (400, its italic for the red phrase), Hanken Grotesk for the
 // interface, DM Mono for labels and code. Fraunces is Google's latin file cut to weight 400 and Latin-1
@@ -44,15 +45,12 @@ const dmMono = DM_Mono({ subsets: ["latin"], weight: "400", variable: "--font-dm
 
 // THE DOCUMENT every page is drawn in: the root layout's, and the 404's (app/global-not-found.tsx), which Next draws
 // without the layout so that no page carries the 404 in its own payload.
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, lang }: { children: React.ReactNode; lang?: string }) {
   return (
-    <html lang="en" data-frame="persuasion" className={`${fraunces.variable} ${frauncesItalic.variable} ${hanken.variable} ${dmMono.variable}`}>
-      <body>
-        <a href="#main" className="skip-link">Skip to content</a>
-        {children}
-        <Analytics />
-        <SetupDoor />
-      </body>
-    </html>
+    <Document lang={lang} data-frame="persuasion" className={`${fraunces.variable} ${frauncesItalic.variable} ${hanken.variable} ${dmMono.variable}`}>
+      {children}
+      <Analytics />
+      <SetupDoor />
+    </Document>
   );
 }

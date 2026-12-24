@@ -119,7 +119,7 @@ export async function verifyAccessToken(d: Db, token: string): Promise<(Caller &
   if (!/^ba_[0-9a-f]{48}$/.test(token)) return null;
   const row = (await d.pool.query<TokenRow>("SELECT t.* FROM oauth_token t JOIN member m ON m.workspace_id=t.workspace_id AND m.key=t.member WHERE t.hash=$1 AND t.kind='access' AND t.revoked_at IS NULL AND t.expires_at >= $2", [hashKey(token), iso(Date.now())])).rows[0];
   if (!row) return null;
-  return { workspace: row.workspace_id, member: row.member, resource: row.resource };
+  return { workspace: row.workspace_id, member: row.member, resource: row.resource, from: `o:${row.client_id}:${row.member}` };
 }
 
 /** The assistants a member connected by OAuth and still holds a grant for, with when each last signed in or refreshed. */

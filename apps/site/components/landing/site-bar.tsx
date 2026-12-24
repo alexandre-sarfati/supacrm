@@ -9,7 +9,11 @@ import { PRODUCT_NAME, REPO_PUBLIC, REPO_URL } from "@/lib/site";
 // no "Book". STICKY, on the page's column so the lockup and every heading share one left edge: clear over the hero, the
 // paper and a hairline under it once the page has scrolled (`data-scrolled`, BarSpy). Its height is `--bar-h`
 // (app/globals.css), never changed.
-export function SiteBar({ children }: { children?: ReactNode }) {
+export function SiteBar({ children, fr }: {
+  children?: ReactNode;
+  /** the same page in French, when there is one */
+  fr?: string;
+}) {
   return (
     <header data-site-bar className="site-bar">
       <Container className="flex h-(--bar-h) items-center justify-between gap-2">
@@ -17,7 +21,7 @@ export function SiteBar({ children }: { children?: ReactNode }) {
           <Wordmark />
         </a>
         {children}
-        <BarActions />
+        <BarActions fr={fr} />
       </Container>
       <BarSpy />
     </header>
@@ -32,22 +36,24 @@ export function InstallButton({ className = "" }: { className?: string }) {
 export const BAR_CTA = "cta inline-flex h-11 items-center rounded-control bg-action px-4 t-body font-medium text-action-content";
 export const BAR_LINK = "bar-link inline-flex h-11 items-center px-3 t-body";
 
+// On a page with a French twin, the narrowest phones (under 360px) get tighter sides, so its link fits beside the rest.
 // THE BAR'S ACTIONS, on every page: Docs, GitHub (a link once the repo is public, its mark alone on a phone; until then
 // the word alone), and the
 // dark button that opens the setup.
-function BarActions() {
+function BarActions({ fr }: { fr?: string }) {
   return (
-    <div className="flex items-center gap-1 t-body">
+    <div className={`flex items-center gap-1 t-body ${fr ? "max-[359px]:gap-0" : ""}`}>
       <a href="/docs" className={`${BAR_LINK} max-sm:hidden`}>Docs</a>
       {REPO_PUBLIC ? (
-        <a href={REPO_URL} aria-label="Star supacrm on GitHub" className={`${BAR_LINK} gap-2 max-sm:px-2`}>
+        <a href={REPO_URL} aria-label="Star supacrm on GitHub" className={`${BAR_LINK} gap-2 max-sm:px-2 ${fr ? "max-[359px]:px-1!" : ""}`}>
           <GitHubMark />
           <span className="max-sm:hidden">Star on GitHub</span>
         </a>
       ) : (
         <span className={`${BAR_LINK} cursor-default text-ink-3 max-sm:hidden`} title="The repo opens soon">GitHub</span>
       )}
-      <InstallButton className="ml-1" />
+      {fr ? <a href={fr} hrefLang="fr" lang="fr" aria-label="FR : en français" className={`${BAR_LINK} max-sm:px-2 max-[359px]:px-1!`}>FR</a> : null}
+      <InstallButton className={fr ? "ml-1 max-[359px]:ml-0 max-[359px]:px-2" : "ml-1"} />
     </div>
   );
 }

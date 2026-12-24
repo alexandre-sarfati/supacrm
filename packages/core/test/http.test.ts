@@ -54,7 +54,7 @@ describe("over HTTP", () => {
     assert.deepEqual([(await call("/view/board", { headers: { cookie: embed } })).status, embeddedSession(embed), readOnlySession(embed), embeddedSession(session)], [200, true, true, false]);
     assert.equal((await call(`/open?ticket=${ticket}&next=/pipeline`)).status, 410);
     assert.equal((await call(`/open?ticket=bt_${"0".repeat(48)}&next=/pipeline`)).status, 410);
-    assert.equal(await redeemOpenTicket(d, await issueOpenTicket(d, "w", Date.now() - 61_000)), null);
+    assert.equal(await redeemOpenTicket(d, await issueOpenTicket(d, { workspace: "w", member: null, from: "k:none" }, Date.now() - 61_000)), null);
     assert.equal(await redeemLoginLink(d, (await mint(look)).replace(/^bt_/, "bl_")), null);
     assert.equal((await call(`/open?ticket=${await mint(look)}&next=/pipeline`, { method: "HEAD" })).headers.get("set-cookie"), null, "a preview that only asks for the head uses nothing");
   });

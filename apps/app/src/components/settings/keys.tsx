@@ -27,8 +27,8 @@ export function Failed({ result }: { result: SettingsResult | null }) {
 
 type KeyLine = { id: string; label: string; hint: string; created: string; used: string };
 
-/** The member's own personal keys: listed by their end, made here (shown once), revoked here. */
-export function Keys({ keys }: { keys: KeyLine[] }) {
+/** Keys listed by their end, made here (shown once), revoked here: the member's own, or (`read`, the owner's) the workspace's read keys. */
+export function Keys({ keys, read = false }: { keys: KeyLine[]; read?: boolean }) {
   const create = useAct();
   const [label, setLabel] = useState("");
   const [made, setMade] = useState<string | null>(null);
@@ -39,28 +39,28 @@ export function Keys({ keys }: { keys: KeyLine[] }) {
           <p className="text-sm font-medium text-ink">Your key is ready. Copy it now: it is shown only once.</p>
           <CopyLine text={made} label="The key" className="mt-2.5" />
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-ink">Your assistant sends it as <code className="font-mono">Authorization: Bearer …</code></p>
+            <p className="text-sm text-ink">{read ? "Your server or script sends it as" : "Your assistant sends it as"} <code className="font-mono">Authorization: Bearer …</code></p>
             <Button variant="ghost" size="md" onClick={() => setMade(null)} className="-mr-1.5 ml-auto text-ink hover:bg-ink/10 hover:text-ink">I saved it</Button>
           </div>
         </div>
       )}
       {keys.length > 0 && (
-        <ul aria-label="Your keys" className={list}>
-          {keys.map((k) => <KeyRow key={k.id} k={k} />)}
+        <ul aria-label={read ? "Read keys" : "Your keys"} className={list}>
+          {keys.map((k) => <KeyRow key={k.id} k={k} read={read} />)}
         </ul>
       )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (label.trim()) create.run({ do: "createKey", label: label.trim() }, (r) => { if (r.ok && r.key) { setMade(r.key); setLabel(""); } });
+          if (label.trim()) create.run({ do: read ? "createReadKey" : "createKey", label: label.trim() }, (r) => { if (r.ok && r.key) { setMade(r.key); setLabel(""); } });
         }}
       >
         <div className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className={fieldLabel}>
-            New key name
-            <Input value={label} onChange={(e) => { setLabel(e.target.value); create.clear(); }} placeholder="e.g. ChatGPT, or Cursor on my laptop" required minLength={2} maxLength={60} autoComplete="off" disabled={create.pending} className={field} />
+            {read ? "New read key name" : "New key name"}
+            <Input value={label} onChange={(e) => { setLabel(e.target.value); create.clear(); }} placeholder={read ? "e.g. our admin page" : "e.g. ChatGPT, or Cursor on my laptop"} required minLength={2} maxLength={60} autoComplete="off" disabled={create.pending} className={field} />
           </label>
-          <Button type="submit" disabled={label.trim().length < 2} loading={create.pending} size="sm">Create key</Button>
+          <Button type="submit" disabled={label.trim().length < 2} loading={create.pending} size="sm">{read ? "Create read key" : "Create key"}</Button>
         </div>
         <Failed result={create.result} />
       </form>
@@ -68,21 +68,21 @@ export function Keys({ keys }: { keys: KeyLine[] }) {
   );
 }
 
-function KeyRow({ k }: { k: KeyLine }) {
+function KeyRow({ k, read }: { k: KeyLine; read: boolean }) {
   const revoke = useAct();
   const [confirming, setConfirming] = useState(false);
   return (
     <li className="px-3.5 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
-          <p className="text-sm leading-5 font-medium text-ink">{k.label} <span className="ml-1 font-mono text-sm font-normal text-ink-3">bk_…{k.hint}</span></p>
+          <p className="text-sm leading-5 font-medium text-ink">{k.label} <span className="ml-1 font-mono text-sm font-normal text-ink-3">{read ? "br_" : "bk_"}…{k.hint}</span></p>
           <p className="text-sm leading-5 text-ink-2">Created {k.created} · last used {k.used}</p>
         </div>
         {confirming ? (
           <div role="group" aria-label={`Revoke ${k.label}`} className="flex flex-[1_1_100%] flex-wrap items-center justify-end gap-2 sm:flex-none" onKeyDown={(e) => { if (e.key === "Escape" && !revoke.pending) setConfirming(false); }}>
             <p className="flex-[1_1_100%] text-sm text-ink sm:flex-none">Revoke it? Anything that uses it stops working at once.</p>
             <Button variant="ghost" size="md" autoFocus disabled={revoke.pending} onClick={() => setConfirming(false)} className="text-ink-2">Keep</Button>
-            <Button variant="destructive" size="md" loading={revoke.pending} onClick={() => revoke.run({ do: "revokeKey", id: k.id }, (r) => { if (!r.ok) setConfirming(false); })}>Revoke</Button>
+            <Button variant="destructive" size="md" loading={revoke.pending} onClick={() => revoke.run({ do: read ? "revokeReadKey" : "revokeKey", id: k.id }, (r) => { if (!r.ok) setConfirming(false); })}>Revoke</Button>
           </div>
         ) : (
           <Button variant="ghost" size="md" onClick={() => setConfirming(true)} aria-label={`Revoke ${k.label}`} className="text-ink-2 hover:bg-destructive/5 hover:text-destructive">Revoke</Button>

@@ -22,18 +22,24 @@ function local() {
 	if (!fs.existsSync(file)) { if (process.env.KIT_LOCAL) throw new Error(`KIT_LOCAL names no file: ${file}`); return {}; }
 	return JSON.parse(fs.readFileSync(file, "utf8"));
 }
-/** A secret of the founder's (an API key), never in a file: the environment first, else the macOS Keychain's generic
- *  password of service `<product name>` and account `<name>` (`security add-generic-password -U -s <product name> -a <name> -w`). None: "". */
+const MAC = process.platform === "darwin";
+/** A secret of the founder's (an API key): the environment first, else the macOS Keychain's generic password of service
+ *  `<product name>` and account `<name>`; where there is no Keychain (Linux), the file `<tokens>/<name>.key` (mode 600,
+ *  beside the sign-in tokens). None: "". */
 const secrets = new Map();
 function secret(account) {
 	if (process.env[account]) return process.env[account];
 	if (!secrets.has(account)) {
 		let v = "";
-		try { v = require("node:child_process").execFileSync("/usr/bin/security", ["find-generic-password", "-s", name, "-a", account, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
+		try { v = (MAC ? require("node:child_process").execFileSync("/usr/bin/security", ["find-generic-password", "-s", name, "-a", account, "-w"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }) : fs.readFileSync(keyFile(account), "utf8")).trim(); } catch {}
 		secrets.set(account, v);
 	}
 	return secrets.get(account);
 }
+const keyFile = account => path.join(names.tokens, `${account}.key`);
+/** Where this machine keeps a key, and what puts one there: for the messages that ask for one. */
+const keyStore = MAC ? "the Keychain" : "its key file";
+const addKey = account => (MAC ? `security add-generic-password -U -s ${name} -a ${account} -w` : `(umask 077; cat > '${keyFile(account)}') then paste the key, Enter, Ctrl-D`);
 const profile = process.env.KIT_PROFILE || local().profile || "";
 const state = process.env.KIT_STATE || path.join(HOME, ".local/state", name);
 
@@ -111,7 +117,7 @@ function sessionServers() {
 }
 
 const names = {
-	name, profile, state, sessionServers, instance, instanceFile, member, founders, team, calendarSkip, followed, ownerOf, mcpJson, local, secret, callTool,
+	name, profile, state, sessionServers, instance, instanceFile, member, founders, team, calendarSkip, followed, ownerOf, mcpJson, local, secret, keyStore, addKey, callTool,
 	/** The book's key in the assistant's MCP config: KIT_SERVER, else the public name. */
 	server: process.env.KIT_SERVER || tool,
 	ask: process.env.KIT_ASK || `${tool}_ask`,
@@ -125,7 +131,7 @@ module.exports = names;
 if (require.main === module && process.argv[2] === "bearer") {
 	// The book's Authorization header, for an MCP config that runs a command for it: the key never sits in a file.
 	const key = secret("KIT_BOOK_KEY");
-	if (!key) { console.error(`no key of the book: security add-generic-password -U -s ${name} -a KIT_BOOK_KEY -w`); process.exit(1); }
+	if (!key) { console.error(`no key of the book: ${addKey("KIT_BOOK_KEY")}`); process.exit(1); }
 	console.log(`Bearer ${key}`);
 } else if (require.main === module) {
 	const i = instance(), c = callTool();

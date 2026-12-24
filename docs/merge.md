@@ -57,12 +57,13 @@ The same is written in the line the merge leaves on the person, so you can read 
 - **Accounts of your product** are different: an account's own values beat a lead's. With two accounts, both stay,
   and the rules read one of them: the paying one, else the one in trial, else one that paid, else the last used.
 - **Other facts** (stance, decider, quote, offer, photo): the row that stays. A photo beats no photo.
-- **Personal channels** and **people told apart**: added up. A merge never lifts a mark. Lines already written
-  stay.
+- **Personal channels** and **people told apart**: added up. A merge never lifts a mark, and each member's mark stays
+  theirs: only they take it back (or, once they are removed, whoever is in). Lines already written stay.
 - **Brief**: the last one written shows. Both are kept.
 
-Where the merge keeps a value a source gave on the row that stays, it saves it as written by hand. A later read of
-that source does not change it. Change it with `facts`.
+A value a source gave stays that source's after a merge: a later read of the source updates it. What somebody wrote
+by hand stays as written. Rows merged before 7 Dec 2026 may still hold a source's value saved as written by hand:
+change it with `facts`.
 
 ## The reminder
 
@@ -81,7 +82,8 @@ kept, which side wins, the reminder, the marks. What differs:
 - **Two accounts** of one product are never merged this way.
 - **No answer to read.** The line the merge leaves on the person says why (`both hold the same phone number`) and
   what was not kept, the other row's values and reminder. It is signed `book`.
-- **Told apart** does not stop it: two rows said to be two people still merge if they come to share one of these.
+- **Told apart** stops it: two rows said to be two people are never merged by themselves, whatever they come to
+  share. Only `merge`, asked for, joins them.
 
 ## Asked again
 

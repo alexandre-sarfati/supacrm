@@ -14,7 +14,8 @@ export type Role = "owner" | "member";
 export type Member = { key: string; name: string; emails: string[]; avatar: string | null; role?: Role };
 export type Workspace = { id: string; slug: string; name: string; config: Record<string, unknown>; members: Member[]; /** Removed: no sign-in, no key; their name stays on what they wrote, and their key is never given again. */ former?: Member[] };
 /** Who a request is: a member of a workspace, or (`member: null`) a reader of its views. */
-export type Caller = { workspace: string; member: string | null };
+/** `from`: what proved it, when that can be taken back (a key, an app's grant): a session made from it ends with it (`grantStands`). */
+export type Caller = { workspace: string; member: string | null; from?: string };
 
 export async function createWorkspace(d: Db, w: { slug: string; name: string; config: Record<string, unknown>; members: Member[] }): Promise<string> {
   const made = await d.pool.query<{ id: string }>("INSERT INTO workspace(id,slug,name,config,created_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(slug) DO UPDATE SET name=excluded.name, config=excluded.config RETURNING id", [`w_${randomBytes(8).toString("hex")}`, w.slug, w.name, JSON.stringify(w.config), now()]);
@@ -63,6 +64,20 @@ export async function createKey(d: Db, workspaceId: string, member: string | nul
   return key;
 }
 
+/** The labels of the workspace's read keys that still open. */
+export async function readKeys(d: Db, workspaceId: string): Promise<string[]> {
+  return (await d.pool.query<{ label: string }>("SELECT label FROM api_key WHERE workspace_id=$1 AND member IS NULL AND revoked_at IS NULL GROUP BY label ORDER BY label", [workspaceId])).rows.map((r) => r.label);
+}
+
+/** Every read key stops and each label gets one new key, answered once in clear. */
+export async function replaceReadKeys(d: Db, workspaceId: string): Promise<{ label: string; key: string }[]> {
+  const labels = await readKeys(d, workspaceId);
+  await d.pool.query("UPDATE api_key SET revoked_at=$2 WHERE workspace_id=$1 AND member IS NULL AND revoked_at IS NULL", [workspaceId, now()]);
+  const made: { label: string; key: string }[] = [];
+  for (const label of labels) made.push({ label, key: await createKey(d, workspaceId, null, label) });
+  return made;
+}
+
 /**
  * The key an install was given (`OWNER_KEY`), as the member's own: the same one again changes nothing, one revoked in
  * Settings stays revoked, and a new one closes the one before it. False when it does not have a key's shape.
@@ -86,7 +101,16 @@ export async function verifyKey(d: Db, key: string): Promise<Caller | null> {
       [hashKey(key), at.toISOString(), new Date(at.getTime() - 60_000).toISOString()],
     )
   ).rows[0];
-  return row ? { workspace: row.workspace_id, member: row.member } : null;
+  return row ? { workspace: row.workspace_id, member: row.member, from: `k:${hashKey(key)}` } : null;
+}
+
+/** Whether what a session was made from still opens: the key not revoked, or the app's grant (`o:<client>:<member>`) still held. */
+export async function grantStands(d: Db, workspaceId: string, from: string): Promise<boolean> {
+  const [kind, id, member] = from.split(":");
+  const held = kind === "k"
+    ? await d.pool.query("SELECT 1 FROM api_key WHERE hash=$2 AND workspace_id=$1 AND revoked_at IS NULL", [workspaceId, id])
+    : await d.pool.query("SELECT 1 FROM oauth_token WHERE workspace_id=$1 AND client_id=$2 AND member=$3 AND kind='refresh' AND revoked_at IS NULL AND expires_at > $4 LIMIT 1", [workspaceId, id, member, now()]);
+  return held.rows.length > 0;
 }
 
 export async function keys(d: Db, workspaceId: string): Promise<{ member: string | null; label: string; hint: string; created_at: string; revoked_at: string | null }[]> {
@@ -99,13 +123,14 @@ export async function revokeKeys(d: Db, workspaceId: string, label: string): Pro
 
 /** A member's own keys that still open: `id` names one to revoke (its SHA-256; the key itself is never kept). */
 export type KeyRow = { id: string; label: string; hint: string; createdAt: string; usedAt: string | null };
-export async function memberKeys(d: Db, workspaceId: string, member: string): Promise<KeyRow[]> {
-  return (await d.pool.query<KeyRow>(`SELECT hash AS id, label, hint, created_at AS "createdAt", used_at AS "usedAt" FROM api_key WHERE workspace_id=$1 AND member=$2 AND revoked_at IS NULL ORDER BY created_at DESC`, [workspaceId, member])).rows;
+/** A member's keys that still open; null: the workspace's read keys. */
+export async function memberKeys(d: Db, workspaceId: string, member: string | null): Promise<KeyRow[]> {
+  return (await d.pool.query<KeyRow>(`SELECT hash AS id, label, hint, created_at AS "createdAt", used_at AS "usedAt" FROM api_key WHERE workspace_id=$1 AND member IS NOT DISTINCT FROM $2 AND revoked_at IS NULL ORDER BY created_at DESC`, [workspaceId, member])).rows;
 }
 
-/** Revokes one of a member's own keys; false when it is not theirs or already revoked. */
-export async function revokeMemberKey(d: Db, workspaceId: string, member: string, id: string): Promise<boolean> {
-  return ((await d.pool.query("UPDATE api_key SET revoked_at=$4 WHERE workspace_id=$1 AND member=$2 AND hash=$3 AND revoked_at IS NULL", [workspaceId, member, id, now()])).rowCount ?? 0) > 0;
+/** Revokes one of a member's own keys (null: a read key); false when it is not theirs or already revoked. */
+export async function revokeMemberKey(d: Db, workspaceId: string, member: string | null, id: string): Promise<boolean> {
+  return ((await d.pool.query("UPDATE api_key SET revoked_at=$4 WHERE workspace_id=$1 AND member IS NOT DISTINCT FROM $2 AND hash=$3 AND revoked_at IS NULL", [workspaceId, member, id, now()])).rowCount ?? 0) > 0;
 }
 
 /** A member's assistant called /mcp: dated at most once a minute. True on the member's first call ever counted. */
@@ -207,6 +232,30 @@ export async function secrets(d: Db, workspaceId: string): Promise<Record<string
   return Object.fromEntries(rows.map((r) => [r.name, unseal(r.cipher)]));
 }
 
+/**
+ * Seals again under SECRETS_KEY what one of `former` had sealed (a copy that ran with a key of this repository, then got
+ * its own). False, and nothing written, when a secret opens under none of them.
+ */
+export async function resealSecrets(d: Db, former: readonly string[]): Promise<boolean> {
+  const rows = (await d.pool.query<{ workspace_id: string; name: string; cipher: string }>("SELECT workspace_id, name, cipher FROM secret")).rows;
+  const moved: [string, string, string][] = [];
+  for (const r of rows) {
+    let value: string | undefined;
+    let under = -1;
+    for (const [i, k] of [undefined, ...former].entries()) {
+      try {
+        value = unseal(r.cipher, k);
+        under = i;
+        break;
+      } catch {} // Another key sealed it: the next one.
+    }
+    if (value === undefined) return false;
+    if (under > 0) moved.push([r.workspace_id, r.name, value]);
+  }
+  for (const [workspaceId, name, value] of moved) await setSecret(d, workspaceId, name, value);
+  return true;
+}
+
 export async function putAsset(d: Db, workspaceId: string, path: string, type: string, bytes: Buffer) {
   await d.pool.query("INSERT INTO asset(workspace_id,path,type,bytes) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,path) DO UPDATE SET type=excluded.type, bytes=excluded.bytes", [workspaceId, path, type, bytes]);
 }
@@ -244,15 +293,16 @@ const TICKET_MS = 60_000;
  * browser to it, so the key itself never rides in an address. One minute, one use. Kept beside the sign-in links
  * under a name no email has (`open:<workspace>`): a sign-in link never redeems one, nor the other way round.
  */
-export async function issueOpenTicket(d: Db, workspace: string, at = Date.now()): Promise<string> {
+export async function issueOpenTicket(d: Db, by: Caller, at = Date.now()): Promise<string> {
   const token = `bt_${randomBytes(24).toString("hex")}`;
-  await d.pool.query("INSERT INTO login_link(hash,email,next,expires_at,created_at) VALUES($1,$2,'',$3,$4)", [hashKey(token), `open:${workspace}`, new Date(at + TICKET_MS).toISOString(), new Date(at).toISOString()]);
+  await d.pool.query("INSERT INTO login_link(hash,email,next,expires_at,created_at) VALUES($1,$2,'',$3,$4)", [hashKey(token), `open:${by.workspace} ${by.from}`, new Date(at + TICKET_MS).toISOString(), new Date(at).toISOString()]);
   return token;
 }
 
-/** The workspace a ticket opens, once; a second use, a late or unknown ticket, null. */
-export async function redeemOpenTicket(d: Db, token: string, at = Date.now()): Promise<string | null> {
+/** The reader a ticket opens, once, tied to what asked for it; a second use, a late or unknown ticket, null. */
+export async function redeemOpenTicket(d: Db, token: string, at = Date.now()): Promise<Caller | null> {
   if (!/^bt_[0-9a-f]{48}$/.test(token)) return null;
   const row = (await d.pool.query<{ email: string }>("UPDATE login_link SET used_at=$2 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND email LIKE 'open:%' RETURNING email", [hashKey(token), new Date(at).toISOString()])).rows[0];
-  return row ? row.email.slice("open:".length) : null;
+  const [workspace, from] = row?.email.slice("open:".length).split(" ") ?? [];
+  return workspace && from ? { workspace, member: null, from } : null;
 }

@@ -71,7 +71,7 @@ describe("the hosted connector's trade", () => {
     assert.equal(ok.status, 200);
     const got = (await ok.json()) as { key: string; workspace: string; slug: string; member: string };
     assert.deepEqual([got.workspace, got.slug, got.member], [id, slug, "ana"]);
-    assert.deepEqual(await verifyKey(d, got.key), { workspace: id, member: "ana" });
+    assert.equal((await verifyKey(d, got.key))?.member, "ana");
     assert.equal((await trade(fresh)).status, 400, "a code is traded once");
     // Another client's code is not the connector's to trade.
     const theirs = await codeFor(other.client_id);

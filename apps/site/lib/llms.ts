@@ -1,4 +1,4 @@
-import { ASSISTANTS, SELF_HOST_MCP, SELF_HOST_TRY } from "@/lib/install";
+import { ASSISTANTS, CHATGPT_PLANS_SOURCES, SELF_HOST_MCP, SELF_HOST_TRY } from "@/lib/install";
 import { CHANNEL_PAGES, CHANNELS_HUB, STACK, STACK_VIA, channelPath, channelText, updatedLine } from "@/lib/channel-pages";
 import { GUIDES, guideText } from "@/lib/guides";
 import { GLANCE, RIVAL_LIST, RIVALS, rivalPath, rivalText } from "@/lib/rivals";
@@ -40,7 +40,7 @@ Google or asks for a sign-in link by email, and the first time it makes the team
 ### Hosted assistant (${hosted.map((a) => a.name).join(", ")})
 
 You cannot add a connector yourself: only the human can. Tell them the steps, in one short message, then stop.
-${hosted.map((a) => `- ${a.name}: ${a.steps} The address: ${a.line}`).join("\n")}
+${hosted.map((a) => `- ${a.name}: ${a.steps} The address: ${a.line}${a.note ? `\n  ${a.note} ${CHATGPT_PLANS_SOURCES.map((s) => s.href).join(" ")}` : ""}`).join("\n")}
 
 On a phone: the phone apps cannot add a connector. The human adds it once on the web or in the desktop app, and it
 then works in the phone app too. Say so when they write from a phone.

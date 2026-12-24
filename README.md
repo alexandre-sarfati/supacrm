@@ -21,6 +21,10 @@ set up supacrm - https://supacrm.ai/llms.txt
 ```
 
 A coding agent (Claude Code, Codex, Cursor) adds it by itself. Claude and ChatGPT tell you the clicks only you can make.
+
+Which ChatGPT plans can add it: OpenAI’s help page says Business, Enterprise and Edu only; its pricing page shows “Developer mode (beta)” on Plus and Pro, not on Free or Go (both read on 24 December 2026). We have not tried it on a Plus account.
+Sources: [OpenAI help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [ChatGPT plans](https://chatgpt.com/pricing/).
+
 Then you sign in with Google or an email link. Fair use: one workspace per team, up to 25 members.
 
 **Or on your machine, with 37 invented people.** It needs Docker and nothing else, no account:
@@ -58,7 +62,7 @@ assistants. What I chose and what I refused is in [docs/decisions.md](docs/decis
 If something breaks or confuses you, [open an issue](https://github.com/alexandre-sarfati/supacrm/issues): that is
 what I fix first. Whoever reports or fixes something is thanked by name in the release notes. Two places to start:
 [connect Chatwoot](https://github.com/alexandre-sarfati/supacrm/issues/3) and
-[the local kit on Linux](https://github.com/alexandre-sarfati/supacrm/issues/4).
+[the local kit on Linux, with real accounts](https://github.com/alexandre-sarfati/supacrm/issues/4).
 
 ## What you can ask
 
@@ -99,19 +103,21 @@ claude plugin install supacrm@supacrm
   answered 33 questions of 33, supacrm 24 ([the test, every answer, and what we fixed](bench/namesake/README.md)).
 - **Not proven.** It is weeks old, and one person builds it.
 - **Not finished.** The code still says `gtmsync` in places (package names, some settings: `docs/rename.md`). The
-  local kit that reads your mailbox and WhatsApp runs on a Mac only. The hosted app is one deployment in one
+  local kit that reads your mailbox and WhatsApp is used on a Mac: on Linux its
+  scripts and tests run, no account was connected, and mail cannot be sent from it ([what differs](kit/INSTALL.md#on-linux)). The hosted app is one deployment in one
   region, run by one person. The demo above replays a real tool call on the demo workspace beside the real board.
 
 ## Roadmap
 
 - A brand-new team gets its first brief on the hosted app with no help.
-- The local mail and WhatsApp helper on Linux ([#4](https://github.com/alexandre-sarfati/supacrm/issues/4)).
+- The local mail and WhatsApp helper, tried with real accounts on Linux ([#4](https://github.com/alexandre-sarfati/supacrm/issues/4)).
 - Chatwoot messages land on the right person ([#3](https://github.com/alexandre-sarfati/supacrm/issues/3)).
 - Rename the old code name `gtmsync` to supacrm.
 
 ## More
 
-- Run it yourself: [Docker, from source, Render, Railway, Vercel](docs/self-host.md). How it works:
+- Run it yourself: [Docker, from source, Render, Railway, Vercel](docs/self-host.md), with
+  [backup, restore and upgrade](docs/self-host.md#back-up-restore-upgrade). How it works:
   [architecture](docs/architecture.md).
 - Two records of one person: [what a merge keeps, which side wins, whether it can be undone](docs/merge.md).
 - Questions and ideas: [Discussions](https://github.com/alexandre-sarfati/supacrm/discussions). By mail:

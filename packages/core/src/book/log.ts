@@ -6,7 +6,7 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, dayFromWords, dayIn, daysBetween, decisionNote, named, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote, weekdayOf } from "@gtmsync/rules";
 import type { BriefBlock, BriefBlockId, Touch } from "@gtmsync/rules";
 import { namesake, NAMESAKES_SHOWN, nobodyFix, whoOut } from "./ask.ts";
-import { COLLECTOR, IDENTITY_FIELDS, loadPeople, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
+import { COLLECTOR, IDENTITY_FIELDS, KEPT_FIELD, leadFor, leadsOf, loadPeople, recordId, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
 import { rulebookFor } from "../config.ts";
 import { factsOfFeed } from "@gtmsync/rules/feed";
@@ -57,7 +57,7 @@ const who = {
   name: text.optional(),
   email: text.optional(),
   linkedinUrl: text.optional(),
-  phone: z.string().regex(/^\+\d{8,15}$/).optional().describe("E.164: `+` and digits, no space. Like an email or a LinkedIn address, whoever else holds it is the same person."),
+  phone: z.string().regex(/^\+\d{8,15}$/, "not E.164: `+` and digits, no space").optional().describe("E.164: `+` and digits, no space. Like an email or a LinkedIn address, whoever else holds it is the same person."),
   role: text.optional(),
   company: text.optional(),
   companySite: text.optional(),
@@ -113,6 +113,17 @@ const doneShape = {
     .describe("With outcome `proposed`, and only then: the proposal that was sent."),
 };
 
+/** One row of `people`, as the tool publishes it. */
+const personRow = strict({
+  id: text.optional(),
+  ...who,
+  facts: z.record(z.string(), z.unknown()).optional().describe("Anything else known about them, kept as given. On a `list`, the keys the list page reads are said in the resource how-to."),
+  data: z.record(z.string(), z.unknown()).optional().describe("With `list` only: keys of their row, as in `facts`. An explicit `null` removes that key; a key left out stays as it is."),
+  state: z.enum(["ready", "skipped"]).optional().describe("With `list` only: `skipped` sets them aside (say why in `facts.aside`), `ready` puts them back. Never changes somebody already written to."),
+});
+type PersonRow = z.input<typeof personRow>;
+const { $schema: _schema, ...publishedRow } = z.toJSONSchema(personRow, { io: "input" });
+
 const NEXT_REASONS = ["sales", "support"] as const;
 
 export const logInput = {
@@ -124,17 +135,9 @@ export const logInput = {
     }, WHO_INSTEAD)
     .optional()
     .describe("Somebody new, instead of `person`. Alone it adds them to the book; it may come with the `signal` that brought them, a `support` request they made themselves, or `done`, `next` or `brief` for the user's own conversation (somebody the user met, called or wrote to)."),
+  // Each row is checked on its own by `logPeople` and `logList` (`personRows`): one bad row never refuses the others.
   people: z
-    .array(
-      strict({
-        id: text.optional(),
-        ...who,
-        facts: z.record(z.string(), z.unknown()).optional().describe("Anything else known about them, kept as given. On a `list`, the keys the list page reads are said in the resource how-to."),
-        data: z.record(z.string(), z.unknown()).optional().describe("With `list` only: keys of their row, as in `facts`. An explicit `null` removes that key; a key left out stays as it is."),
-        state: z.enum(["ready", "skipped"]).optional().describe("With `list` only: `skipped` sets them aside (say why in `facts.aside`), `ready` puts them back. Never changes somebody already written to."),
-      }),
-    )
-    .min(1)
+    .array(z.unknown().meta(publishedRow) as unknown as z.ZodType<PersonRow, PersonRow>)
     .max(PEOPLE_MAX)
     .optional()
     .describe(`A LIST TO ADD AT ONCE, instead of \`person\` or \`lead\`: up to ${PEOPLE_MAX} people a call (an attendee list, a CSV's rows), each with a name and an email, a LinkedIn address or a company. Somebody the book already holds by that email or address is left as they are and counted. One \`signal\` given with it is written on every one of them; nothing else comes with it, but a \`list\`.`),
@@ -323,13 +326,20 @@ async function merge(store: Store, into: string, from: string, because: string, 
     const said = (t: Touch) => reminderLine(read.has(t.id ?? "") ? t : { ...t, note: null });
     const identityOf = async (key: string) => (await loadPeople(store, now, key)).facts[0]?.identity;
     const [kept, other] = [await identityOf(into), await identityOf(from)];
-    const byHand = new Set([...(await store.facts(into)), ...(await store.facts(from))].map((f) => f.field));
+    const [myFacts, theirFacts] = [await store.facts(into), await store.facts(from)];
+    const byHand = new Set([...myFacts, ...theirFacts].map((f) => f.field));
+    const myLeads = leadsOf(await store.records(into));
     const theirAccounts = (await store.records(from)).filter((r) => r.kind === "account").map((r) => factsOfFeed(JSON.parse(r.data) as FeedPerson).identity);
     await store.merge(from, into);
     let after = await identityOf(into);
     if (kept) {
-      const lost = IDENTITY_FIELDS.filter((f) => !byHand.has(f) && kept[f] !== null && after?.[f] !== kept[f] && !theirAccounts.some((a) => a[f] !== null));
-      for (const field of lost) await store.appendFact({ person: into, field, value: kept[field], source: "merge: the row that stayed", actor, by, at: nowIso });
+      const lost = IDENTITY_FIELDS.filter((f) => !byHand.has(f) && kept[f] !== null && (after?.[f] !== kept[f] || theirFacts.some((x) => x.field === `${KEPT_FIELD}${f}`)) && !theirAccounts.some((a) => a[f] !== null));
+      // Not written as a value: that would read as typed by hand and hold back every later read. The record the value
+      // came from is named, and read first for this field from now on (`loadPeople`).
+      for (const field of lost) {
+        const lead = leadFor(myLeads, field, myFacts.find((x) => x.field === `${KEPT_FIELD}${field}`)?.value);
+        if (lead) await store.appendFact({ person: into, field: `${KEPT_FIELD}${field}`, value: recordId(lead.row), source: "merge: the row that stayed", actor, by, at: nowIso });
+      }
       if (lost.length) after = await identityOf(into);
     }
     const otherSaid = Object.fromEntries(IDENTITY_FIELDS.flatMap((f) => (other?.[f] && other[f] !== after?.[f] ? [[f, other[f]]] : [])));
@@ -374,26 +384,45 @@ Store.joiner = (store, into, from, because, now) => merge(store, into, from, bec
  * PERSONAL, ON A MEMBER'S WORD: the channel (or the whole person) is marked by a signed fact, and every line of the
  * story that came from it is taken out the ledger's way (superseded, never deleted), the reminder planned on it with
  * them. Support lines stay: a request is never hidden. Taken back (`off`), the mark goes; what was taken out stays out.
+ *
+ * Each member holds their own mark, and what stands is all of them. `off` takes back the caller's own, and that of
+ * somebody who left the workspace; it never touches what another current member holds.
  */
 async function markPersonal(store: Store, cfg: Config, key: string, mark: NonNullable<LogArgs["personal"]>, actor: string, now: Date) {
   const nowIso = now.toISOString();
   return store.tx(async () => {
-    const stood = (await store.facts(key)).find((f) => f.field === PERSONAL_FIELD)?.value?.split(" ").filter(Boolean) ?? [];
-    const all = stood.includes(PERSONAL_ALL);
-    const channels = mark.off ? (mark.channel === PERSONAL_ALL ? [] : stood.filter((c) => c !== mark.channel)) : mark.channel === PERSONAL_ALL ? [PERSONAL_ALL] : all || stood.includes(mark.channel) ? stood : [...stood, mark.channel];
-    if (mark.off && all && mark.channel !== PERSONAL_ALL) return refuse("personal", "The whole person is personal: take that back with `channel: \"all\"`, then say the one channel that is personal. Nothing was written.");
-    if (channels.join(" ") === stood.join(" ")) return { ok: true, person: key, personal: stood.length ? stood : "none", unchanged: "It already stood so: nothing was written." };
+    const holds = new Map((await store.facts(key)).filter((f) => f.field === PERSONAL_FIELD).map((f) => [f.actor, f.value?.split(" ").filter(Boolean) ?? []]));
+    const union = () => {
+      const words = [...new Set([...holds.values()].flat())];
+      return words.includes(PERSONAL_ALL) ? [PERSONAL_ALL] : words;
+    };
+    const stood = union();
+    const covers = (held: string[]) => held.includes(PERSONAL_ALL) || held.includes(mark.channel);
+    const current = (who: string) => cfg.owners.some((o) => o.key === who);
+    // Whose word this call may change: the caller's, and that of whoever has left.
+    const mine = [...holds].filter(([who]) => who === actor || !current(who));
+    const written: [string, string[]][] = [];
     if (mark.off) {
-      // Taking it back is for whoever said it, while they are in the workspace: else anybody could undo another's.
-      const marks = (await store.marks(key)).reverse();
-      for (const channel of stood.filter((c) => !channels.includes(c))) {
-        const ended = marks.findIndex((m) => !m.channels.includes(channel));
-        const by = marks.slice(0, ended < 0 ? marks.length : ended).at(-1)?.actor;
-        const who = by === actor ? undefined : cfg.owners.find((o) => o.key === by);
-        if (who) return refuse("personal", `${who.name} said it is personal: only they take it back. Nothing was written.`);
+      if (mark.channel !== PERSONAL_ALL && mine.some(([, held]) => held.includes(PERSONAL_ALL)))
+        return refuse("personal", "The whole person is personal: take that back with `channel: \"all\"`, then say the one channel that is personal. Nothing was written.");
+      for (const [who, held] of mine) {
+        const left = mark.channel === PERSONAL_ALL ? [] : held.filter((c) => c !== mark.channel);
+        if (left.length !== held.length) written.push([who, left]);
       }
+      // Refused when what is asked back is another's alone: the whole person they marked, or a channel the caller holds nothing on.
+      const theirs = [...holds].filter(([who, held]) => who !== actor && current(who) && held.length > 0);
+      const other = theirs.find(([, held]) => covers(held) && !mine.some(([, own]) => covers(own))) ?? (written.length ? undefined : theirs[0]);
+      if (other) return refuse("personal", `${cfg.owners.find((o) => o.key === other[0])!.name} said it is personal: only they take it back. Nothing was written.`);
+    } else if (![...holds].some(([who, held]) => current(who) && covers(held))) {
+      const own = holds.get(actor) ?? [];
+      written.push([actor, mark.channel === PERSONAL_ALL ? [PERSONAL_ALL] : [...own, mark.channel]]);
     }
-    await store.appendFact({ person: key, field: PERSONAL_FIELD, value: channels.join(" "), source: mark.because ?? null, actor, by: "human", at: nowIso });
+    if (!written.length) return { ok: true, person: key, personal: stood.length ? stood : "none", unchanged: "It already stood so: nothing was written." };
+    for (const [who, channels] of written) {
+      await store.appendFact({ person: key, field: PERSONAL_FIELD, value: channels.join(" "), source: who === actor ? (mark.because ?? null) : `taken back by ${actor}`, actor: who, by: "human", at: nowIso });
+      holds.set(who, channels);
+    }
+    const channels = union();
     let removed = 0;
     if (!mark.off)
       for (const row of await store.ledger(key)) {
@@ -406,30 +435,57 @@ async function markPersonal(store: Store, cfg: Config, key: string, mark: NonNul
       person: key,
       personal: channels.length ? channels : "none",
       ...(mark.off
-        ? { lifted: "Read again from now on. The lines taken out when it was said personal stay out." }
+        ? { lifted: (mark.channel === PERSONAL_ALL ? channels.length : covers(channels)) ? "Yours is taken back. What another member said is personal still stands: only they take it back." : "Read again from now on. The lines taken out when it was said personal stay out." }
         : { linesTakenOut: removed, kept: "In the ledger, superseded: nothing was deleted. Nothing is read or written from it again; take it back with the same call and `off: true`." }),
       next: next ? reminderLine(next) : "none",
     };
   });
 }
 
+/** A row of `people` as taken, with its place in the list given (counted from 1); or why it was left out. */
+type Taken = PersonRow & { row: number };
+type Skipped = { row: number; who?: string; why: string };
+/** The rows of `people` that can be written, and the others, each named with why. A field sent blank is a field left out. */
+function personRows(people: readonly unknown[]): { rows: Taken[]; skipped: Skipped[] } {
+  const rows: Taken[] = [];
+  const skipped: Skipped[] = [];
+  for (const [i, given] of people.entries()) {
+    const row = i + 1;
+    if (typeof given !== "object" || given === null || Array.isArray(given)) {
+      skipped.push({ row, why: "Not a row: a row is an object with a `name`, an `email`, a `linkedinUrl` or a `company`." });
+      continue;
+    }
+    const filled = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null && !(typeof v === "string" && !v.trim())));
+    const read = personRow.safeParse(filled);
+    if (read.success) rows.push({ ...read.data, row });
+    else {
+      const who = [filled.name, filled.email].find((v) => typeof v === "string") as string | undefined;
+      skipped.push({ row, ...(who ? { who } : {}), why: read.error.issues.map((x) => (x.path.length ? `\`${x.path.join(".")}\`: ${x.message}` : x.message.replace(" Nothing was done.", ""))).join("; ") });
+    }
+  }
+  return { rows, skipped };
+}
+/** `skipped` as an answer says it; nothing when every row was written. */
+const skippedOut = (skipped: Skipped[]) => (skipped.length ? { skipped: skipped.sort((a, b) => a.row - b.row) } : {});
+
 /**
  * A LIST ADDED AT ONCE (an attendee list, a CSV): each row enters as the user's own lead, in one transaction. Somebody
- * the book already holds by their email or LinkedIn address is left as they are; a row that names nobody is said back.
+ * the book already holds by their email or LinkedIn address is left as they are; a row it cannot take, or that names
+ * nobody, is skipped and said back with why.
  */
-async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, signal: LogArgs["signal"], actor: string, now: Date): Promise<unknown> {
+async function logPeople(store: Store, people: Taken[], skipped: Skipped[], signal: LogArgs["signal"], actor: string, now: Date): Promise<unknown> {
   const nowIso = now.toISOString();
   const source = signal?.source ?? BY_HAND;
   return store.tx(async () => {
     let added = 0;
     let alreadyInBook = 0;
-    const unnamed: number[] = [];
-    for (const [i, { id, state: _state, ...lead }] of people.entries()) {
+    const given = people.length + skipped.length;
+    for (const { id, state: _state, row, ...lead } of people) {
       const sourceId = id ?? ownLeadId(lead);
       let key = (lead.email && (await store.findPerson(lead.email))) || (lead.linkedinUrl && (await store.findPerson(lead.linkedinUrl))) || null;
       if (key) alreadyInBook++;
       else if (!sourceId) {
-        unnamed.push(i + 1);
+        skipped.push({ row, why: "No email, name or company: nobody to add." });
         continue;
       } else {
         let made = false;
@@ -442,7 +498,7 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
         await store.saveSignal({ person: key, kind: signal.kind, source, at: moment, detail: signal.detail, amount: signal.amount, currency: signal.currency?.toUpperCase(), externalId: `${signal.externalId ?? ""}${sourceId ?? key}:${signal.kind}:${moment}` }, actor, nowIso);
       }
     }
-    return { ok: true, given: people.length, added, alreadyInBook, ...(signal ? { signal: `\`${signal.kind}\` written on ${added + alreadyInBook}` } : {}), ...(unnamed.length ? { unnamed: { rows: unnamed, why: "No email, name or company: nobody to add. Rows are counted from 1." } } : {}) };
+    return { ok: true, given, added, alreadyInBook, ...(signal ? { signal: `\`${signal.kind}\` written on ${added + alreadyInBook}` } : {}), ...skippedOut(skipped) };
   });
 }
 
@@ -450,7 +506,7 @@ async function logPeople(store: Store, people: NonNullable<LogArgs["people"]>, s
  * PEOPLE PUT ON A LIST (`list`, `list_row`): beside the book, to be written to later. Nobody enters the book by it. The
  * answer says who is already in a campaign or in the book, so a list is never written to twice.
  */
-async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people: NonNullable<LogArgs["people"]>, now: Date): Promise<unknown> {
+async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people: Taken[], skipped: Skipped[], now: Date): Promise<unknown> {
   const nowIso = now.toISOString();
   const name = list.name.trim();
   // The name of a list or a campaign already held is that one: a campaign takes what is said of its people, and nobody new.
@@ -458,14 +514,14 @@ async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people:
   const campaign = known !== undefined && known.steps !== null;
   const id = known?.id ?? ownLeadId({ name });
   if (!id) return refuse("list_name", `"${name}" has no letter or digit to name a list by. Nothing was written.`);
-  const unnamed: number[] = [];
+  const given = people.length + skipped.length;
   if (campaign && people.some((p) => p.state)) return refuse("list_state", "`state` is for a list of yours: where somebody is in a campaign is the campaign tool's to say. Nothing was written.");
   const theirs = campaign ? await store.listIds(id, people.flatMap((p) => p.email ?? [])) : null;
   const rowNumbers = new Map<string, number>();
-  const rows = people.flatMap(({ id: given, email, linkedinUrl, name, role, company, country, persona, state, facts, data: keys, ...rest }, i) => {
-    const key = theirs ? theirs.get(email?.toLowerCase() ?? "") : given ?? linkedinSlug(linkedinUrl) ?? ownLeadId({ email, name, company });
-    if (!key) unnamed.push(i + 1);
-    else if (state) rowNumbers.set(key, i + 1);
+  const rows = people.flatMap(({ row, id: theirId, email, linkedinUrl, name, role, company, country, persona, state, facts, data: keys, ...rest }) => {
+    const key = theirs ? theirs.get(email?.toLowerCase() ?? "") : theirId ?? linkedinSlug(linkedinUrl) ?? ownLeadId({ email, name, company });
+    if (!key) skipped.push({ row, why: campaign ? "Not in this campaign by that email: the campaign tool adds people to it, never this book." : "No email, LinkedIn address, name or company: nobody to add." });
+    else if (state) rowNumbers.set(key, row);
     const data: Record<string, unknown> = { ...rest, ...facts, ...keys };
     // A draft given with no answer day is dated by when it was given, so that only what goes out after it takes it away.
     if (data.draft) data.draft_at = data.answer_day ? "" : nowIso;
@@ -478,9 +534,12 @@ async function logList(store: Store, list: NonNullable<LogArgs["list"]>, people:
     await store.settleLists(nowIso);
     const states: Record<string, number> = {};
     for (const c of await store.listCounts()) if (c.list === id) states[c.state] = (states[c.state] ?? 0) + c.n;
-    return { ok: true, list: { id, name, people: Object.values(states).reduce((a, b) => a + b, 0), states, inBook: await store.listInBook(id) }, given: people.length, ...(written.size ? { stateKept: { rows: [...written].map((k) => rowNumbers.get(k)!).sort((a, b) => a - b), why: "Already written to: their state is not changed. Rows are counted from 1." } } : {}), ...(unnamed.length ? { unnamed: { rows: unnamed, why: `${campaign ? "Not in this campaign by that email: the campaign tool adds people to it, never this book." : "No email, LinkedIn address, name or company: nobody to add."} Rows are counted from 1.` } } : {}), means: "`ready`: never written to by a campaign this book reads. `known`: not written to either, but already a person of the book, so not a stranger. `skipped`: set aside, not to write to. Any other state is where their campaign has them: do not write to them again. `inBook`: already a person of the book." };
+    return { ok: true, list: { id, name, people: Object.values(states).reduce((a, b) => a + b, 0), states, inBook: await store.listInBook(id) }, given, ...(written.size ? { stateKept: { rows: [...written].map((k) => rowNumbers.get(k)!).sort((a, b) => a - b), why: "Already written to: their state is not changed. Rows are counted from 1." } } : {}), ...skippedOut(skipped), means: "`ready`: never written to by a campaign this book reads. `known`: not written to either, but already a person of the book, so not a stranger. `skipped`: set aside, not to write to. Any other state is where their campaign has them: do not write to them again. `inBook`: already a person of the book." };
   });
 }
+
+/** Which tool numbered an event (`gmail:…`, `calcom:…`, `call:…`); null without a number of the tool's own. */
+const numberedBy = (id: string | null | undefined): string | null => (id && id.includes(":") && !id.includes(":h:") ? id.slice(0, id.indexOf(":")) : null);
 
 /**
  * WRITES ABOUT ONE PERSON. Everything is checked before anything is written, and what is written is one
@@ -514,10 +573,13 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
   }
   if (args.people) {
     if (args.person !== undefined || args.lead || given.some((g) => g !== "signal")) return refuse("people", "`people` comes alone or with one `signal` written on every one of them. Nothing was written.");
-    if (!args.list && args.people.some((p) => p.state)) return refuse("list_state", "`state` comes with `list`: nobody in the book is set aside. Nothing was written.");
+    if (!args.people.length) return refuse("people_empty", "`people` is an empty list: there is nobody to add, and nothing was written. Send it again with at least one row, each with a `name`, an `email`, a `linkedinUrl` or a `company`.");
+    const { rows, skipped } = personRows(args.people);
+    if (!rows.length) return refuse("people_rows", "No row of `people` can be written: nothing was. `fix.skipped` says why, row by row (counted from 1).", skippedOut(skipped));
+    if (!args.list && rows.some((p) => p.state)) return refuse("list_state", "`state` comes with `list`: nobody in the book is set aside. Nothing was written.");
     if (args.list && args.signal) return refuse("list", "`list` and `signal` do not come together: nobody enters the book by a list. Nothing was written.");
-    if (args.list) return logList(store, args.list, args.people, now);
-    return logPeople(store, args.people, args.signal, actor, now);
+    if (args.list) return logList(store, args.list, rows, skipped, now);
+    return logPeople(store, rows, skipped, args.signal, actor, now);
   }
   if (args.list) return refuse("list", "`list` comes with `people`: who goes on it. Nothing was written.");
   if ((args.person === undefined) === (args.lead === undefined)) return refuse("who", "Say who this is about: exactly one of `person` or `lead`.");
@@ -761,14 +823,17 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       const said = d.proposal ? proposalNote({ ...d.proposal, reference: d.proposal.reference ?? null }) : (d.note ?? null);
       const note = d.outcome === "resolved" && d.settled ? settledNote(said) : said;
       // A sweep reads the same mailbox again: the same outside event, or the same thing at the same dated moment (said alike,
-      // or saying nothing new), is one line. Two different things at one moment (two messages stamped alike) are two lines.
+      // or saying nothing new), is one line. Two different things at one moment (two messages stamped alike) are two lines,
+      // and so are two that one tool numbered differently, however alike (an `h:` number is ours, made of the payload: no proof).
       // The same outside event read again with its words, while its line holds none (logged at the send, before anybody read the message): the line takes them, as a correction.
       const blank = note && d.externalId ? kept.find((t) => t.external_id === d.externalId && !t.note) : undefined;
       if (blank) {
         await store.appendTouch({ ...blank, key: `${blank.key}#corrected:${nowIso}`, note, actor, supersedes: blank.seq, removed: false }, nowIso);
         blank.note = note;
       }
-      const sameMoment = d.at ? kept.filter((t) => t.channel === d.channel && t.outcome === d.outcome && t.at === at) : [];
+      const from = numberedBy(d.externalId);
+      const another = (id: string | null) => from !== null && id !== d.externalId && numberedBy(id) === from;
+      const sameMoment = d.at ? kept.filter((t) => t.channel === d.channel && t.outcome === d.outcome && t.at === at && !another(t.external_id)) : [];
       const twice = (d.externalId && kept.some((t) => t.external_id === d.externalId)) || sameMoment.some((t) => !note || (t.note ?? "") === note);
       const lineKey = d.externalId ? `${key}:ext:${d.externalId}` : `${key}:${d.channel}:${d.outcome}:${at}${sameMoment.length ? `:${createHash("sha256").update(note ?? "").digest("hex").slice(0, 12)}` : ""}`;
       // `resolved` closes the support request, and so does `let_be` when one is open (else it drops a sales next action); what is done for a verified customer while theirs is open is part of it: support lines. Every other line is a sales line, of the play the rules give now.
@@ -846,7 +911,7 @@ export const LOG_DESCRIPTION = [
   `Somebody not in the book yet ("I met Jane Doe from Example Ltd"): \`lead\` instead of \`person\`, with their \`name\` and whatever is known (\`email\`, \`company\`, \`linkedinUrl\`), and the same \`done\` or \`next\`.`,
   "THE REST IS REFERENCE. One call may carry several of the parts below. A refused call writes nothing and says why (`error`), with the next valid call when there is one (`fix`).",
   "Persona cards (the Personas page): `personas` `[{id, name, data}]`, alone in its call; each card given replaces the whole card.",
-  "Who: `person`, somebody already in the book, or `lead`, somebody new, alone (they are added) or with the `signal` that brought them or a `support` request they made themselves. A whole list at once: `people`, up to 500 a call, alone or with one `signal` for all of them. A lead not in the book yet is added; one whose email or LinkedIn address the book already holds is that person. Logging the same lead or signal again changes nothing.",
+  "Who: `person`, somebody already in the book, or `lead`, somebody new, alone (they are added) or with the `signal` that brought them or a `support` request they made themselves. A whole list at once: `people`, up to 500 a call, alone or with one `signal` for all of them. A row that cannot be written (a phone that is not E.164, a field the book does not know, nobody named) is left out and said in `skipped` with why; the others are written. A lead not in the book yet is added; one whose email or LinkedIn address the book already holds is that person. Logging the same lead or signal again changes nothing.",
   `The user's own conversation (a mail thread, a call, a meeting: signal source \`${BY_HAND}\`, or no signal at all) may enter as a \`lead\` with \`done\`, \`next\` or \`brief\` alone and without \`lead.id\`.`,
   "`next`: the reminder to take with them: the channel, the day it falls on and one line saying what and why. A person has one reminder: a new one replaces it.",
   "`done`: what was done with them and what came back. Log it only once it happened, never before and never on a guess. It closes their reminder: give the following `next` in the same call when there is one. One thing, or a list of them: a story found whole (their reply, the meeting, the recap, the proposal, each follow-up) is logged as one dated line per event, never as one summary line. Give `externalId` when the event has one in its source: the same event read twice is then one line.",

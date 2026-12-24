@@ -1,4 +1,5 @@
 import { Container } from "@/components/primitives/layout";
+import { FR_GUIDE } from "@/lib/fr";
 import { GUIDES } from "@/lib/guides";
 import { Wordmark } from "@/components/landing/wordmark";
 import { LIVE } from "@/lib/channels";
@@ -37,7 +38,7 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
     {
       id: "footer-learn",
       title: "Learn",
-      links: [["/docs", "Docs"], ["/case", "Who killed the deal?"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
+      links: [["/docs", "Docs"], ["/case", "Who killed the deal?"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [FR_GUIDE.path, "Guide en français"], [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
     },
     { id: "footer-legal", title: "Legal", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
   ] as const;

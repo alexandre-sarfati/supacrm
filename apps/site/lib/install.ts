@@ -40,9 +40,19 @@ export type Assistant = {
   line: string;
   kind: "address" | "command" | "config";
   steps: string;
+  /** what limits adding it, said wherever the steps are */
+  note?: string;
 };
 
 const SLUG = PRODUCT_NAME;
+
+/** WHO CAN ADD IT IN CHATGPT, one wording for every place that tells somebody to (the app, the README and docs/connect.md
+ *  carry a copy the site's test holds equal). OpenAI's two pages do not agree, so both are said. */
+export const CHATGPT_PLANS = "Which ChatGPT plans can add it: OpenAI’s help page says Business, Enterprise and Edu only; its pricing page shows “Developer mode (beta)” on Plus and Pro, not on Free or Go (both read on 24 December 2026). We have not tried it on a Plus account.";
+export const CHATGPT_PLANS_SOURCES = [
+  { href: "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt", label: "OpenAI help: custom MCP servers" },
+  { href: "https://chatgpt.com/pricing/", label: "OpenAI: ChatGPT plans" },
+] as const;
 
 export const ASSISTANTS: readonly Assistant[] = [
   {
@@ -62,6 +72,7 @@ export const ASSISTANTS: readonly Assistant[] = [
     line: MCP_URL,
     kind: "address",
     steps: "On chatgpt.com, open Plugins, press +, then Add custom MCP server. Paste the address, choose OAuth, accept the warning, then Create as a plugin and sign in.",
+    note: CHATGPT_PLANS,
   },
   {
     id: "claude-code",

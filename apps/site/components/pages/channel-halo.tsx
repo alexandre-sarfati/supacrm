@@ -19,7 +19,7 @@ const at = (deg: number, r = R) => ({ x: Math.round(r * Math.cos((deg * Math.PI)
 
 type Tag = { who: string; says: string; color?: string };
 
-function Halo({ who, ring, color, big, tags }: { who: PersonId; ring: readonly string[]; color: string; big?: ReactNode; tags: readonly Tag[] }) {
+function Halo({ who, ring, color, big, tags, about }: { who: PersonId; ring: readonly string[]; color: string; big?: ReactNode; tags: readonly Tag[]; about?: string }) {
   const p = PEOPLE[who];
   return (
     <figure className="m-0 ch-halo-wrap">
@@ -47,7 +47,7 @@ function Halo({ who, ring, color, big, tags }: { who: PersonId; ring: readonly s
       </div>
       <figcaption className="ch-name">
         <b>{p.name}</b>
-        <span>{p.role} · {p.org}</span>
+        <span>{about ?? `${p.role} · ${p.org}`}</span>
       </figcaption>
     </figure>
   );
@@ -61,11 +61,14 @@ const AI_SPOTS = [
 
 /** A guide page: the person the guide's exchange is about, the assistants it is about beside her ring, and the
  *  exchange itself as the two tags: what you ask, what the assistant answers. */
-export function GuideHalo({ who, assistants, ask, answer }: {
+export function GuideHalo({ who, assistants, ask, answer, you = "You", about }: {
   who: PersonId;
   assistants: readonly { name: string; logo: string }[];
   ask: string;
   answer: string;
+  you?: string;
+  /** the line under her name, when not her role and company */
+  about?: string;
 }) {
   const ring = PEOPLE[who].channels;
   const first = assistants[0]!;
@@ -74,6 +77,7 @@ export function GuideHalo({ who, assistants, ask, answer }: {
       who={who}
       ring={ring}
       color="var(--color-rule-ink)"
+      about={about}
       big={assistants.slice(0, AI_SPOTS.length).map((a, i) => {
         const { x, y } = at(AI_SPOTS[i]!.deg, R + 12);
         return (
@@ -83,7 +87,7 @@ export function GuideHalo({ who, assistants, ask, answer }: {
         );
       })}
       tags={[
-        { who: "You", says: ask, color: "var(--color-ink)" },
+        { who: you, says: ask, color: "var(--color-ink)" },
         { who: first.name, says: answer },
       ]}
     />

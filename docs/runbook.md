@@ -87,6 +87,7 @@ environment and in the operator's Keychain. Keep both.
 
 | What | How | What breaks meanwhile |
 |---|---|---|
+| What a removed member may have copied (read keys, channel addresses) | an owner: Settings → Team, the offer after the removal. It does not change a source's own secret (`tokenEnv`): rotate that as below | the admin page that reads with the read key, and every tool sending to a channel, until each is pasted again |
 | A member's personal key, a read key | the member: Settings → Keys → revoke, make a new one. The operator: `cli.sh keys <slug>`, `cli.sh revoke <slug> --label <label>`, `cli.sh key <slug> <member\|read>` | whoever held the old key, at once |
 | A door's (webhook) key | all of a workspace's doors follow one secret: delete the workspace's secret `CHANNELS_SECRET` (`DELETE FROM secret WHERE workspace_id = … AND name = 'CHANNELS_SECRET'`), open its Channels page (a new one is made), paste the new addresses in each tool | every tool of that workspace until its address is replaced |
 | A source's token | `NAME=<new> cli.sh secret <slug> NAME` | nothing: the next pass reads it |

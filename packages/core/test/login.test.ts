@@ -204,9 +204,34 @@ describe("the owner approves an offer, himself", () => {
 
     const google = cookieIn(await viaGoogle(call, "/login?next=%2Fapprove", { email: mine, name: "Alex Founder" }), SESSION)!;
     assert.match(await (await call(page, { cookie: google })).text(), /small audit.*CHF 400, never under CHF 300/);
-    assert.equal((await call(page, { cookie: google, method: "POST", body: new URLSearchParams({ name: "small audit" }) })).status, 303);
+    const shown = async (jar: string) => /name="shown" value="(\d+)"/.exec(await (await call(page, { cookie: jar })).text())![1]!;
+    const seen = await shown(google);
+    // Rewritten while the page is open: the press approves nothing.
+    await log(store, cfg, { person, offer: { ...offer, amount: 4, floor: 1 } }, "alexandre", new Date());
+    assert.equal((await call(page, { cookie: google, method: "POST", body: new URLSearchParams({ name: "small audit", shown: seen }) })).status, 409);
+    assert.equal((await dealOf(store, person, new Date())).offers[0]!.approved, false);
+    await log(store, cfg, { person, offer }, "alexandre", new Date());
+    assert.equal((await call(page, { cookie: google, method: "POST", body: new URLSearchParams({ name: "small audit", shown: await shown(google) }) })).status, 303);
     const [o] = (await dealOf(store, person, new Date())).offers;
     assert.deepEqual([o!.approved, o!.approvedBy, o!.by], [true, "Alex Founder", "human"]);
+  });
+});
+
+describe("a member who is not the owner", () => {
+  it("approves nothing, even signed in with Google", async () => {
+    const theirs = email();
+    const { d, id } = await team([{ key: "alexandre", name: "Alex Founder", emails: [email()] }, { key: "sam", name: "Sam Roe", emails: [theirs] }]);
+    const call = callOn(d);
+    const store = new Store(d, id);
+    const cfg = configOf((await workspace(d, id))!);
+    const { person } = (await log(store, cfg, { lead: { name: "Leo Park", email: "leo@p.test" }, by: "human" }, "alexandre", new Date())) as { person: string };
+    await log(store, cfg, { person, offer: { name: "audit", amount: 400, floor: 300, currency: "CHF", forObjections: ["price"] } }, "sam", new Date());
+    const sam = cookieIn(await viaGoogle(call, "/login?next=%2Fapprove", { email: theirs, name: "Sam Roe" }), SESSION)!;
+    const page = `/approve?person=${encodeURIComponent(person)}`;
+    assert.equal((await call(page, { cookie: sam })).status, 403);
+    const line = (await store.facts(person)).find((f) => f.field === "offer:audit")!.seq;
+    assert.equal((await call(page, { cookie: sam, method: "POST", body: new URLSearchParams({ name: "audit", shown: String(line) }) })).status, 403);
+    assert.equal((await dealOf(store, person, new Date())).offers[0]!.approved, false);
   });
 });
 
@@ -218,10 +243,10 @@ describe("the key an install was given", () => {
     assert.equal(await giveKey(d, id, "owner", "OWNER_KEY", "changeme"), false);
     assert.equal(await verifyKey(d, "changeme"), null);
     for (let start = 0; start < 2; start++) assert.equal(await giveKey(d, id, "owner", "OWNER_KEY", first), true);
-    assert.deepEqual(await verifyKey(d, first), { workspace: id, member: "owner" });
+    assert.equal((await verifyKey(d, first))?.member, "owner");
     await giveKey(d, id, "owner", "OWNER_KEY", second);
     assert.equal(await verifyKey(d, first), null);
-    assert.deepEqual(await verifyKey(d, second), { workspace: id, member: "owner" });
+    assert.equal((await verifyKey(d, second))?.member, "owner");
     await revokeKeys(d, id, "OWNER_KEY");
     await giveKey(d, id, "owner", "OWNER_KEY", second);
     assert.equal(await verifyKey(d, second), null, "a key revoked in Settings stays revoked at the next start");

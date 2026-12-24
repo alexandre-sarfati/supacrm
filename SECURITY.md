@@ -3,12 +3,81 @@
 ## Reporting a vulnerability
 
 Please do not open a public issue. Report it privately through GitHub: the repository's **Security** tab →
-**Report a vulnerability**. Say what you found, how to reproduce it and what it exposes. You get an answer within
-three working days, and a fix or a plan within fourteen. We credit you in the release notes unless you prefer not.
+[**Report a vulnerability**](https://github.com/alexandre-sarfati/supacrm/security/advisories/new). Say what you found,
+how to reproduce it and what it exposes.
+
+What to expect:
+
+- An answer within three working days.
+- A fix or a plan within fourteen days.
+- Your name in the release notes, unless you prefer not.
+
+One person runs this project. If you hear nothing after three working days, send the report again.
 
 In scope: the server (`apps/`, `packages/`), the hosted version at https://app.supacrm.ai and https://mcp.supacrm.ai, and the kit (`kit/`).
 Please test only against a workspace of your own (self-hosted, or one you signed up for), never another team's data,
 and do not run load tests against the hosted version.
+
+## Supported versions
+
+Only the latest [release](https://github.com/alexandre-sarfati/supacrm/releases) gets fixes. There are no fixes for
+older ones: update. The hosted version is updated by us.
+
+How to update, with a backup first: [Back up, restore, upgrade](docs/self-host.md#back-up-restore-upgrade).
+
+## What was fixed
+
+Newest first. Dates are the day of the release.
+
+### 24 December 2026, 0.2.7: a Docker Compose copy started with a key anybody can read
+
+- **Who is touched.** A copy run with `docker-compose.yml`, with no `SECRETS_KEY` in `.env`, that other people can
+  reach (a proxy, a tunnel, an opened port). Out of the box it listens on your own machine only.
+- **What could happen.** The key that signs sessions was written in this repository. Anybody could make a session as
+  the owner and read the book.
+- **What to do.** Update: the start makes a random key, your source tokens still open, everybody signs in again. In
+  Settings, remove the keys, connected apps and members you do not know. If your copy was reachable, count what it
+  held as seen.
+
+### 24 December 2026, 0.2.7: limits between people of one workspace
+
+- **Who is touched.** Workspaces with more than one person, or that gave out a read key or a channel address.
+- **What could happen.** A teammate could lift somebody else's personal mark by a detour. A browser session outlived the
+  key or the member it came from. An approval could land on an amount changed after the page was opened. No way was
+  found from one workspace into another.
+- **What to do.** Update. Everybody signs in once.
+
+### 24 December 2026, 0.2.6: a sign-in link could be taken by somebody else
+
+- **Who is touched.** Copies that send sign-in links by email (`MAIL_URL` set), from 8 December.
+- **What could happen.** Anybody who typed a member's email address on the sign-in page received, in a cookie, the
+  link sent to that member, and could sign in as them.
+- **What to do.** Update. In Settings, remove the keys and connected apps you do not know. On the hosted version it
+  was fixed the hour it was found, and we saw no link used by somebody else.
+
+### 24 December 2026, 0.2.5: a teammate could read a conversation marked personal
+
+- **Who is touched.** Workspaces with more than one person.
+- **What could happen.** The conversation left the lists, but a teammate could still read it by asking for the person
+  or with a query.
+- **What to do.** Update: it also closes what was marked before. What a teammate already read cannot be known: reads
+  are not recorded.
+
+### 24 December 2026, 0.2.3: an app could call itself "Claude" on the page that gives access
+
+- **Who is touched.** Anybody who connects assistants by sign-in.
+- **What could happen.** The page showed only the name the app gave itself. A link with a trusted name could lead you
+  to give a stranger access to your people.
+- **What to do.** Update: the page now names where the access goes. In Settings, revoke any key you do not recognise.
+
+### 22 December 2026, 0.2.1: published holes in libraries we use
+
+- **Who is touched.** Copies on 0.2.0 or older.
+- **What could happen.** Next.js had two critical published holes
+  ([GHSA-2464-fhr4-w9xw](https://github.com/advisories/GHSA-2464-fhr4-w9xw),
+  [GHSA-673q-mjm6-r5xr](https://github.com/advisories/GHSA-673q-mjm6-r5xr)). supacrm does not use the two features they
+  are in.
+- **What to do.** Update.
 
 ## What the product promises
 

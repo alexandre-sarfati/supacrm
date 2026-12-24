@@ -2,8 +2,11 @@
 // THE OPERATOR'S COMMANDS, against the database `DATABASE_URL` names (a laptop's Postgres or the hosted one: the same
 // code). A workspace is named by its slug. What a founder's assistant does goes through `/mcp`, never through here.
 import "./dotenv.ts";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { closeDb, createKey, createWorkspace, db, giveKey, keys, migrate, openWorkspace, putAsset, revokeKeys, secrets, setSecret, Store, workspace } from "@gtmsync/db";
+import { closeDb, createKey, createWorkspace, db, giveKey, keys, migrate, openWorkspace, putAsset, revokeKeys, PUBLIC_KEYS, resealSecrets, secrets, setSecret, Store, workspace } from "@gtmsync/db";
 import { ask } from "./book/detail.ts";
 import { log } from "./book/log.ts";
 import type { LogArgs } from "./book/log.ts";
@@ -12,6 +15,7 @@ import { pass } from "./http/app.ts";
 import { buildServer } from "./mcp/server.ts";
 
 const USAGE = `pnpm cli migrate
+  secrets-key                                    the key in use; in the image with none of its own, made and kept in a file
   workspace <slug> --from <instance folder>      make or update a workspace from its files (config, catalogue, sources, photos)
   own                                            an install's own empty workspace, opened by the key OWNER_KEY holds
                                                  (bk_ and 40 hex characters; TEAM_NAME, OWNER_NAME, OWNER_EMAIL, TZ are optional)
@@ -73,7 +77,25 @@ const open = async () => {
 switch (cmd) {
   case "migrate":
     print({ steps: await migrate(d) });
+    // Each start runs this. With another SECRETS_KEY (a restore, a new host) the app would start green and answer
+    // every call with an error: it stops here and says why. What a key of this repository or the image's own file had
+    // sealed moves under the key in use.
+    if (process.env.SECRETS_KEY) {
+      const made = process.env.SECRETS_KEY_FILE;
+      if (!(await resealSecrets(d, made && existsSync(made) ? [...PUBLIC_KEYS, readFileSync(made, "utf8").trim()] : PUBLIC_KEYS)))
+        fail("SECRETS_KEY is not the one this database's secrets were written with: put back the one of the install that wrote them (docs/self-host.md, Back up).");
+    }
     break;
+  case "secrets-key": {
+    if (!process.env.SECRETS_KEY || PUBLIC_KEYS.includes(process.env.SECRETS_KEY)) {
+      const made = process.env.SECRETS_KEY_FILE ?? fail("SECRETS_KEY is not set, or is one printed in this repository: make your own (openssl rand -hex 32).");
+      process.env.SECRETS_KEY = randomBytes(32).toString("hex");
+      mkdirSync(dirname(made), { recursive: true });
+      writeFileSync(made, process.env.SECRETS_KEY, { mode: 0o600, flag: "wx" });
+    }
+    print(process.env.SECRETS_KEY);
+    break;
+  }
   case "workspace": {
     const inst = loadInstance(flags.get("from") ?? fail(USAGE), slug);
     const id = await createWorkspace(d, { ...inst, config: inst.config as Record<string, unknown> });

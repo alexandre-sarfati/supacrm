@@ -7,10 +7,13 @@
  * sends anything: the owner invites by a link they pass on themselves (`/join/…`, seven days, one in force), or adds
  * somebody's Google email; either way the teammate signs in with Google.
  */
-import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, renameMember, removeMember, revokeMemberKey, setMemberEmails, updateWorkspace } from "@gtmsync/db";
+import { addMember, changeSlug, connectedClients, createKey, db, eraseWorkspace, mcpSeen, memberKeys, readKeys, renameMember, removeMember, replaceReadKeys, revokeMemberKey, setSecret, Store, setMemberEmails, updateWorkspace } from "@gtmsync/db";
 import type { Db, KeyRow, Role } from "@gtmsync/db";
+import { randomBytes } from "node:crypto";
 import { isEmail } from "@gtmsync/rules";
 import { notifyOn } from "../config.ts";
+import { DOORS_SECRET, doorKey, doorsSecret } from "../book/any.ts";
+import { presetOf } from "../connectors/presets.ts";
 import { ctxOfCookie } from "./app.ts";
 import type { Ctx } from "./app.ts";
 import { loginAt, MAX_MEMBERS, memberKey, newInvite, RESERVED, SLUG, validZone } from "./login.ts";
@@ -27,10 +30,28 @@ type SettingsView = {
   /** The looking member's own keys and the assistants they connected by OAuth. */
   keys: KeyRow[];
   assistants: { name: string; lastAt: string }[];
+  /** The workspace's read keys, for its owner alone (null: somebody else is looking). */
+  readKeys: KeyRow[] | null;
   notify: { on: boolean; webhook: string | null; webhookSet: boolean };
   /** Until when the invitation link in force opens (the link itself is shown once, when made); null: none. */
   inviteUntil: string | null;
+  /** For the owner, after removing a member: what that member may have copied, to change on the owner's word. */
+  shared: Shared | null;
 };
+
+/** `after`: who was removed. `readKeys`: the read keys' labels. `channels`: the channels that have an address. */
+export type Shared = { after: string; readKeys: string[]; channels: string[] };
+/** What was changed, shown once: each new read key, and each channel's new address (a path on the app's origin). */
+export type Changed = { keys: { label: string; key: string }[]; addresses: { name: string; vendor: string | null; path: string }[] };
+
+/** The channels with an address somebody could have copied: none while no address was ever made. */
+async function addressed(d: Db, workspaceId: string) {
+  return (await doorsSecret(d, workspaceId, false)) ? new Store(d, workspaceId).doors() : [];
+}
+async function sharedOf(d: Db, workspaceId: string, after: string): Promise<Shared | null> {
+  const [keys, doors] = await Promise.all([readKeys(d, workspaceId), addressed(d, workspaceId)]);
+  return keys.length || doors.length ? { after, readKeys: keys, channels: doors.map((x) => x.name) } : null;
+}
 
 /** A browser signed in with the workspace's read key (`/open?token=`): it reads, it changes nothing; the rail says so. */
 /** The page is drawn inside another site's page: that site has its own name on top. */
@@ -43,13 +64,16 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
   if (!c) return { redirect: loginAt("/settings") };
   const member = c.who.member;
   const caps = (c.w.config.dailyCap ?? {}) as Record<string, number>;
-  const [seen, keys, assistants, env] = await Promise.all([
+  const [seen, keys, assistants, env, reads] = await Promise.all([
     mcpSeen(d, c.w.id),
     member ? memberKeys(d, c.w.id, member) : [],
     member ? connectedClients(d, c.w.id, member) : [],
     c.env(),
+    isOwner(c) ? memberKeys(d, c.w.id, null) : null,
   ]);
   const me = c.w.members.find((m) => m.key === member);
+  const left = c.w.config.removed as string | undefined;
+  const shared = left && isOwner(c) ? await sharedOf(d, c.w.id, left) : null;
   return {
     settings: {
       at: now.toISOString(),
@@ -58,8 +82,10 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
       members: c.w.members.map((m) => ({ key: m.key, name: m.name, emails: m.emails, avatar: c.cfg.owners.find((o) => o.key === m.key)?.avatar ?? null, role: m.role ?? "member", cap: caps[m.key] ?? null, mcpAt: seen[m.key] ?? null })),
       keys,
       assistants,
+      readKeys: reads,
       notify: { on: notifyOn(c.cfg), webhook: c.cfg.notify?.webhookEnv ?? null, webhookSet: Boolean(c.cfg.notify?.webhookEnv && env[c.cfg.notify.webhookEnv]) },
       inviteUntil: ((until) => (until && until > now.toISOString() ? until : null))((c.w.config.invite as Invite | undefined)?.until),
+      shared,
     },
   };
 }
@@ -67,11 +93,15 @@ export async function settingsScreen(cookie: string | null, d: Db = db(), now = 
 export type SettingsAction =
   | { do: "createKey"; label: string }
   | { do: "revokeKey"; id: string }
+  | { do: "createReadKey"; label: string }
+  | { do: "revokeReadKey"; id: string }
   | { do: "setCap"; member: string; cap: number | null }
   | { do: "addEmail"; member: string; email: string }
   | { do: "removeEmail"; member: string; email: string }
   | { do: "invite"; name: string; email: string }
   | { do: "removeMember"; member: string }
+  | { do: "changeShared" }
+  | { do: "keepShared" }
   | { do: "inviteLink" }
   | { do: "endInvite" }
   | { do: "workspace"; name: string; timezone: string }
@@ -79,7 +109,7 @@ export type SettingsAction =
   | { do: "slug"; slug: string }
   | { do: "autoAdd"; on: boolean }
   | { do: "deleteWorkspace"; confirm: string };
-export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string; /** The workspace is gone: the browser leaves. */ deleted?: true } | { ok: false; message: string };
+export type SettingsResult = { ok: true; key?: string; /** A new invitation's path, shown once. */ link?: string; /** The workspace is gone: the browser leaves. */ deleted?: true; changed?: Changed } | { ok: false; message: string };
 
 const MAX_CAP = 100;
 const no = (message: string): SettingsResult => ({ ok: false, message });
@@ -92,12 +122,17 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
   if (!me) return no("You\u2019re on a read key. Sign in as yourself to change settings.");
   const ws = c.w.id;
 
-  if (a.do === "createKey") {
+  if (a.do === "createKey" || a.do === "createReadKey") {
     const label = a.label.trim();
     if (label.length < 2 || label.length > 60) return no("Name the key in 2 to 60 characters.");
+    if (a.do === "createReadKey") return isOwner(c) ? { ok: true, key: await createKey(d, ws, null, label) } : no("Only the owner can change this.");
     return { ok: true, key: await createKey(d, ws, me, label) };
   }
   if (a.do === "revokeKey") return (await revokeMemberKey(d, ws, me, a.id)) ? { ok: true } : no("That key isn\u2019t yours, or it is already revoked.");
+  if (a.do === "revokeReadKey") {
+    if (!isOwner(c)) return no("Only the owner can change this.");
+    return (await revokeMemberKey(d, ws, null, a.id)) ? { ok: true } : no("That key is already revoked.");
+  }
   if (a.do === "renameSelf") {
     const name = a.name.trim();
     if (!name || name.length > 80) return no("Type your name, 80 characters at most.");
@@ -142,7 +177,21 @@ export async function settingsAct(cookie: string | null, a: SettingsAction, d: D
     const caps = { ...((c.w.config.dailyCap ?? {}) as Record<string, number>) };
     delete caps[member!.key];
     // A link they could have kept would let them back in: it ends with them.
-    await updateWorkspace(d, ws, { config: { invite: undefined, ...(c.w.config.dailyCap ? { dailyCap: caps } : {}) } });
+    // What they may have copied is offered to be changed (`Shared`), never changed by itself: tools would stop arriving.
+    await updateWorkspace(d, ws, { config: { invite: undefined, removed: member!.name, ...(c.w.config.dailyCap ? { dailyCap: caps } : {}) } });
+  } else if (a.do === "keepShared") {
+    await updateWorkspace(d, ws, { config: { removed: undefined } });
+    return { ok: true };
+  } else if (a.do === "changeShared") {
+    // Offered once: a second click would end what was just pasted.
+    if (!c.w.config.removed) return no("This was already done. Reload the page.");
+    const doors = await addressed(d, ws);
+    const secret = randomBytes(32).toString("base64url");
+    if (doors.length) await setSecret(d, ws, DOORS_SECRET, secret);
+    const keys = await replaceReadKeys(d, ws);
+    await updateWorkspace(d, ws, { config: { removed: undefined } });
+    await touched(ws);
+    return { ok: true, changed: { keys, addresses: doors.map((x) => ({ name: x.name, vendor: presetOf(x.preset ?? x.name)?.vendor ?? null, path: `/in/${c.w.slug}/any/${x.name}?key=${doorKey(secret, x.name)}` })) } };
   } else if (a.do === "inviteLink") {
     return { ok: true, link: await newInvite(d, c.w, me) };
   } else if (a.do === "endInvite") {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { PlansNote } from "@/components/pages/plans-note";
 import { ASSISTANTS, pasteSteps, SETUP_LINE, type Assistant } from "@/lib/install";
 import { track } from "@/lib/track";
 
@@ -57,7 +58,8 @@ export function SetupDoor() {
       void copyLine("door").then((copied) => setOpen({ copied }));
     };
     const onCopy = () => {
-      if (!document.getSelection()?.toString().includes(SETUP_LINE)) return;
+      // The window is in English: a French page keeps its own line and its own steps.
+      if (document.documentElement.lang === "fr" || !document.getSelection()?.toString().includes(SETUP_LINE)) return;
       track("setup_copied", { from: "selection", assistant: remembered()?.id ?? "not_chosen" });
       setOpen({ copied: true });
     };
@@ -206,6 +208,7 @@ function SetupWindow({ copied: copiedAtOpen, onClose }: { copied: boolean; onClo
                 </li>
               ))}
             </ol>
+            {ai?.note ? <div className="sq-note sq-plans"><PlansNote /></div> : null}
             {ai ? (
               <details className="sq-hand">
                 <summary>Or add it by hand</summary>

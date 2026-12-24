@@ -278,7 +278,7 @@ const leadMailbox = l => l.last_contacted_from || l.status_summary?.lastStep?.fr
  * the lead carries in Instantly's own fields, as a likely point (`points`, written by `refresh` when missing).
  */
 async function campaignConversations(emails) {
-	if (!instantlyKey()) throw notRead("no Instantly key that may read emails yet (INSTANTLY_API_KEY in the Keychain)");
+	if (!instantlyKey()) throw notRead(`no Instantly key that may read emails yet (INSTANTLY_API_KEY in ${names.keyStore})`);
 	const ours = ourBoxes();
 	const c = { account: "campaigns:instantly", channel: "campaigns", handles: [], name: null, events: [], points: [] };
 	const mine = email => { if (!c.handles.some(h => h.value === email)) c.handles.push({ kind: "email", value: email }); };

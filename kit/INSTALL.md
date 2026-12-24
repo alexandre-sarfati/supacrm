@@ -4,7 +4,8 @@ For another member of the team, on his own Mac, the day he starts working the bo
 
 ## 1. Get the kit and your key
 
-You need Node 24, pnpm, Python 3, and an assistant (omp or Claude Code) you are signed in to.
+You need Node 24, pnpm, Python 3, and an assistant (omp or Claude Code) you are signed in to. On Linux, also `bash`
+and the `tzdata` package (Alpine has neither by default: `apk add bash python3 tzdata`). See "On Linux" below.
 
 ```bash
 git clone <the repo's address> ~/.gtmsync-kit
@@ -18,7 +19,7 @@ Ask whoever runs the workspace for two things: your own key of the book (it star
 ~/.gtmsync-kit/kit/install.sh <workspace> <you>      # for example: install.sh acme sam
 ```
 
-It asks for your key and keeps it in the Mac's Keychain, never in a file. It writes your settings to `~/.gtmsync/instance.json`, gives your assistant the three skills, and prepares two background jobs that stay off until step 5. Then it runs the doctor, which lists what is left to connect. You can run it again at any time: it changes nothing that is right.
+It asks for your key and keeps it in the Mac's Keychain, never in a file (on Linux, in a file only you can read). It writes your settings to `~/.gtmsync/instance.json`, gives your assistant the three skills, and prepares two background jobs that stay off until step 5. Then it runs the doctor, which lists what is left to connect. You can run it again at any time: it changes nothing that is right.
 
 On omp with a profile: add `--omp-profile <profile>`.
 
@@ -60,5 +61,19 @@ The hourly run prepares briefs, next actions and your cards. It sends nothing, e
 **Update:** `git -C ~/.gtmsync-kit pull`, then `run.sh doctor`. A sign-in that expired: the doctor's red line gives the command.
 
 **Uninstall:** `install.sh --uninstall` takes away the skills, the jobs, the key and your settings. Add `--purge` to delete the run history and the sign-ins too.
+
+## On Linux
+
+The scripts and their tests run in Debian and Alpine containers (Node 24). No account was connected there: Gmail,
+WhatsApp, cal.com and an unattended session with a model have only run on a Mac. What differs:
+
+- **No Keychain.** Your keys are files only you can read, `<name>.key` beside the sign-in tokens
+  (`~/.gtmsync/tokens/`). Where this page says Keychain, read that. Anything that runs as your user can read them.
+- **No launchd.** `run.sh enable` prints two lines for your crontab; you add them (`crontab -e`). A machine that is
+  off or asleep skips its runs. `run.sh disable` cannot take the lines out for you: the STOP file still stops every
+  hourly run.
+- **No desktop notification**, and no click dialog before a mail is sent: the dialog is a macOS one, so an email
+  cannot be sent from the Gmail tool there. Send the draft yourself from Gmail.
+- **The WhatsApp bridge** was not tried.
 
 Where things live, every setting and known failures: `README.md`.

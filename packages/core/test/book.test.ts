@@ -156,6 +156,82 @@ describe("one person across sources", () => {
     assert.deepEqual(extra.apart, [a3, a4]);
   });
 
+  it("one bad row of `people` refuses that row only: the others are written and it is named with why; an empty list is said", async () => {
+    const { store, write } = await book([]);
+    const out = await write({ people: [
+      { name: "Blank Role", email: "blank@acme.example", role: "", company: "  " },
+      { name: "", email: "" },
+      { name: "Bad Phone", email: "phone@acme.example", phone: "06 12" },
+      { name: "Odd Key", email: "odd@acme.example", fonction: "CEO" },
+      "Jane",
+      { name: "Good One", email: "good@acme.example" },
+    ] as never });
+    assert.deepEqual([out.ok, out.given, out.added], [true, 6, 2]);
+    assert.deepEqual(out.skipped.map((s: { row: number; who?: string }) => [s.row, s.who]), [[2, undefined], [3, "Bad Phone"], [4, "Odd Key"], [5, undefined]]);
+    assert.match(out.skipped[0].why, /No email, name or company/);
+    assert.match(out.skipped[1].why, /`phone`: not E\.164/);
+    assert.match(out.skipped[2].why, /unknown argument `fonction`/);
+    assert.equal(await store.peopleCount(), 2);
+    assert.equal((await loadPeople(store, NOW, (await store.findPerson("blank@acme.example"))!)).facts[0]!.identity.role, null);
+    const none = await write({ people: [] });
+    assert.deepEqual([none.ok, none.error], [false, "people_empty"]);
+    const allBad = await write({ list: { name: "Fair" }, people: [{ name: "X", phone: "1" }] });
+    assert.deepEqual([allBad.ok, allBad.fix.skipped.length, (await store.lists()).length], [false, 1, 0]);
+  });
+
+  it("two rows a member said are two people are never merged by themselves, whatever they come to share", async () => {
+    const { store, write, key } = await book([]);
+    const lead = (id: string, email: string, extra: Record<string, string> = {}) => write({ lead: { id, name: `Sam ${id}`, email, ...extra }, signal: { source: "map", kind: "public_post", at: "2026-12-01T08:00:00Z" } });
+    await lead("a", "a@acme.example");
+    await lead("b", "b@acme.example");
+    await lead("c", "c@acme.example");
+    const [a, b, c] = [await key("a@acme.example"), await key("b@acme.example"), await key("c@acme.example")];
+    await write({ person: a, merge: { from: b, because: "two cities", apart: true }, by: "human" });
+    // A tool now gives the second row the first one's email: both rows stay.
+    await lead("b", "a@acme.example");
+    assert.equal(await store.peopleCount(), 3);
+    await lead("b", "b@acme.example", { phone: "+33600000001" });
+    await write({ person: a, facts: { phone: "+33600000001" }, by: "human" });
+    assert.equal(await store.peopleCount(), 3, "nor by a phone number learnt by hand");
+    // The second row moves into a third, by hand: the mark moves with it.
+    await write({ person: c, merge: { from: b, because: "same person" }, by: "human" });
+    await lead("c", "a@acme.example");
+    assert.equal(await store.peopleCount(), 2);
+  });
+
+  it("a value a merge keeps from a tool is still the tool's: a later read of it changes it", async () => {
+    const { store, write, key } = await book([]);
+    const lead = (id: string, email: string, role: string, at: Date) => write({ lead: { id, name: "Rui Costa", email, role }, signal: { source: "map", kind: "public_post", at: "2026-12-01T08:00:00Z" } }, "alexandre", at);
+    await lead("r1", "rui@acme.example", "Head of Sales", NOW);
+    await lead("r2", "rui@home.example", "Founder", new Date(NOW.getTime() + 60_000));
+    const [a, b] = [await key("rui@acme.example"), await key("rui@home.example")];
+    await write({ person: a, merge: { from: b, because: "He gave both addresses" }, by: "human" });
+    const role = async () => (await loadPeople(store, NOW, a)).facts[0]!.identity.role;
+    assert.equal(await role(), "Head of Sales", "the row that stays");
+    await lead("r2", "rui@home.example", "Advisor", new Date(NOW.getTime() + 120_000));
+    assert.equal(await role(), "Head of Sales", "the other row's record does not take over");
+    await lead("r1", "rui@acme.example", "Chief Revenue Officer", new Date(NOW.getTime() + 180_000));
+    assert.equal(await role(), "Chief Revenue Officer");
+  });
+
+  it("somebody who wrote over 30 days ago and got no answer is said so, and stays off the short list", async () => {
+    const { store, write, key } = await book([]);
+    const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
+    const wrote = (name: string, days: number) => write({ lead: { name, email: `${name}@acme.example` }, signal: { source: "founder", kind: "wrote_to_us", at: ago(days) } });
+    await wrote("recent", 40);
+    await wrote("old", 400);
+    await wrote("answered", 40);
+    await write({ person: "answered@acme.example", done: { channel: "email", outcome: "sent", note: "Sent the price", at: ago(39) } });
+    await write({ lead: { name: "line", email: "line@acme.example" }, done: { channel: "email", outcome: "replied", note: "How much?", at: ago(45) } });
+    const rows = (await readBook(store, cfg, NOW)).pipeline.rows;
+    const keys = new Map(await Promise.all(["recent", "old", "answered", "line"].map(async (n) => [n, await key(`${n}@acme.example`)] as const)));
+    const row = (name: string) => rows.find((r) => r.key === keys.get(name))!;
+    assert.deepEqual([row("recent").why, row("recent").priority, row("recent").focus], ["They wrote on 24 Oct, unanswered", "parked", row("answered").focus]);
+    assert.equal(row("old").why, "They wrote on 29 Oct 2025, unanswered");
+    assert.equal(row("line").why, "They wrote on 19 Oct, unanswered");
+    assert.equal(row("answered").why, "Cold, no signal yet");
+  });
+
   it("a merge says which reminder it dropped", async () => {
     const { write } = await book([account("a1"), account("a2")]);
     await write({ person: "shop:a1", next: { channel: "email", due: "2026-12-10", what: "Send the recap" }, by: "human" });
@@ -801,7 +877,7 @@ describe("what the night's assistants could not do (owner, 8 Dec)", () => {
     const people = Array.from({ length: 200 }, (_, i) => ({ name: `Attendee ${i}`, email: `attendee${i}@webinar.example`, company: `Co ${i % 7}`, role: "Ops" }));
     const signal = { source: "founder", kind: "webinar_attended", at: "2026-12-03T17:00:00Z", detail: "Pipeline hygiene" };
     const first = await write({ people: [...people, { email: "KOFI@ironbark.example" }, { role: "nobody named" }], signal });
-    assert.deepEqual([first.ok, first.given, first.added, first.alreadyInBook, first.unnamed.rows], [true, 202, 200, 1, [202]]);
+    assert.deepEqual([first.ok, first.given, first.added, first.alreadyInBook, first.skipped.map((s: { row: number }) => s.row)], [true, 202, 200, 1, [202]]);
     const again = await write({ people, signal });
     assert.deepEqual([again.added, again.alreadyInBook], [0, 200], "the same list twice adds nobody");
     assert.equal((await store.query("SELECT count(*) n FROM signal WHERE kind='webinar_attended'", 1)).rows[0]!.n, 201, "one signal a person, once");

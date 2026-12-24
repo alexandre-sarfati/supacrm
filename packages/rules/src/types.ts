@@ -127,6 +127,9 @@ export type PersonFacts = {
   signals: Signal[];
   /** Newest first. */
   touches: Touch[];
+  /** When they last wrote, by a signal too old for `signals`; and when a support line last answered them. */
+  wroteAt?: Date;
+  helpedAt?: Date;
 };
 
 export const CHANNELS = ["email", "linkedin", "call", "meeting", "whatsapp", "chat", "event"] as const;

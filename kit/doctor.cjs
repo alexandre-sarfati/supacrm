@@ -28,11 +28,21 @@ async function check(link, level, fix, run) {
 	try { const out = await run(); if (out) say(out.level ?? "OK", link, out.detail ?? out, out.fix); } catch (e) { say(level, link, short(e), fix); }
 }
 
+const MAC = process.platform === "darwin";
+const job = label => `${MAC ? "launchd" : "cron"} job ${label}`;
+/** A job is on: loaded in launchd, or, where there is none, a line of the crontab that names its script. */
+function jobOn(label, script) {
+	try {
+		if (MAC) sh("launchctl", ["print", `gui/${process.getuid()}/${label}`]);
+		else return sh("crontab", ["-l"]).split("\n").some(l => !l.startsWith("#") && l.includes(path.join(KIT, script)));
+		return true;
+	} catch { return false; }
+}
+
 function checkSchedule() {
-	let loaded = true;
-	try { sh("launchctl", ["print", `gui/${process.getuid()}/${LABEL}`]); } catch { loaded = false; }
+	const loaded = jobOn(LABEL, "run.sh");
 	if (fs.existsSync(path.join(STATE, "STOP"))) return { level: "WARN", detail: "a STOP file is present: no run starts", fix: `rm "${path.join(STATE, "STOP")}"` };
-	return loaded ? `launchd job ${LABEL} loaded: a live run each hour, Mon-Sat 08:00-19:00` : { level: "WARN", detail: `launchd job ${LABEL} not loaded: runs start by hand only (the founder's choice)`, fix: "run.sh enable (the founder's own decision)" };
+	return loaded ? `${job(LABEL)} loaded: a live run each hour, Mon-Sat 08:00-19:00` : { level: "WARN", detail: `${job(LABEL)} not loaded: runs start by hand only (the founder's choice)`, fix: "run.sh enable (the founder's own decision)" };
 }
 
 /**
@@ -64,9 +74,9 @@ function lastRun(rows, now, { tz, scheduled }) {
 function checkCollector() {
 	const label = LABEL.replace(".hourly", ".collect");
 	const fix = "run.sh collect-on";
-	try { sh("launchctl", ["print", `gui/${process.getuid()}/${label}`]); } catch { return { level: "WARN", detail: `launchd job ${label} not loaded: what is new on the channels reaches the book only when collect.cjs is run by hand`, fix }; }
+	if (!jobOn(label, "collect.cjs")) { return { level: "WARN", detail: `${job(label)} not loaded: what is new on the channels reaches the book only when collect.cjs is run by hand`, fix }; }
 	const file = path.join(STATE, "history", "collect-last.json");
-	if (!fs.existsSync(file)) return { level: "WARN", detail: `launchd job ${label} loaded, no pass yet`, fix: `wait 5 minutes, then read ${path.join(STATE, "logs", "collect.log")}` };
+	if (!fs.existsSync(file)) return { level: "WARN", detail: `${job(label)} loaded, no pass yet`, fix: `wait 5 minutes, then read ${path.join(STATE, "logs", "collect.log")}` };
 	const last = JSON.parse(fs.readFileSync(file, "utf8"));
 	const old = Date.now() - Date.parse(last.at);
 	const said = `last pass ${age(old)} ago, ${last.lines.written} line(s) written${last.notRead?.length ? `; not read: ${last.notRead.join("; ").slice(0, 200)}` : ""}`;
@@ -136,17 +146,17 @@ async function main() {
 		if (missing.length) throw new Error(`the instance lacks ${missing.join(", ")}: drafts cannot be signed, the team's own mail counts as outside`);
 		return `${INSTANCE.title ?? names.name}: signatures ${Object.keys(INSTANCE.signatures).join(", ")}; inside ${INSTANCE.inside_domains.join(", ")}`;
 	});
-	// The API keys the readers use live in the Keychain (names.cjs, `secret`), never in the local file.
-	await check("keys in the Keychain", "WARN", `security add-generic-password -U -s ${names.name} -a <INSTANTLY_API_KEY|KIT_LINKEDIN_KEY> -w (then delete it from ${process.env.KIT_LOCAL || "~/.gtmsync/instance.json"})`, () => {
+	// The API keys the readers use live in the Keychain, or in a key file (names.cjs, `secret`), never in the local file.
+	await check(`keys in ${names.keyStore}`, "WARN", `${names.addKey("<INSTANTLY_API_KEY|KIT_LINKEDIN_KEY>")} (then delete it from ${process.env.KIT_LOCAL || "~/.gtmsync/instance.json"})`, () => {
 		const loose = [names.local().INSTANTLY_API_KEY && "INSTANTLY_API_KEY", names.local().linkedin?.key && "linkedin.key"].filter(Boolean);
 		if (loose.length) throw new Error(`still in the local file: ${loose.join(", ")}`);
 		const wanted = [...(INSTANCE.campaigns === false ? [] : ["INSTANTLY_API_KEY"]), ...(names.local().linkedin ? ["KIT_LINKEDIN_KEY"] : []), ...(names.local().book ? ["KIT_BOOK_KEY"] : [])];
 		const missing = wanted.filter(k => !names.secret(k));
-		if (missing.length) throw new Error(`not in the Keychain: ${missing.join(", ")}`);
-		// A key given in the environment is a test's: a real install reads the Keychain.
+		if (missing.length) throw new Error(`not in ${names.keyStore}: ${missing.join(", ")}`);
+		// A key given in the environment is a test's: a real install reads what it stored.
 		const test = wanted.filter(k => process.env[k]);
-		if (test.length) return { level: "WARN", detail: `TEST ONLY: ${test.join(", ")} read from the environment, not the Keychain`, fix: `security add-generic-password -U -s ${names.name} -a ${test[0]} -w` };
-		return wanted.length ? `${wanted.join(", ")} read from the Keychain` : "none needed";
+		if (test.length) return { level: "WARN", detail: `TEST ONLY: ${test.join(", ")} read from the environment, not ${names.keyStore}`, fix: names.addKey(test[0]) };
+		return wanted.length ? `${wanted.join(", ")} read from ${names.keyStore}` : "none needed";
 	});
 
 	// The assistant's own login: brief.cjs and next.cjs ask their model through it.
@@ -157,7 +167,7 @@ async function main() {
 
 	// The book: reachable, authorised, and answering the shape the kit and the review read.
 	let todo;
-	await check(`${names.server} MCP`, "RED", names.local().book ? `check \`book\` in ${process.env.KIT_LOCAL || "~/.gtmsync/instance.json"} and your own key of the book (Keychain, account KIT_BOOK_KEY): install.sh stores both` : `check the url and the bearer of ${names.server} in the assistant's MCP config (your own token of the book)`, () => tools(names.server, [names.ask, names.log]));
+	await check(`${names.server} MCP`, "RED", names.local().book ? `check \`book\` in ${process.env.KIT_LOCAL || "~/.gtmsync/instance.json"} and your own key of the book (${names.keyStore}, account KIT_BOOK_KEY): install.sh stores both` : `check the url and the bearer of ${names.server} in the assistant's MCP config (your own token of the book)`, () => tools(names.server, [names.ask, names.log]));
 	await check(`${names.ask} to-do shape`, "RED", `the book changed ${names.ask}'s answer: align hourly.md and review.cjs with it`, async () => {
 		todo = await crm.ask();
 		const row = todo.todo?.[0] ?? {};
@@ -243,7 +253,7 @@ async function main() {
 	await check("last run", "WARN", undefined, () => {
 		if (!fs.existsSync(path.join(STATE, "runs.jsonl"))) return { level: "WARN", detail: "no run yet", fix: "run.sh dry" };
 		const rows = fs.readFileSync(path.join(STATE, "runs.jsonl"), "utf8").split("\n").flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
-		const scheduled = !fs.existsSync(path.join(STATE, "STOP")) && (() => { try { sh("launchctl", ["print", `gui/${process.getuid()}/${LABEL}`]); return true; } catch { return false; } })();
+		const scheduled = !fs.existsSync(path.join(STATE, "STOP")) && jobOn(LABEL, "run.sh");
 		return lastRun(rows, new Date(), { tz: INSTANCE.timezone || "Europe/Paris", scheduled });
 	});
 	await check("kit files", "RED", "restore the kit folder from git", () => {

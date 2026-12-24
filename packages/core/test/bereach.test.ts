@@ -5,6 +5,7 @@ import { createWorkspace, setSecret, Store } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import { doorKey, doorsSecret, logSource, vendorSecretName } from "../src/book/any.ts";
 import { handle } from "../src/http/app.ts";
+import { became } from "./became.ts";
 import { config, NOW } from "./connectors/book.ts";
 
 // BeReach's webhook at its ready door: signed the Standard Webhooks way with the workspace's own `whsec_` secret, each
@@ -39,7 +40,7 @@ async function bereachBook() {
     const signature = h.signature === undefined ? sign(evId, ts, body, h.secret) : h.signature;
     const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "BeReach-Webhooks/1.0", "webhook-id": evId, "webhook-timestamp": String(ts), ...(signature ? { "webhook-signature": signature } : {}) };
     const k = h.key === undefined ? null : h.key;
-    return handle(new Request(`https://book.example.com/in/${slug}/any/bereach${k ? `?key=${k}` : ""}`, { method: "POST", headers, body }), d);
+    return became(store, "bereach", await handle(new Request(`https://book.example.com/in/${slug}/any/bereach${k ? `?key=${k}` : ""}`, { method: "POST", headers, body }), d));
   };
   const result = async (r: Response) => ((await r.json()) as { events: { status: string; person: string | null; duplicate?: true }[] }).events[0]!;
   return { d, id, store, cfg, maya, key, post, result };

@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SELF_HOST_TRY, SETUP_LINE } from "@/lib/install";
+import { ASSISTANTS, CHATGPT_PLANS, SELF_HOST, SELF_HOST_MCP, SELF_HOST_TRY, SETUP_LINE } from "@/lib/install";
 import { isCrawler } from "@/lib/motion";
 import { LLMS_FULL_TXT, LLMS_TXT } from "@/lib/llms";
 import { BOOK_CALL_URL, FOUNDER_PROFILES, FOUNDER_URL, MCP_URL } from "@/lib/site";
 import { PAGES } from "@/lib/pages";
+import { guideOf } from "@/lib/guides";
 
 // THE SITE'S NETS, read from the source: the design system, words as HTML, no price, no other product's or customer's
 // name, no next-action talk, and one install line per assistant.
@@ -208,4 +209,21 @@ test("the self-host lines name commands, files and ports that exist, and the doc
   // The first thing a visitor pastes is the block llms.txt gives.
   const first = /```bash\n([\s\S]*?)```/.exec(readme)![1]!;
   expect(first.trim().split("\n").map((l) => l.replace(/\s+#.*$/, "")).join("\n")).toBe(SELF_HOST_TRY);
+});
+
+// A page in two languages names its other one, and is named back: hreflang holds only both ways.
+test("who can add it in ChatGPT is said in one wording, wherever somebody is told to add it", () => {
+  const repo = (path: string) => readFileSync(join(ROOT, "../..", path), "utf8");
+  for (const path of ["README.md", "docs/connect.md", "apps/app/src/components/connect.tsx"]) expect(repo(path), path).toContain(CHATGPT_PLANS);
+  expect(LLMS_TXT).toContain(CHATGPT_PLANS);
+  for (const slug of ["chatgpt-contacts-memory", "claude-shared-memory"]) expect(guideOf(slug).sections.flatMap((s) => s.p), slug).toContain(CHATGPT_PLANS);
+});
+
+test("every page with a twin in the other language is its twin’s twin", () => {
+  const paired = PAGES.filter((p) => p.twin);
+  expect(paired.filter((p) => p.lang === "fr").map((p) => p.path)).toEqual(["/fr", "/fr/chatgpt-claude-memoire-clients"]);
+  for (const p of paired) {
+    const other = PAGES.find((q) => q.path === p.twin)!;
+    expect([other.twin, Boolean(other.lang)], p.path).toEqual([p.path, !p.lang]);
+  }
 });

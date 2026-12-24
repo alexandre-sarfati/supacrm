@@ -30,7 +30,7 @@ const WAYS = [
 
 export default function GlobalNotFound() {
   return (
-    <Shell>
+    <Shell lang="en">
       <SiteBar />
       <main id="main">
         <Container>

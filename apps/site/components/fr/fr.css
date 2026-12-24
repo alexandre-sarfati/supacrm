@@ -1,0 +1,2 @@
+/* The French pages' italic (components/fr/frame.tsx): the accented cut in place of the ASCII one. */
+.fr { --font-fraunces-italic: var(--font-fraunces-italic-fr); }

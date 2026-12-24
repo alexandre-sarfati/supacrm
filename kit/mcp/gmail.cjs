@@ -277,6 +277,7 @@ async function draftReady({ draftId, to, subject, who }) {
  */
 function ownerClick({ to, subject, gist }) {
 	if (process.env.KIT_RUN_MODE) return Promise.resolve(false);
+	if (process.platform !== "darwin") return Promise.reject(new Error("not sent: the click that sends is asked in a macOS dialog, and this is not a Mac. The draft is in Gmail: send it from there"));
 	const text = `Send this mail now?\n\nTo: ${to}\nSubject: ${subject}\n\n${gist}\n\nThe whole text is the draft in Gmail.`;
 	return new Promise(resolve => execFile("/usr/bin/osascript", ["-e", "on run argv", "-e", 'display dialog (item 1 of argv) with title (item 2 of argv) buttons {"Don\'t send", "Send"} default button "Don\'t send" giving up after 60', "-e", "end run", text, `${INSTANCE.title ?? names.name}: one mail`],
 		{ timeout: 70000 }, (err, out) => resolve(!err && /button returned:Send, gave up:false/.test(out))));

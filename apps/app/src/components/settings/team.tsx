@@ -9,13 +9,16 @@ import { Input } from "../ui/input";
 import { field, fieldLabel, list } from "./bits";
 import { CopyLine } from "./copy-line";
 import { Failed, useAct } from "./keys";
+import { SharedSecrets } from "./shared";
+import type { Shared } from "@gtmsync/core/http/settings";
 
 type TeamMember = { key: string; name: string; emails: string[]; avatar: string | null; owner: boolean; cap: number | null };
 
 /** The workspace's members: their Google emails and daily caps; the owner changes them and adds people. */
-export function Team({ members, me, owner, inviteUntil, origin }: { members: TeamMember[]; me: string | null; owner: boolean; inviteUntil: string | null; origin: string }) {
+export function Team({ members, me, owner, inviteUntil, origin, shared }: { members: TeamMember[]; me: string | null; owner: boolean; inviteUntil: string | null; origin: string; shared: Shared | null }) {
   return (
     <div className="space-y-5">
+      {owner && <SharedSecrets shared={shared} origin={origin} />}
       <ul aria-label="Members" className={list}>
         {members.map((m) => <MemberRow key={m.key} m={m} me={m.key === me} owner={owner} />)}
       </ul>

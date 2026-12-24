@@ -282,6 +282,7 @@ html:has(.sq[open]) { overflow: hidden; }
 .sq-hand code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #1c1a19; font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; color: #fff; user-select: all; }
 .sq-hand p { margin: 8px 0 0; }
 .sq-note { margin: 0; font-size: 13.5px; color: #a39f97; text-align: center; }
+.sq-plans a { color: inherit; text-decoration: underline; }
 .sq-switch { min-height: 32px; color: #e8e6e1; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 639px) {
   .sq { width: 100vw; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 28px 28px 0 0; }
@@ -788,6 +789,7 @@ html { -webkit-tap-highlight-color: rgb(20 19 17 / 8%); }
 .sq-hand summary { display: flex; align-items: center; gap: 8px; }
 .sq-hand { padding-top: 4px; }
 .sq-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 6px; }
+.sq-note.sq-plans { display: block; }
 @media (hover: none) and (pointer: coarse) { .sq-kbd { display: none; } }
 @media (max-width: 600px) {
   .sq-grab { display: block; position: absolute; inset: 0 0 auto; z-index: 1; height: 44px; touch-action: none; cursor: grab; }

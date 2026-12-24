@@ -6,6 +6,7 @@ import { testDb } from "@gtmsync/db/testing";
 import type { Caller, Db } from "@gtmsync/db";
 import { handle } from "../src/http/app.ts";
 import { ask } from "../src/book/ask.ts";
+import { doorKey, doorsSecret } from "../src/book/any.ts";
 import { log } from "../src/book/log.ts";
 import { bookQuery, bookView } from "../src/view/book.ts";
 import { configOf } from "../src/config.ts";
@@ -45,6 +46,38 @@ describe("Settings", () => {
     assert.equal(s.settings.members.find((m) => m.key === "ben")!.cap, 3);
     assert.deepEqual(await settingsScreen(null, t.d), { redirect: "/login?next=%2Fsettings" });
     assert.deepEqual([readOnlySession(t.reader), readOnlySession(t.member), readOnlySession(null)], [true, false, false]);
+  });
+
+  it("offers, after a removal, to change what they may have copied: read keys and channel addresses, only on the owner's word", async () => {
+    const t = await team();
+    const store = new Store(t.d, t.id);
+    await log(store.as("alex"), configOf((await workspace(t.d, t.id))!), { source: { channel: "crisp", preset: "crisp" } }, "alex", new Date());
+    const read = await createKey(t.d, t.id, null, "admin");
+    const secret = (await doorsSecret(t.d, t.id, false))!;
+    const post = (key: string) => handle(new Request(`https://book.example.com/in/${t.slug}/any/crisp?key=${key}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), t.d);
+    const reader = sessionCookie((await verifyKey(t.d, read))!).split(";")[0]!;
+    const shared = async (jar: string) => ((await settingsScreen(jar, t.d)) as { settings: { shared: unknown } }).settings.shared;
+    assert.equal(await shared(t.owner), null);
+
+    await settingsAct(t.owner, { do: "removeMember", member: "ben" }, t.d);
+    assert.deepEqual(await shared(t.owner), { after: "Ben", readKeys: ["admin"], channels: ["crisp"] });
+    assert.ok(await verifyKey(t.d, read), "nothing changes by itself");
+    assert.equal((await post(doorKey(secret, "crisp"))).status, 200);
+    assert.equal(await shared(t.reader), null, "the owner's alone");
+    assert.equal((await settingsAct(t.reader, { do: "changeShared" }, t.d)).ok, false);
+
+    const res = await settingsAct(t.owner, { do: "changeShared" }, t.d);
+    assert.ok(res.ok && res.changed);
+    assert.equal(await verifyKey(t.d, read), null);
+    assert.deepEqual(res.changed.keys.map((k) => k.label), ["admin"]);
+    assert.equal((await verifyKey(t.d, res.changed.keys[0]!.key))?.member, null);
+    assert.equal((await post(doorKey(secret, "crisp"))).status, 401);
+    const [address] = res.changed.addresses;
+    assert.equal((await post(new URL(address!.path, "https://x.example").searchParams.get("key")!)).status, 200);
+    assert.equal(address!.vendor, "Crisp");
+    assert.ok("redirect" in (await settingsScreen(reader, t.d)), "a browser already open with the old read key is out");
+    assert.equal(await shared(t.owner), null);
+    assert.equal((await settingsAct(t.owner, { do: "changeShared" }, t.d)).ok, false, "a second click ends nothing just pasted");
   });
 
   it("lets only the owner change the team and the workspace", async () => {
@@ -87,7 +120,7 @@ describe("Settings", () => {
     const t = await team();
     const made = await settingsAct(t.member, { do: "createKey", label: "Claude Code" }, t.d);
     assert.ok(made.ok && made.key?.startsWith("bk_"));
-    assert.deepEqual(await verifyKey(t.d, made.key!), { workspace: t.id, member: "ben" });
+    assert.equal((await verifyKey(t.d, made.key!))?.member, "ben");
     assert.equal((await mcpCall(made.key!, t.d)).status, 200);
 
     const s = await settingsScreen(t.member, t.d);
@@ -215,8 +248,26 @@ describe("removing a member", () => {
     const after = await read();
     assert.match(after.done[0]!, /Wants a price\..* \(Ben's line\)/);
     assert.deepEqual(after.seenIn, ["Ben"]);
+    assert.equal((await settingsScreen(t.owner, t.d) as { settings: { shared: unknown } }).settings.shared, null, "nothing to copy was ever made");
     // Invited again, they are a new member: the old key, and what was private under it, is not handed back.
     assert.deepEqual(await settingsAct(t.owner, { do: "invite", name: "Ben", email }, t.d), { ok: true });
     assert.notEqual((await membersOfEmail(t.d, email))[0]!.member, "ben");
+  });
+});
+
+describe("read keys in Settings", () => {
+  it("the owner makes another and revokes it; nobody else sees or makes one", async () => {
+    const t = await team();
+    const made = await settingsAct(t.owner, { do: "createReadKey", label: "admin page" }, t.d);
+    assert.ok(made.ok && made.key?.startsWith("br_"));
+    assert.equal((await verifyKey(t.d, made.key!))?.member, null);
+    const listed = async (jar: string) => ((await settingsScreen(jar, t.d)) as { settings: { readKeys: { id: string; label: string }[] | null } }).settings.readKeys;
+    assert.equal(await listed(t.member), null);
+    assert.equal(await listed(t.reader), null);
+    assert.equal((await settingsAct(t.member, { do: "createReadKey", label: "mine" }, t.d)).ok, false);
+    const [row] = (await listed(t.owner))!;
+    assert.equal((await settingsAct(t.member, { do: "revokeReadKey", id: row!.id }, t.d)).ok, false);
+    assert.deepEqual(await settingsAct(t.owner, { do: "revokeReadKey", id: row!.id }, t.d), { ok: true });
+    assert.equal(await verifyKey(t.d, made.key!), null);
   });
 });

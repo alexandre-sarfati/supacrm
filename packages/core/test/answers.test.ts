@@ -245,3 +245,15 @@ describe("what a first call gets back", () => {
     for (const args of [{}, { person: "Somebody Else" }]) assert.doesNotMatch((await call("supacrm_ask", args)).text, /Nobody is in this book yet/);
   });
 });
+
+describe("the assistant's SELECT", () => {
+  it("refuses an answer of too many bytes as it arrives, and the next one reads", async () => {
+    const store = await testStore();
+    for (const sql of ["select repeat('x', 50000000) a from generate_series(1,3)", "select repeat('x', 100000) a from generate_series(1,100)", "select repeat('x', 50000000)::int"]) {
+      const before = process.memoryUsage().rss;
+      await assert.rejects(store.query(sql, 200), /over 4 MB/, sql);
+      assert.ok(process.memoryUsage().rss - before < 100e6, `${sql} was held in memory`);
+    }
+    assert.deepEqual((await store.query("select 1 as a", 200)).rows.length, 1);
+  });
+});

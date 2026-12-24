@@ -31,9 +31,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://postgres@postgres:5432/book
-      # Signs the sessions and encrypts each workspace's secrets. Fine to try on a laptop; anywhere else set your own
-      # (`openssl rand -hex 32`) before the first start and keep it.
-      SECRETS_KEY: ${SECRETS_KEY:-only-for-a-local-try}
+      # Signs the sessions and encrypts each workspace's secrets. Left empty, the first start makes a random one and keeps
+      # it in the volume `keys`. A backup needs it (docs/self-host.md, "Back up, restore, upgrade").
+      SECRETS_KEY: ${SECRETS_KEY:-}
       # Set, it opens an empty workspace of your own instead of the demo: OWNER_KEY="bk_$(openssl rand -hex 20)".
       OWNER_KEY: ${OWNER_KEY:-}
       TEAM_NAME: ${TEAM_NAME:-}
@@ -41,6 +41,8 @@ services:
       OWNER_EMAIL: ${OWNER_EMAIL:-}
       SYNC_MINUTES: ${SYNC_MINUTES:-15}
     ports: ["127.0.0.1:${PORT:-3405}:3405"]
+    volumes:
+      - keys:/app/data
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3405/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 5s
@@ -51,3 +53,4 @@ services:
       start_interval: 1s
 volumes:
   book:
+  keys:

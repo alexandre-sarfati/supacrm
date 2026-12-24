@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import { BOOK_TABLES } from "@gtmsync/db/schema";
 import type { Store } from "@gtmsync/db";
 import { testStore } from "@gtmsync/db/testing";
+import { workspace } from "@gtmsync/db";
+import { handle } from "../src/http/app.ts";
 import { ask } from "../src/book/ask.ts";
-import { askChannels, doorsView, toConfirm } from "../src/book/any.ts";
+import { askChannels, doorKey, doorsSecret, doorsView, toConfirm } from "../src/book/any.ts";
 import { log } from "../src/book/log.ts";
 import type { LogArgs } from "../src/book/log.ts";
 import type { Config } from "../src/config.ts";
@@ -174,6 +176,74 @@ describe("what one member says is personal, another cannot read", () => {
     clean("the merge's reply", merged);
     clean("the merged row", await ask(sam, cfg, { person: leo }, "sam", LATER));
     clean("its lines", await sql(sam, "SELECT note FROM touch"));
+  });
+});
+
+// A teammate's ways to end another's mark (a security review ran the first three).
+describe("nobody takes back what another member said is personal", () => {
+  const say = (book: Store, person: string, channel: "all" | "whatsapp" | "chat", off = false) => log(book.as("sam"), cfg, { person, personal: { channel, ...(off ? { off: true } : {}) }, by: "human" }, "sam", LATER) as Promise<Res>;
+  const after = (book: Store, leo: string) => write(book, { person: leo, done: { channel: "whatsapp", outcome: "replied", note: "SECRET-after", at: "2026-12-08T12:00:00Z", externalId: "whatsapp:a9", collected: true } }, "nora", new Date("2026-12-08T12:00:00Z"));
+  const read = async (sam: Store, leo: string) => {
+    clean("his sheet", await ask(sam, cfg, { person: leo }, "sam", LATER));
+    clean("the lines", await sql(sam, "SELECT note FROM touch"));
+    clean("the facts", await sql(sam, "SELECT value, source FROM fact"));
+  };
+  const dummy = async (book: Store) => {
+    const key = (await write(book, { lead: { name: "Dummy Row", email: "dummy@row.test" } }, "sam", LATER)).person as string;
+    await say(book, key, "chat");
+    return key;
+  };
+
+  it("not by marking the whole person and taking that back", async () => {
+    const { book, sam, leo } = await friend();
+    await mark(book, leo, "whatsapp");
+    assert.equal((await say(book, leo, "whatsapp", true)).ok, false);
+    await say(book, leo, "all");
+    await say(book, leo, "all", true);
+    assert.equal((await say(book, leo, "whatsapp", true)).ok, false);
+    await after(book, leo);
+    assert.deepEqual(await sql(sam, "SELECT note FROM touch WHERE note LIKE '%SECRET-line%' OR note LIKE '%SECRET-after%'"), []);
+  });
+
+  for (const [how, merge] of [
+    ["a row of his merged into them", async (book: Store, leo: string) => write(book, { person: leo, merge: { from: await dummy(book), because: "same person" } } as LogArgs, "sam", LATER)],
+    ["them merged into a row of his", async (book: Store, leo: string) => write(book, { person: await dummy(book), merge: { from: leo, because: "same person" } } as LogArgs, "sam", LATER)],
+    ["a merge the book makes by itself", async (book: Store, leo: string) => write(book, { person: await dummy(book), facts: { phone: "+41770000001" }, by: "human" } as LogArgs, "sam", LATER)],
+  ] as const)
+    it(`not by ${how}, which shows him nothing either`, async () => {
+      const { book, sam, leo } = await friend();
+      await mark(book, leo, "all");
+      clean("the merge's reply", await merge(book, leo));
+      const now = (await book.findPerson("leo@marsh.test"))!;
+      assert.equal(await book.findPerson("dummy@row.test"), now, "one row");
+      await read(sam, now);
+      assert.equal((await say(book, now, "all", true)).ok, false);
+      await after(book, now);
+      await read(sam, now);
+    });
+
+  it("and a mark that was lifted or signed again before this rule stands again", async () => {
+    const { book, sam, leo } = await friend();
+    await mark(book, leo, "whatsapp");
+    for (const value of ["all", ""]) await book.appendFact({ person: leo, field: "personal", value, source: null, actor: "sam", by: "human", at: LATER.toISOString() });
+    await after(book, leo);
+    assert.deepEqual(await sql(sam, "SELECT note FROM touch WHERE note LIKE '%SECRET-line%' OR note LIKE '%SECRET-after%'"), []);
+    assert.equal((await say(book, leo, "whatsapp", true)).ok, false);
+  });
+});
+
+// A channel's key is in a tool's settings, and a removed member may hold a copy.
+describe("a channel's sender", () => {
+  it("is told the event arrived, not who it is about nor whether the book knows them", async () => {
+    const t = await friend();
+    const d = t.book.db;
+    const { slug } = (await workspace(d, t.book.workspace))!;
+    process.env.SECRETS_KEY ??= "test";
+    const key = doorKey((await doorsSecret(d, t.book.workspace, true))!, "forms");
+    await write(t.book, { source: { channel: "forms", mapping: { email: "email", text: "text", externalId: "id" } } } as LogArgs, "nora");
+    const push = async (email: string, id: string) => (await handle(new Request(`https://book.example.com/in/${slug}/any/forms?key=${key}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, text: "hello", id }) }), d)).json();
+    const [known, unknown] = [await push("leo@marsh.test", "1"), await push("nobody@else.test", "2")];
+    assert.deepEqual([known, unknown], [{ ok: true, events: [{ externalId: "1", status: "received" }] }, { ok: true, events: [{ externalId: "2", status: "received" }] }]);
   });
 });
 

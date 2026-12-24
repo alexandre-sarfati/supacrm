@@ -6,7 +6,7 @@ import { churnRiskOf, closedOf, customerProofOf, emailKindOf, isSupport, pipelin
 import type { Channel, Identity, Outcome, PersonFacts, Pipeline, Rulebook, ChurnRisk, Signal, SupportCase, Touch } from "@gtmsync/rules";
 import { APART_FIELD, MERGE_PLAY, PERSONAL_ALL, PERSONAL_FIELD } from "@gtmsync/db";
 import { properCompany, properName } from "./identity.ts";
-import type { RecordRow, Store, StoryRow } from "@gtmsync/db";
+import type { RecordRow, Store, StoryRow, FactRow } from "@gtmsync/db";
 
 /** A signal older than this is history: the rules do not read it. */
 export const SIGNAL_DAYS = 90;
@@ -47,6 +47,16 @@ export type Personal = { channels: string[]; by: string; at: string; because: st
 /** A reader's name of a channel (a checkpoint's) as the story's lines name it. */
 const LINE_CHANNEL: Record<string, string> = { gmail: "email", campaigns: "email", calls: "call", calendar: "meeting" };
 export const personalCovers = (p: Personal | null | undefined, channel: string): boolean => !!p && (p.channels.includes(PERSONAL_ALL) || p.channels.includes(LINE_CHANNEL[channel] ?? channel));
+
+/** What stands of the members' marks (the newest of each, `Store.facts`): everything any of them holds, said by whoever said it first. */
+function personalOf(facts: readonly FactRow[]): Personal | null {
+  const held = facts.filter((f) => f.field === PERSONAL_FIELD && f.value);
+  if (!held.length) return null;
+  const words = [...new Set(held.flatMap((f) => f.value!.split(" ")))];
+  const channels = words.includes(PERSONAL_ALL) ? [PERSONAL_ALL] : words;
+  const first = held.find((f) => f.value!.split(" ").includes(channels[0]!))!;
+  return { channels, by: first.actor, at: held.reduce((at, f) => (f.at > at ? f.at : at), first.at), because: first.source };
+}
 export const whollyPersonal = (p: Personal | null | undefined): boolean => !!p && p.channels.includes(PERSONAL_ALL);
 
 /** What the book knows of one person beyond the rules' facts: where they were seen, and what their sources said. */
@@ -58,6 +68,23 @@ type OtherAccount = { id: string; email: string | null; paying: boolean; inTrial
 function mainAccount(accounts: { row: RecordRow; feed: FeedPerson }[]) {
   const weight = (f: FeedPerson) => (f.paying ? 4 : f.inTrial ? 3 : f.everPaid ? 2 : 0);
   return [...accounts].sort((a, b) => weight(b.feed) - weight(a.feed) || (b.feed.usage.lastActiveAt ?? "").localeCompare(a.feed.usage.lastActiveAt ?? ""))[0];
+}
+
+/** The oldest moment a loaded signal has. */
+const signalsSince = (now: Date) => new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString();
+
+/** The fact `kept:<field>`: the record whose value of that field a merge kept, read before the others (`recordId`). */
+export const KEPT_FIELD = "kept:";
+export const recordId = (r: { source: string; source_id: string }) => `${r.source} ${r.source_id}`;
+
+type Lead = { row: RecordRow; data: Record<string, unknown> };
+/** A person's leads, the most recently read first. */
+export const leadsOf = (records: readonly RecordRow[]): Lead[] => records.filter((r) => r.kind === "lead").sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((row) => ({ row, data: JSON.parse(row.data) as Record<string, unknown> }));
+
+/** The lead a field is read from: the one a merge kept (`kept`, its `recordId`) while it gives the field, else the most recently read that does. */
+export function leadFor(leads: readonly Lead[], field: string, kept?: string | null): Lead | undefined {
+  const gives = (l: Lead) => typeof l.data[field] === "string" && l.data[field] !== "";
+  return (kept ? leads.find((l) => recordId(l.row) === kept && gives(l)) : undefined) ?? leads.find(gives);
 }
 
 /** `support`: each person's lines of the play `support`, kept out of `facts.touches` (the sales rules never read them). */
@@ -92,7 +119,7 @@ export async function listsOf(store: Store, ref: Parameters<Store["onLists"]>[0]
  *   left out       a lead tied to an account the feed does not list (staff, a test account): not a person to sell to.
  */
 export async function loadPeople(store: Store, now: Date, only?: string): Promise<People> {
-  const since = new Date(now.getTime() - SIGNAL_DAYS * 86_400_000).toISOString();
+  const since = signalsSince(now);
   const [recordRows, signalRows, lines, factRows] = await store.together(() => store.records(only), () => store.signals(since, only), () => store.story(only), () => store.facts(only));
   const records = group(recordRows);
   const signals = group(signalRows);
@@ -105,21 +132,21 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
     const accounts = mine.filter((r) => r.kind === "account").map((row) => ({ row, feed: JSON.parse(row.data) as FeedPerson }));
     const main = mainAccount(accounts);
     const account = main?.row;
-    const leads = mine.filter((r) => r.kind === "lead").sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const leadData = leadsOf(mine);
+    const leads = leadData.map((l) => l.row);
     if (!account && leads.some((l) => l.account_ref)) {
       people.leftOut++;
       continue;
     }
     const feed = main?.feed ?? null;
     const base = feed ? factsOfFeed(feed) : null;
-    const leadData = leads.map((l) => ({ row: l, data: JSON.parse(l.data) as Record<string, unknown> }));
 
     const corrected = new Map((corrections.get(key) ?? []).map((f) => [f.field, f.value]));
-    const marked = (corrections.get(key) ?? []).find((f) => f.field === PERSONAL_FIELD && f.value);
+    const personal = personalOf(corrections.get(key) ?? []);
     const identity: Identity = { ...(base?.identity ?? EMPTY) };
     for (const field of IDENTITY_FIELDS) {
       if (corrected.has(field)) identity[field] = corrected.get(field) ?? null;
-      else if (identity[field] === null) identity[field] = (leadData.map((l) => l.data[field]).find((v) => typeof v === "string" && v !== "") as string | undefined) ?? null;
+      else if (identity[field] === null) identity[field] = (leadFor(leadData, field, corrected.get(`${KEPT_FIELD}${field}`))?.data[field] as string | undefined) ?? null;
     }
     // A name and a company as a person writes them (`identity.ts`); what was corrected by hand stands as written.
     // A login is not a name: the lead `github:nora-quill` named `nora-quill` keeps it so.
@@ -137,7 +164,11 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       signals: [...outside, ...(base?.signals.filter((s) => s.at.toISOString() >= since) ?? [])].sort((a, b) => b.at.getTime() - a.at.getTime()),
       touches: lines.filter((t) => !isSupport(t)),
     });
-    if (lines.some(isSupport)) people.support.set(key, lines.filter(isSupport));
+    if (lines.some(isSupport)) {
+      people.support.set(key, lines.filter(isSupport));
+      const helped = lines.filter((t) => isSupport(t) && t.outcome !== "planned" && t.outcome !== "replied").map((t) => t.at.getTime());
+      if (helped.length) people.facts.at(-1)!.helpedAt = new Date(Math.max(...helped));
+    }
     people.extra.set(key, {
       sources: [...new Set(mine.map((r) => r.source))],
       firstSeenAt: mine.length ? new Date(mine.map((r) => r.first_seen_at).sort()[0]!) : null,
@@ -146,7 +177,7 @@ export async function loadPeople(store: Store, now: Date, only?: string): Promis
       extra: feed?.extra ?? {},
       otherAccounts: accounts.filter((a) => a !== main).map(({ row, feed: f }) => ({ id: row.source_id, email: f.identity.email, paying: f.paying, inTrial: f.inTrial, mrrEur: f.money.mrrEur, lastActiveAt: f.usage.lastActiveAt })),
       apart: (corrected.get(APART_FIELD) ?? "").split(" ").filter(Boolean),
-      personal: marked ? { channels: marked.value!.split(" "), by: marked.actor, at: marked.at, because: marked.source } : null,
+      personal,
       merged: (merges.get(key) ?? []).map((t) => `${t.at.slice(0, 10)}: ${t.note ?? ""}`).reverse(),
     });
   }
@@ -194,7 +225,12 @@ export async function readBook(store: Store, cfg: Config, now: Date): Promise<Bo
 
 async function rankBook(store: Store, cfg: Config, now: Date): Promise<Book> {
   const rulebook = rulebookFor(cfg);
-  const [people, briefs] = await store.together(() => loadPeople(store, now), () => store.briefs());
+  const spoke = Object.entries(rulebook.signals).flatMap(([kind, s]) => (s.spoke && kind !== "call_booked" ? [kind] : []));
+  const [people, briefs, older] = await store.together(() => loadPeople(store, now), () => store.briefs(), () => store.lastBefore(signalsSince(now), spoke));
+  for (const p of people.facts) {
+    const at = older.get(p.key);
+    if (at) p.wroteAt = new Date(at);
+  }
   const briefed = new Set(briefs.map((b) => b.person));
   const { cases: support, churn } = supportOf(rulebook, people, now);
   // Off the short list: whoever has a request open (one person, one place). Closed after their last

@@ -39,7 +39,7 @@ export function SeoPage({ page, parent, article, howTo, collection, setup = true
   const trail = [HOME, ...(parent ? [parent] : [])];
   return (
     <>
-      <SiteBar />
+      <SiteBar fr={page.twin} />
       <main id="main">
         <PageStructuredData page={page} parent={parent} faq={faq} article={article ? h1 : undefined} howTo={howTo} collection={collection} />
         <PageHero crumbs={<Crumbs trail={trail} page={page} />} pill={pill} updated={<>By <a href={FOUNDER_URL} rel="author" className="pg-a">{FOUNDER}</a> · {updated}</>} tldr={<InShort lines={tldr} />} lead={answer} after={after} picture={picture}>

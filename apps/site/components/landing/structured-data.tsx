@@ -1,5 +1,6 @@
 import { CONTACT, CONTACT_LABEL, FOUNDER, FOUNDER_PROFILES, FOUNDER_URL, LICENSE, PRODUCT_NAME, SITE_URL } from "@/lib/site";
 import { HOME, pageUrl, shareImageUrl, type SitePage } from "@/lib/pages";
+import { FR_HOME } from "@/lib/fr";
 
 // THE SITE'S STRUCTURED DATA: the organisation, the site as an entity (the name Google shows above a result) and the
 // product, free (an offer at 0: the hosted app costs nothing today), and the home's questions as a FAQPage, word for
@@ -87,7 +88,9 @@ export type HowTo = { name: string; steps: readonly { name: string; text: string
 
 export function PageStructuredData({ page, parent, faq, article, howTo, collection }: { page: SitePage; parent?: SitePage; faq?: readonly { q: string; a: string }[]; article?: string; howTo?: HowTo; collection?: readonly SitePage[] }) {
   const url = pageUrl(page);
-  const trail = [HOME, ...(parent ? [parent] : []), page];
+  const home = page.lang ? FR_HOME : HOME;
+  const trail = [...(page.path === home.path ? [] : [home]), ...(parent ? [parent] : []), page];
+  const inLanguage = page.lang ?? "en";
   const image = { "@type": "ImageObject", url: shareImageUrl(page), width: 1200, height: 630, caption: page.card.alt };
   const json = {
     "@context": "https://schema.org",
@@ -98,7 +101,7 @@ export function PageStructuredData({ page, parent, faq, article, howTo, collecti
         url,
         name: page.title,
         description: page.description,
-        inLanguage: "en",
+        inLanguage,
         datePublished: page.published,
         dateModified: page.updated,
         isPartOf: { "@id": `${SITE_URL}/#website` },
@@ -121,7 +124,7 @@ export function PageStructuredData({ page, parent, faq, article, howTo, collecti
             "@id": `${url}#article`,
             headline: article,
             description: page.description,
-            inLanguage: "en",
+            inLanguage,
             datePublished: page.published,
             dateModified: page.updated,
             image,
@@ -135,7 +138,7 @@ export function PageStructuredData({ page, parent, faq, article, howTo, collecti
             "@type": "HowTo",
             "@id": `${url}#howto`,
             name: howTo.name,
-            inLanguage: "en",
+            inLanguage,
             mainEntityOfPage: { "@id": `${url}#webpage` },
             step: howTo.steps.map((st, i) => ({ "@type": "HowToStep", position: i + 1, name: st.name, text: st.text })),
           }]

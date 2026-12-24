@@ -1,5 +1,5 @@
 import type { SitePage } from "@/lib/pages";
-import { ASSISTANTS } from "@/lib/install";
+import { ASSISTANTS, CHATGPT_PLANS, CHATGPT_PLANS_SOURCES } from "@/lib/install";
 import type { PersonId } from "@/lib/people";
 import { LICENSE, MCP_URL, PRODUCT_NAME } from "@/lib/site";
 
@@ -18,6 +18,8 @@ export type GuideSection = {
   p: readonly string[];
   /** a list under the paragraphs: a ticked list, or numbered steps with a short title each */
   list?: { kind: "checks" | "steps"; items: readonly { h?: string; p: string }[] };
+  /** words the reader copies whole, under the paragraphs */
+  paste?: { label: string; text: string };
   /** one example exchange: what you ask, what the assistant answers */
   chat?: { ask: string; answer: string };
   /** rows of real results under the words; a phone reads each row as a card, the head naming each cell */
@@ -42,9 +44,14 @@ export type Guide = {
   faq: readonly { q: string; a: string }[];
   howTo?: { name: string; steps: readonly { name: string; text: string }[] };
   who: PersonId;
+  /** the two closest guides, by slug, and the page that shows it working: the first cards under "Read next" */
+  near?: { guides: readonly [string, string]; proof: { href: string; title: string; line: string } };
   alt: string;
   published: string;
   updated: string;
+  lang?: "fr";
+  /** the path of the same guide in the other language */
+  twin?: string;
 };
 
 const claudeCode = ASSISTANTS.find((a) => a.id === "claude-code")!;
@@ -141,6 +148,7 @@ const MCP_CRM: Guide = {
     { q: "Do I need to write code to use an MCP CRM?", a: "No. In a chat assistant you paste one address in its connectors and sign in. In a coding agent you run one command." },
     { q: "Can an MCP CRM send emails for me?", a: `Some can, if their server offers a send tool. ${PRODUCT_NAME} does not: it remembers, and a message goes out only from your own accounts.` },
   ],
+  near: { guides: ["claude-crm", "mcp-connector-safety"], proof: { href: "/case", title: "Proof: who killed the deal?", line: "A made-up CRM your assistant reads over MCP, with no account. Add one address and question the team." } },
   who: "ines",
   alt: "“What is an MCP CRM?”, beside a painted portrait of Inès in a ring of channel colours.",
   published: "2026-12-07",
@@ -244,6 +252,7 @@ const CLAUDE_CRM: Guide = {
       { name: "Ask about a person", text: "Ask Claude who someone is, or what they said last." },
     ],
   },
+  near: { guides: ["mcp-crm", "claude-shared-memory"], proof: { href: "/case", title: "Proof: who killed the deal?", line: "A made-up CRM your assistant reads over MCP, with no account. Add one address and question the team." } },
   who: "tomas",
   alt: "“How to use Claude as your CRM”, beside a painted portrait of Tomás in a ring of channel colours.",
   published: "2026-12-07",
@@ -253,6 +262,7 @@ const CLAUDE_CRM: Guide = {
 const CHATGPT_MEMORY: Guide = {
   slug: "chatgpt-contacts-memory",
   path: "/chatgpt-contacts-memory",
+  twin: "/fr/chatgpt-claude-memoire-clients",
   title: "How to make ChatGPT remember your contacts",
   description: "ChatGPT’s memory keeps what it learns about you, not a record of everyone you deal with. How to give it a memory for people it reads before answering.",
   name: "ChatGPT memory for contacts",
@@ -293,7 +303,8 @@ const CHATGPT_MEMORY: Guide = {
       id: "connect",
       h: "Connect a memory for people",
       accent: "in four steps",
-      p: [`${PRODUCT_NAME} connects to ChatGPT as a custom MCP server, added as a plugin. You do it once on chatgpt.com, and it signs in with OAuth: no key to paste.`],
+      p: [`${PRODUCT_NAME} connects to ChatGPT as a custom MCP server, added as a plugin. You do it once on chatgpt.com, and it signs in with OAuth: no key to paste.`, CHATGPT_PLANS],
+      more: CHATGPT_PLANS_SOURCES,
       list: {
         kind: "steps",
         items: [
@@ -341,6 +352,7 @@ const CHATGPT_MEMORY: Guide = {
       { name: "Feed it", text: "Connect your mail, your calendar or a webhook, or import a CSV." },
     ],
   },
+  near: { guides: ["claude-crm", "claude-shared-memory"], proof: { href: "/case", title: "Proof: who killed the deal?", line: "A made-up CRM your assistant reads over MCP, with no account. Add one address and question the team." } },
   who: "nilo",
   alt: "“How to make ChatGPT remember the people you work with”, beside a painted portrait of Nilo in a ring of channel colours.",
   published: "2026-12-07",
@@ -419,6 +431,7 @@ const CONNECTOR_SAFETY: Guide = {
     { q: "I pressed Allow by mistake. What now?", a: "Open the tool's settings, find the connected apps and remove the one you do not know. Then look at what changed since, and tell the people who run the tool." },
     { q: "Is a connector on my own computer safer?", a: "Nothing goes through somebody else's site, but the program runs with your rights. Install only what you can name the maker of, and prefer one whose code you can read." },
   ],
+  near: { guides: ["mcp-crm", "claude-crm"], proof: { href: "/privacy", title: "Proof: what is held, and where", line: "What the hosted CRM keeps about you and your contacts, who reads it, and how to remove it." } },
   who: "lena",
   alt: "“Is it safe to press Allow on an MCP connector?”, beside a painted portrait of Lena in a ring of channel colours.",
   published: "2026-12-24",
@@ -503,7 +516,8 @@ const SHARED_MEMORY: Guide = {
       id: "setup",
       h: "Set it up",
       accent: "in four steps",
-      p: ["One person makes the workspace, the others join it by a link. Claude and ChatGPT can be mixed: the address is the same."],
+      p: ["One person makes the workspace, the others join it by a link. Claude and ChatGPT can be mixed: the address is the same.", CHATGPT_PLANS],
+      more: CHATGPT_PLANS_SOURCES,
       list: {
         kind: "steps",
         items: [
@@ -549,6 +563,7 @@ const SHARED_MEMORY: Guide = {
       { name: "Note and ask", text: "One of you notes what was said, the other asks about the person." },
     ],
   },
+  near: { guides: ["chatgpt-contacts-memory", "mcp-connector-safety"], proof: { href: "/docs#self-host", title: "Proof: run it yourself", line: "The commands that start the same CRM on your own machine, so you can try the shared record." } },
   who: "lena",
   alt: "“Can your team share one memory in Claude or ChatGPT?”, beside a painted portrait of Lena in a ring of channel colours.",
   published: "2026-12-24",
@@ -565,7 +580,9 @@ export const guideSitePage = (g: Guide): SitePage => ({
   name: g.name,
   published: g.published,
   updated: g.updated,
-  card: { pill: g.pill, lines: [/[.?]$/.test(g.h1) ? g.h1 : `${g.h1}.`], accent: "Just ask your AI.", alt: g.alt, who: g.who },
+  lang: g.lang,
+  twin: g.twin,
+  card: { pill: g.pill, lines: [/[.?]$/.test(g.h1) ? g.h1 : `${g.h1}.`], accent: g.lang ? "Demande à ton IA." : "Just ask your AI.", alt: g.alt, who: g.who },
   changeFrequency: "monthly",
   priority: 0.7,
 });
@@ -586,6 +603,7 @@ export function guideText(g: Guide, site: string): string {
       `### ${s.h} ${s.accent ?? ""}`.trimEnd(),
       "",
       ...s.p.flatMap((x) => [x, ""]).slice(0, -1),
+      ...(s.paste ? ["", `${s.paste.label}: ${s.paste.text}`] : []),
       ...(s.chat ? ["", `> You: ${s.chat.ask}`, `> Assistant: ${s.chat.answer}`] : []),
       ...(s.table ? ["", `| ${s.table.head.join(" | ")} |`, `|${" --- |".repeat(s.table.head.length)}`, ...s.table.rows.map((r) => `| ${r.join(" | ")} |`)] : []),
       ...(s.list ? ["", ...s.list.items.map((x, i) => `${s.list!.kind === "steps" ? `${i + 1}.` : "-"} ${x.h ? `${x.h}: ` : ""}${x.p}`)] : []),

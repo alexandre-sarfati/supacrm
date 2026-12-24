@@ -40,7 +40,7 @@ const ROWS = 200;
 const EVENTS_MAX = 50;
 const BODY_MAX = 20_000;
 /** The workspace's secret every door's key is made from. */
-const SECRET = "CHANNELS_SECRET";
+export const DOORS_SECRET = "CHANNELS_SECRET";
 
 /** A door's own key: the workspace's secret and the door's name, so one tool's address opens no other door. */
 export const doorKey = (secret: string, name: string) => `ck_${createHmac("sha256", secret).update(name).digest("base64url").slice(0, 32)}`;
@@ -49,10 +49,10 @@ const channelsPage = () => `${publicOrigins()[0] ?? ""}/channels`;
 
 /** The workspace's secret; made on first need when `make`. */
 export async function doorsSecret(d: Db, workspace: string, make: boolean): Promise<string | null> {
-  const held = (await secrets(d, workspace))[SECRET];
+  const held = (await secrets(d, workspace))[DOORS_SECRET];
   if (held || !make) return held ?? null;
-  await keepSecret(d, workspace, SECRET, randomBytes(32).toString("base64url"));
-  return (await secrets(d, workspace))[SECRET]!;
+  await keepSecret(d, workspace, DOORS_SECRET, randomBytes(32).toString("base64url"));
+  return (await secrets(d, workspace))[DOORS_SECRET]!;
 }
 /** Where a workspace keeps the secret a tool itself asks to be answered with (a handshake's), per door. */
 export const vendorSecretName = (door: string) => `CHANNEL_${door.toUpperCase().replace(/-/g, "_")}_VENDOR`;

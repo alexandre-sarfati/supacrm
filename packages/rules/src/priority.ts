@@ -111,6 +111,23 @@ function handRaise(book: Rulebook, f: PersonFacts, r: Read, lead: Signal, now: D
 /** An answer keeps a cold conversation open this long (the short list's own window, `focusOf`). */
 const ANSWER_OPEN_DAYS = 30;
 
+/**
+ * When they wrote and nothing of ours came after it: their last message (a signal in their own words, but a booking;
+ * a line saying they replied), when no line after it is an answer. Said of somebody past the windows above, who is not
+ * put back on the short list by it.
+ */
+function unansweredSince(book: Rulebook, f: PersonFacts): Date | null {
+  const words = [
+    f.signals.find((s) => signalDef(book, s.kind).spoke === true && s.kind !== "call_booked")?.at,
+    f.wroteAt,
+    f.touches.find((t) => t.outcome === "replied")?.at,
+  ].filter((d) => d !== undefined);
+  if (!words.length) return null;
+  const last = new Date(Math.max(...words.map((d) => d.getTime())));
+  const answered = (f.helpedAt && f.helpedAt >= last) || f.touches.some((t) => t.outcome !== "planned" && t.outcome !== "replied" && t.outcome !== "skipped" && t.at >= last) || f.signals.some((s) => signalDef(book, s.kind).role === "reached_out" && s.at >= last);
+  return answered ? null : last;
+}
+
 /** The first rule that matches decides. Money first, then hand-raises, then states, then the backlog. */
 function decide(book: Rulebook, f: PersonFacts, r: Read, now: Date): Call {
   const roleOf = (s: Signal) => signalDef(book, s.kind).role;
@@ -150,6 +167,8 @@ function decide(book: Rulebook, f: PersonFacts, r: Read, now: Date): Call {
       return none("P3", `${heard.outcome === "replied" ? "They answered" : heard.outcome === "talked" ? "Talked" : "A call was booked"} on ${day(heard.at)}`);
     }
     if (said) return none("P3", signalLine(book, f, said, r.stage, now));
+    const waiting = unansweredSince(book, f);
+    if (waiting) return none("parked", `They wrote on ${day(waiting)}${waiting.getUTCFullYear() === now.getUTCFullYear() ? "" : ` ${waiting.getUTCFullYear()}`}, unanswered`);
     return none("parked", r.fit === "C" ? `Cold, fit C (${r.fitWhy[0]}), no signal` : "Cold, no signal yet");
   }
 

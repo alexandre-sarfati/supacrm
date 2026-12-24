@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { Duplex } from "node:stream";
 import pg from "pg";
 import type { PoolClient } from "pg";
 import { fence } from "@gtmsync/rules/fence";
@@ -160,6 +161,8 @@ const COMPLETE = raw("CASE WHEN data->>'complete' ~ '^[0-9]+([.][0-9]+)?$' THEN 
 /** What a row holds for the fact `f.key` of a filter. */
 const HELD = raw("coalesce(CASE f.key WHEN 'persona' THEN nullif(persona,'unknown') WHEN 'country' THEN country ELSE data->>f.key END,'')");
 
+/** What one SELECT of an assistant's may bring back from the database, in bytes. */
+const SQL_BYTES = 4e6;
 export class Store {
   private client: PoolClient | undefined;
   readonly db: Db;
@@ -208,11 +211,6 @@ export class Store {
         UNION ALL SELECT actor, at, seq FROM fact WHERE workspace_id=${this.workspace} AND person=${person}
         UNION ALL SELECT actor, logged_at, seq FROM contact WHERE workspace_id=${this.workspace} AND person=${person}
       ) w WHERE actor = ANY(${members}::text[]) ORDER BY written, seq LIMIT 1`)[0]?.actor ?? null;
-  }
-
-  /** Every mark ever set or taken back on one person, the oldest first: the channels it left standing, and who said so. */
-  async marks(person: string): Promise<{ channels: string[]; actor: string }[]> {
-    return this.q`SELECT string_to_array(coalesce(value,''), ' ') AS channels, actor FROM fact WHERE workspace_id=${this.workspace} AND person=${person} AND field=${PERSONAL_FIELD} ORDER BY seq`;
   }
 
   /** One statement, its values bound in order. Every caller is in this file and names `this.workspace`. */
@@ -340,8 +338,8 @@ export class Store {
       const other = (await this.q<{ person: string }>`SELECT person FROM record WHERE workspace_id=${w} AND phone=${phone} AND person<>${person} ORDER BY kind='account' DESC, first_seen_at, seq LIMIT 1`)[0]?.person;
       let keep = person;
       if (other && !((await account(person)) && (await account(other)))) {
-        keep = (await account(other)) ? other : person;
-        await this.join(keep, keep === person ? other : person, "both hold the same phone number", new Date().toISOString());
+        const stays = (await account(other)) ? other : person;
+        if (await this.join(stays, stays === person ? other : person, "both hold the same phone number", new Date().toISOString())) keep = stays;
       }
       await this.q`UPDATE record SET phone=${phone} WHERE workspace_id=${w} AND person=${keep} AND phone IS NULL`;
       return keep;
@@ -354,8 +352,14 @@ export class Store {
    */
   static joiner: ((store: Store, into: string, from: string, because: string, now: Date) => Promise<unknown>) | null = null;
 
-  private async join(into: string, from: string, because: string, nowIso: string) {
+  private async join(into: string, from: string, because: string, nowIso: string): Promise<boolean> {
+    // Two rows a member said are two people (`APART_FIELD`) stay two, whatever a source shows them to share. A key
+    // named there may since have moved into another row, which carries the mark with it: keys are read through `alias`.
+    const apart = (await Promise.all([this.newestFacts(into, raw("")), this.newestFacts(from, raw(""))])).map((facts) => facts.find((f) => f.field === APART_FIELD)?.value?.split(" ").filter(Boolean) ?? []);
+    for (const [keys, other] of [[apart[0]!, from], [apart[1]!, into]] as const)
+      if (keys.includes(other) || (keys.length && (await this.q`SELECT 1 FROM alias WHERE workspace_id=${this.workspace} AND alias = ANY(${keys}::text[]) AND person=${other} LIMIT 1`).length)) return false;
     await (Store.joiner ? Store.joiner(this, into, from, because, new Date(nowIso)) : this.mergePeople(from, into));
+    return true;
   }
 
   private async addAlias(alias: string, person: string) {
@@ -373,8 +377,9 @@ export class Store {
    * Everything of `from` becomes `into`'s: two records turned out to be one human. The old key stays an alias, and so
    * does every key that answered to it. A checkpoint both hold is one row.
    *
-   * Where both say something of one fact, `into`'s stands (a photo beats `none`); the two lists (`PERSONAL_FIELD`,
-   * `APART_FIELD`) are added up, so no mark of either side is lifted by a merge.
+   * Where both say something of one fact, `into`'s stands (a photo beats `none`). The `APART_FIELD` lists are added
+   * up, and so are the two personal marks of one member, written again under that member's own name: a merge lifts no
+   * mark and gives nobody another's.
    */
   private async mergePeople(from: string, into: string) {
     if (from === into) return;
@@ -386,13 +391,14 @@ export class Store {
     await this.q`DELETE FROM person WHERE workspace_id=${w} AND id=${from}`;
     // The newest row of a field is the one read: what stands is written again when the move left another on top.
     for (const other of theirs) {
-      const own = mine.find((f) => f.field === other.field);
+      const own = mine.find((f) => f.field === other.field && (f.field !== PERSONAL_FIELD || f.actor === other.actor));
       if (!own) continue;
       const newest = own.seq > other.seq ? own : other;
       let stands = own.field === "avatar" && own.value === "none" ? other : own;
       if (own.field === PERSONAL_FIELD || own.field === APART_FIELD) {
         const words = [...new Set(`${own.value ?? ""} ${other.value ?? ""}`.split(" ").filter(Boolean))];
         stands = { ...newest, value: own.field === PERSONAL_FIELD && words.includes(PERSONAL_ALL) ? PERSONAL_ALL : words.join(" ") };
+        if (own.field === PERSONAL_FIELD) stands.at = new Date().toISOString();
       }
       if (stands.value !== newest.value) await this.appendFact({ ...stands, person: into });
     }
@@ -468,8 +474,7 @@ export class Store {
     // An account's person is the one that stays: a lead who signs up becomes that account's person.
     if (held && known && known !== held.person) {
       const keep = r.kind === "account" ? held.person : known;
-      await this.join(keep, keep === known ? held.person : known, "both hold the same email, LinkedIn address or phone number", nowIso);
-      person = keep;
+      if (await this.join(keep, keep === known ? held.person : known, "both hold the same email, LinkedIn address or phone number", nowIso)) person = keep;
     }
     await this.q`INSERT INTO record(workspace_id,source,source_id,person,kind,email,linkedin,phone,account_ref,data,hash,first_seen_at,updated_at,read_at)
       VALUES(${w},${r.source},${r.sourceId},${person},${r.kind},${r.email},${r.linkedin},${r.phone},${r.accountRef},${JSON.stringify(r.data)},${r.hash ?? null},${r.firstSeenAt ?? nowIso},${r.updatedAt ?? nowIso},${nowIso})
@@ -618,6 +623,12 @@ export class Store {
       ORDER BY at DESC, seq DESC`;
   }
 
+  /** Per person, the newest signal of these kinds older than a day: what `signals` leaves out and a reason may still say. */
+  async lastBefore(iso: string, kinds: string[]): Promise<Map<string, string>> {
+    const rows = await this.q<{ person: string; at: string }>`SELECT person, max(at) AS at FROM signal s WHERE workspace_id=${this.workspace} AND kind = ANY(${kinds}::text[]) AND at<${iso} ${this.open("signal", "s")} GROUP BY person`;
+    return new Map(rows.map((r) => [r.person, r.at]));
+  }
+
   /** How many signals of one person are older than a day, and the first of them: what a list of the recent ones leaves out. */
   async signalsBefore(iso: string, person: string): Promise<{ n: number; first: string | null }> {
     return (await this.q<{ n: number; first: string | null }>`SELECT count(*)::int AS n, min(at) AS first FROM signal s WHERE workspace_id=${this.workspace} AND person=${person} AND at<${iso} ${this.open("signal", "s")}`)[0]!;
@@ -711,12 +722,12 @@ export class Store {
     await this.q`INSERT INTO fact(workspace_id,person,field,value,source,actor,by,at) VALUES(${this.workspace},${f.person},${f.field},${f.value},${f.source},${f.actor},${f.by},${f.at})`;
   }
 
-  /** The newest value written for each field of each person. */
+  /** The newest value written for each field of each person; of a personal mark, the newest of each member who holds one. */
   async facts(person?: string): Promise<FactRow[]> {
     return this.newestFacts(person, this.open("fact", "f"));
   }
   private newestFacts(person: string | undefined, open: Sql | Raw): Promise<FactRow[]> {
-    return this.q<FactRow>`SELECT seq, person, field, value, source, actor, by, at FROM fact f WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM fact x WHERE x.workspace_id=f.workspace_id AND x.person=f.person AND x.field=f.field)
+    return this.q<FactRow>`SELECT seq, person, field, value, source, actor, by, at FROM fact f WHERE workspace_id=${this.workspace} AND seq=(SELECT max(seq) FROM fact x WHERE x.workspace_id=f.workspace_id AND x.person=f.person AND x.field=f.field AND (f.field<>${PERSONAL_FIELD} OR x.actor=f.actor))
       AND (${person ?? null}::text IS NULL OR person=${person ?? null}) ${open}
       ORDER BY seq`;
   }
@@ -1139,8 +1150,9 @@ export class Store {
   /**
    * One SELECT of the assistant's, as the role that only reads, on its own connection: the database shows it the
    * book tables and, of them, this workspace's rows alone (`schema.ts`, "The SQL door"). It runs as a cursor, so
-   * it is one SELECT or nothing, and only `limit` rows are ever read. A cell read from outside text (or computed, so
-   * its origin is unknown) comes back fenced.
+   * it is one SELECT or nothing, and only `limit` rows are ever read. Rows alone bound nothing (one cell can be a
+   * gigabyte), so the bytes are counted as they arrive and past `SQL_BYTES` the connection is dropped, before the
+   * answer is ever held. A cell read from outside text (or computed, so its origin is unknown) comes back fenced.
    */
   async query(sql: string, limit: number): Promise<{ columns: string[]; rows: Record<string, unknown>[]; truncated: boolean }> {
     if (!/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(select|with|values|table|\()/i.test(sql)) throw new Error("only a SELECT reads the book: this statement is not one");
@@ -1148,8 +1160,17 @@ export class Store {
     const door = await reader(this.db);
     const origin = (await this.catalogue()).origins;
     const c = await door.pool.connect();
+    const { stream } = (c as unknown as { connection: { stream: Duplex } }).connection;
+    let read = 0;
+    const count = (chunk: Buffer) => {
+      if ((read += chunk.length) <= SQL_BYTES || stream.destroyed) return;
+      // The client says so as an event too, which would end the process unheard. It is discarded below.
+      c.on("error", () => {});
+      stream.destroy();
+    };
     try {
       await c.query("BEGIN READ ONLY");
+      stream.on("data", count);
       await c.query("SELECT set_config('book.scope', $1, true), set_config('book.viewer', $2, true)", [door.sign(this.workspace), this.viewer ? door.signViewer(this.workspace, this.viewer) : ""]);
       await c.query("SAVEPOINT asked");
       // The extended protocol takes one statement: a second one after a `;` is refused by the server.
@@ -1162,7 +1183,11 @@ export class Store {
       const fenced = origins.map((o) => o === undefined || UNTRUSTED.includes(o));
       const rows = (res.rows as unknown[][]).slice(0, limit).map((row) => Object.fromEntries(shown.map((i) => [res.fields[i]!.name, typeof row[i] === "string" && fenced[i] ? fence(row[i] as string) : row[i]])));
       return { columns, rows, truncated: res.rows.length > limit };
+    } catch (err) {
+      if (read > SQL_BYTES) throw new Error(`the answer is over ${SQL_BYTES / 1e6} MB: select fewer or shorter columns (\`left(text, 500)\`), or add a LIMIT`);
+      throw err;
     } finally {
+      stream.off("data", count);
       // The reader's connections are shared by every workspace: nothing a statement took for the session (an advisory
       // lock outlives a rollback) is left on one. Released in the same transaction, so on the same server connection
       // behind a pooler; a connection that cannot answer is closed, which releases them too.

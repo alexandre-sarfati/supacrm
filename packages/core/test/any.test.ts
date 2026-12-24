@@ -9,6 +9,7 @@ import { eventsOf, mapEvent, mappingOf, read } from "../src/connectors/any.ts";
 import { followPreset, PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
 import { EARLIER } from "../src/connectors/presets/earlier.ts";
 import { handle } from "../src/http/app.ts";
+import { became } from "./became.ts";
 import { channelsScreen } from "../src/http/channels.ts";
 import { sessionCookie } from "../src/http/session.ts";
 import { askPerson } from "../src/book/ask.ts";
@@ -38,7 +39,7 @@ async function book() {
   const post = async (channel: string, body: unknown, init: { key?: string; headers?: Record<string, string> } = {}) => {
     const key = init.key ?? doorKey((await doorsSecret(d, id, true))!, channel);
     // A string is sent as the raw body: a deeply nested one cannot go through JSON.stringify on a small stack.
-    return handle(new Request(`https://book.example.com/in/${slug}/any/${channel}${init.headers ? "" : `?key=${key}`}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: typeof body === "string" ? body : JSON.stringify(body) }), d);
+    return became(store, channel, await handle(new Request(`https://book.example.com/in/${slug}/any/${channel}${init.headers ? "" : `?key=${key}`}`, { method: "POST", headers: { "content-type": "application/json", ...init.headers }, body: typeof body === "string" ? body : JSON.stringify(body) }), d));
   };
   const lines = async () => (await store.touches(maya)).filter((t) => t.outcome !== "planned");
   return { d, id, slug, cfg, store, maya, post, lines };

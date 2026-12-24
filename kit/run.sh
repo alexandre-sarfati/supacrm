@@ -22,7 +22,10 @@
 # only (his cards, his questions, the read-only lines), which his assistant reads to him in chat: no other file asks him anything.
 # A run is bounded by its length and by the people it prepares, never by what the model costs.
 set -u
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+# launchd and cron start with a bare PATH: the usual places are added. In front on macOS; on Linux behind, so that the
+# caller's node stands before an old one of the system's.
+USUAL="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+if [ "$(uname)" = Darwin ]; then export PATH="$USUAL:$PATH"; else export PATH="$PATH:$USUAL"; fi
 KIT="$(cd "$(dirname "$0")" && pwd)"
 # Every name (the product's, its server and two tools, the state folder, the launchd label, the timezone, the title)
 # comes from names.cjs: environment first (KIT_SERVER, KIT_ASK, KIT_LOG, KIT_STATE, KIT_TZ), else the product's name
@@ -171,6 +174,24 @@ collect_on() {
   launchctl bootstrap "$DOMAIN" "$CPLIST" && echo "on: collect.cjs every 5 minutes ($CPLIST); log: $STATE/logs/collect.log"
 }
 
+# No launchd outside macOS: the two jobs are lines of your own crontab, which the kit never edits.
+if [ "$(uname)" != Darwin ]; then
+  quoted() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
+  env_of_cron="PATH=$(quoted "$(dirname "$(command -v node)"):/usr/bin:/bin")"
+  for v in $KEPT; do env_of_cron="$env_of_cron $v=$(quoted "${!v}")"; done
+  hourly="0 * * * * $env_of_cron /bin/bash $(quoted "$KIT/run.sh") tick >> $(quoted "$STATE/logs/cron.log") 2>&1"
+  collect="*/5 * * * * $env_of_cron node $(quoted "$KIT/collect.cjs") >> $(quoted "$STATE/logs/collect.log") 2>&1"
+  case "${1:-status}" in
+    install|enable|collect-on)
+      echo "No launchd on this system, and your crontab is not edited for you. Add with: crontab -e"
+      [ "${1:-}" = collect-on ] || echo "$hourly"
+      echo "$collect"; exit 0 ;;
+    disable|collect-off) echo "No launchd on this system: take the kit's lines out with: crontab -e"; exit 0 ;;
+  esac
+fi
+# A job is on: loaded in launchd, or, where there is none, named by a line of the crontab.
+job_on() { if [ "$(uname)" = Darwin ]; then launchctl print "$DOMAIN/$1" >/dev/null 2>&1; else crontab -l 2>/dev/null | grep -v '^#' | grep -qF "$KIT/$2"; fi; }
+
 case "${1:-status}" in
   dry)  run dry "${2:-}" ;;
   live) run live "${2:-}" ;;
@@ -189,8 +210,8 @@ case "${1:-status}" in
            launchctl bootout "$DOMAIN/$CLABEL" 2>/dev/null; launchctl disable "$DOMAIN/$CLABEL"; echo "collector: off" ;;
   collect-on)  collect_on ;;
   collect-off) launchctl bootout "$DOMAIN/$CLABEL" 2>/dev/null; rm -f "$CPLIST"; echo "off" ;;
-  status)  if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then echo "schedule: on"; else echo "schedule: off"; fi
-           if launchctl print "$DOMAIN/$CLABEL" >/dev/null 2>&1; then echo "collector: on, every 5 minutes"; else echo "collector: off (run.sh collect-on)"; fi
+  status)  if job_on "$LABEL" run.sh; then echo "schedule: on"; else echo "schedule: off"; fi
+           if job_on "$CLABEL" collect.cjs; then echo "collector: on, every 5 minutes"; else echo "collector: off (run.sh collect-on)"; fi
            [ -f "$STATE/history/collect-last.json" ] && node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`collector, last pass: ${l.at} (${Math.round((Date.now() - Date.parse(l.at)) / 60000)} min ago), ${l.lines.written} line(s) written, ${l.strangers.new} new stranger(s)${l.notRead ? `; not read: ${l.notRead.join("; ")}` : ""}`)' "$STATE/history/collect-last.json"
            echo "today: $(grep -c "\"day\": \"$(today)\"" "$STATE/runs.jsonl" 2>/dev/null || true) runs"
            [ -e "$STATE/STOP" ] && echo "STOP file present"

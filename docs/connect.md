@@ -8,6 +8,9 @@ The exact steps for Claude, ChatGPT, Claude Code, Codex, Cursor, VS Code and Win
 [supacrm.ai/docs](https://supacrm.ai/docs), kept current in one place (`apps/site/lib/install.ts`). Or paste
 `set up supacrm - https://supacrm.ai/llms.txt` in a new chat and your assistant does it.
 
+Which ChatGPT plans can add it: OpenAI’s help page says Business, Enterprise and Edu only; its pricing page shows “Developer mode (beta)” on Plus and Pro, not on Free or Go (both read on 24 December 2026). We have not tried it on a Plus account.
+Sources: [OpenAI help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [ChatGPT plans](https://chatgpt.com/pricing/).
+
 Two clients the docs do not list. Claude Desktop by its config file (it starts servers as commands, so the address
 goes through `mcp-remote`):
 

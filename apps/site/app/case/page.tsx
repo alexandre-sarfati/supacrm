@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./case.css";
 import { Play } from "./play";
 import { SeoPage } from "@/components/landing/seo-page";
+import { PlansNote } from "@/components/pages/plans-note";
 import { CodeBlock } from "@/components/pages/code-block";
 import { Head } from "@/components/pages/parts";
 import { Container } from "@/components/primitives/layout";
@@ -24,6 +25,7 @@ export default function Page() {
         <div className="grid gap-4">
           <p className="pg-body">Or <a href="#play" className="pg-a">play on this page</a>, with nothing to connect.</p>
           <CodeBlock label="Claude or ChatGPT: add a custom connector with this address" code={CASE_URL} />
+          <PlansNote className="pg-body" />
           <CodeBlock label="Claude Code, in a terminal" code={`claude mcp add --transport http norrgate ${CASE_URL}`} />
           <CodeBlock label="Then say" code="Start the Norrgate case." />
         </div>

@@ -20,6 +20,9 @@ function Way({ name, how, children }: { name: string; how: React.ReactNode; chil
   );
 }
 
+// Word for word apps/site/lib/install.ts `CHATGPT_PLANS` (the site's test holds them equal).
+const CHATGPT_PLANS = "Which ChatGPT plans can add it: OpenAI’s help page says Business, Enterprise and Edu only; its pricing page shows “Developer mode (beta)” on Plus and Pro, not on Free or Go (both read on 24 December 2026). We have not tried it on a Plus account.";
+
 /**
  * CONNECT YOUR ASSISTANT, the one block that says it, on the welcome and in Settings: the line to paste, then folded,
  * the address and each assistant's own way to add it by hand.
@@ -41,7 +44,7 @@ export function Connect({ line, mcp }: { /** The setup line (`lib/setup.ts`). */
           <CopyLine text={mcp} label="The address" />
         </div>
         <Way name="Claude" how={<>At <a className="link" href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Customize, Connectors</a>, press Add, then Add custom connector. Paste the address, press Add, then Connect and Allow.</>} />
-        <Way name="ChatGPT" how="At chatgpt.com/plugins, press +, then Add custom MCP server. Paste the address, pick OAuth, tick the warning, press Create, then sign in." />
+        <Way name="ChatGPT" how={<>At chatgpt.com/plugins, press +, then Add custom MCP server. Paste the address, pick OAuth, tick the warning, press Create, then sign in. {CHATGPT_PLANS} Sources: <a className="link" href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" target="_blank" rel="noreferrer">OpenAI help</a>, <a className="link" href="https://chatgpt.com/pricing/" target="_blank" rel="noreferrer">ChatGPT plans</a>.</>} />
         <Way name="Claude Code" how="Run it in a terminal, then type /mcp in Claude Code and pick Authenticate.">
           <CopyLine text={`claude mcp add --transport http ${server} ${mcp}`} label="The Claude Code command" />
         </Way>

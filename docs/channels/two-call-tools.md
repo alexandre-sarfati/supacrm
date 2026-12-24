@@ -59,11 +59,11 @@ curl -s "$AICALLER" -H 'content-type: application/json' -d '{
 }'; echo
 ```
 
-The real answers (the person's id is different on your copy):
+The answers. A sender is told only that its event arrived, never about whom; the Channels page says what became of each:
 
 ```json
-{"ok":true,"events":[{"externalId":"7001","status":"landed","person":"p_693c23562d4b"}]}
-{"ok":true,"events":[{"externalId":"ai-001","status":"landed","person":"p_693c23562d4b"}]}
+{"ok":true,"events":[{"externalId":"7001","status":"received"}]}
+{"ok":true,"events":[{"externalId":"ai-001","status":"received"}]}
 ```
 
 ## 4. Read Chloé back

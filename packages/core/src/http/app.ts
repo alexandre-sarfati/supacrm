@@ -5,7 +5,7 @@
  *   POST /mcp                       the two tools (Streamable HTTP, stateless): a member's personal key or an OAuth token
  *   /.well-known/oauth-*, /oauth/*  how an assistant signs a member in by itself (`oauth.ts`)
  *   GET /view/board, /view/support, /view/people(.csv), /view/lists(.csv), /view/activity, /view/person     the view models: a member, or a workspace's read key
- *   GET /, /open                    to the board (`/pipeline`, a Next page that draws `screen`); `/open?token=` makes a key the session first
+ *   GET /, /open                    to the board (`/pipeline`, a Next page that draws `screen`); `/open?token=` makes a read key the session first
  *   /login, /login/*, POST /sign-out   a browser's session: Continue with Google, or a key typed once (`login.ts`)
  *   GET /health                     up or down (503): the database, its schema against this code, Redis, the mail's settings (`watch.ts`); with a key, the workspace's whole health document
  *   GET /static/<workspace>/<path>  a workspace's own small images (the members' photos; a person's, under a name nobody can guess), public
@@ -23,7 +23,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { asset, db, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
+import { asset, db, grantStands, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
 import type { Caller, Db, RecordRow, Workspace } from "@gtmsync/db";
 import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
@@ -70,7 +70,7 @@ import { challenge, CORS, json, oauth, originOf, resourceOf } from "./oauth.ts";
 import { allowed, lastGood, redis, touched } from "./redis.ts";
 import { DOOR_CALLS, ipOf, loginAt, login, localPath } from "./login.ts";
 import { BLIND, esc, shell } from "./pages.ts";
-import { cookiesOver, embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
+import { askedOrigin, cookiesOver, embedCookie, sessionCookie, sessionOf, sessionOfCookie } from "./session.ts";
 import { approve } from "./approve.ts";
 import { measure, mcpClientOf } from "./measure.ts";
 
@@ -108,6 +108,8 @@ async function callerOf(d: Db, req: Request): Promise<Caller | null> {
 export async function ctxOf(d: Db, who: Caller): Promise<Ctx | null> {
   const w = await workspace(d, who.workspace);
   if (!w || (who.member && !w.members.some((m) => m.key === who.member))) return null;
+  // A session is a cookie nothing stores: one made from a key or an app's grant ends when that is taken back.
+  if (who.from && !(await grantStands(d, w.id, who.from))) return null;
   let env: Promise<Record<string, string>> | undefined;
   return { d, who, w, slug: w.slug, store: new Store(d, w.id, who.member ?? null), cfg: configOf(w), env: () => (env ??= secrets(d, w.id)) };
 }
@@ -168,7 +170,7 @@ const readActivity = (c: Ctx, q: ActivityQuery, now: Date) => lastGood(c.store.w
 /**
  * What a tab of the product's own shows (the Next pages `/pipeline`, `/people` and `/support` draw it), for the browser whose
  * cookie this is: the board, the list of everyone or the support list, the open person (`?p=`), and the member looking. A visitor without
- * a session is sent to sign in; a key in the address (`?token=`) goes through `/open`, which makes it the session.
+ * a session is sent to sign in; a key in the address (`?token=`) goes through `/open` (a read key only becomes the session).
  */
 type Screen =
   | { redirect: string }
@@ -328,6 +330,29 @@ function nestsPast(body: unknown, max: number): boolean {
   return false;
 }
 
+/** A session opened from a link: the address it leads to, and the cookie, neither cached nor sent on as a referrer. */
+const opening = (location: string, cookie?: string) => new Response(null, { status: 303, headers: { location, ...(cookie ? { "set-cookie": cookie } : {}), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+
+/**
+ * A LINK NEVER SWAPS A SESSION BY ITSELF: anybody can make one to their own workspace and send it. Already signed in
+ * to the same workspace, the session stays and the page opens; to another one, the person is asked, and `again` is what
+ * their press sends back to `POST /open` (a ticket is spent once read, so it gets a new one).
+ */
+async function byLink(d: Db, req: Request, reader: Caller, next: string, cookie: () => string, again: () => [string, string] | Promise<[string, string]>): Promise<Response> {
+  const here = sessionOf(req);
+  if (!here || !(await ctxOf(d, here))) return opening(next, cookie());
+  if (here.workspace === reader.workspace) return opening(next);
+  const [name, value] = await again();
+  const theirs = (await ctxOf(d, reader))?.w.name ?? "another workspace";
+  return shell(
+    "Open this link?",
+    `<h1>You\u2019re already <em>signed in.</em></h1><p>This link opens ${esc(theirs)}, to read only. Nothing changes unless you say so.</p><form method="post" action="/open"><input type="hidden" name="${name}" value="${esc(value)}"><input type="hidden" name="next" value="${esc(next)}"><p><button>Open ${esc(theirs)}</button></p></form><p><a class="go" href="/today">Stay where I am</a></p>`,
+    200,
+    // `same-origin`, not `no-referrer`: a form posted under that one sends `Origin: null`.
+    { "cache-control": "no-store", "referrer-policy": "same-origin" },
+  );
+}
+
 /**
  * ANY TOOL'S PUSH (`POST /in/<workspace>/any/<channel>`): any JSON (or a form), proved by the door's key, which a tool
  * gives the way it can: in the address (`?key=`), as the bearer, as a basic password, in `X-Channel-Key` or Telegram's
@@ -374,7 +399,9 @@ async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: 
   // A ready mapping's name, never a door the workspace named itself.
   if (first) measure("first_webhook_event", { channel: presetOf(channel) ? channel : "custom" });
   if (taken.some((t) => t.status === "landed")) await touched(w.id);
-  return json({ ok: true, events: taken });
+  // Whoever holds a channel's key learns that their events arrived, never who they are about or whether the book knows
+  // them: that is read in the app, by a member. `unmapped` says the channel has no mapping yet, which tells nothing of anybody.
+  return json({ ok: true, events: taken.map((t) => ({ externalId: t.externalId, status: t.status === "unmapped" ? "unmapped" : "received", ...(t.duplicate ? { duplicate: true } : {}) })) });
 }
 
 /** The source types that push. */
@@ -492,29 +519,42 @@ async function answer(req: Request, d: Db): Promise<Response> {
     if (approved) return approved;
 
     const byHeader = await callerOf(d, req);
-    // A browser has no header: its session cookie, for reading only. A key in the address (`?token=`, a link an
-    // admin gives its team) becomes the session and leaves the address.
+    // A browser has no header: its session cookie, for reading only. A read key in the address (`?token=`, a link an
+    // admin gives its team) becomes the session and leaves the address. A member's key there opens nothing: a link
+    // somebody else made must never sign a person in as a member (`/login` is where a key is typed).
     const inAddress = get && !byHeader ? url.searchParams.get("token") : null;
     if (inAddress) {
       const who = await verifyKey(d, inAddress);
       if (!who) return denied();
       url.searchParams.delete("token");
       const to = path === "/open" ? localPath(url.searchParams.get("next")) : `${url.pathname}${url.search}`;
-      return new Response(null, { status: 303, headers: { location: to, "set-cookie": sessionCookie(who) } });
+      if (who.member) return new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+      return byLink(d, req, who, to, () => sessionCookie(who), () => ["token", inAddress]);
+    }
+    // The person's own press on the page `byLink` shows, from this origin only: no other site's form opens a session.
+    if (path === "/open" && req.method === "POST") {
+      if (req.headers.get("origin") !== askedOrigin(req)) return denied();
+      const form = new URLSearchParams(await req.text());
+      const ticket = form.get("ticket");
+      const reader = ticket ? await redeemOpenTicket(d, ticket, now.getTime()) : await verifyKey(d, form.get("token") ?? "");
+      if (!reader || (!ticket && reader.member)) return denied();
+      return opening(localPath(form.get("next")), sessionCookie(reader, now.getTime()));
     }
     // A SERVER THAT HOLDS A KEY SENDS A BROWSER HERE WITHOUT THE KEY: it asks for a ticket (one minute, one use) and
     // sends the browser to `/open?ticket=…&next=…`. The session it opens only reads, whatever key asked; with
     // `embed=1` it lives in the framing site's own partition (a page of another site showing the app).
     if (path === "/open/ticket" && req.method === "POST") {
       if (!byHeader) return denied();
-      return json({ ticket: await issueOpenTicket(d, byHeader.workspace, now.getTime()), expiresIn: 60 }, 200, { "cache-control": "no-store" });
+      return json({ ticket: await issueOpenTicket(d, byHeader, now.getTime()), expiresIn: 60 }, 200, { "cache-control": "no-store" });
     }
     const ticket = req.method === "GET" && path === "/open" ? url.searchParams.get("ticket") : null;
     if (ticket) {
-      const workspace = await redeemOpenTicket(d, ticket, now.getTime());
-      if (!workspace) return new Response("This link has expired: open it again from where you came.", { status: 410, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-      const cookie = url.searchParams.get("embed") === "1" ? embedCookie(workspace, now.getTime()) : sessionCookie({ workspace, member: null }, now.getTime());
-      return new Response(null, { status: 303, headers: { location: localPath(url.searchParams.get("next")), "set-cookie": cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+      const reader = await redeemOpenTicket(d, ticket, now.getTime());
+      if (!reader) return new Response("This link has expired: open it again from where you came.", { status: 410, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+      const next = localPath(url.searchParams.get("next"));
+      // The framed reader's cookie is its own, partitioned to the site that frames it: it swaps nothing.
+      if (url.searchParams.get("embed") === "1") return opening(next, embedCookie(reader, now.getTime()));
+      return byLink(d, req, reader, next, () => sessionCookie(reader, now.getTime()), async () => ["ticket", await issueOpenTicket(d, reader, now.getTime())]);
     }
     const who = byHeader ?? (get ? sessionOf(req) : null);
     const browser = get && !byHeader && wantsPage(req);

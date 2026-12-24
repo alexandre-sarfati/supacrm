@@ -90,7 +90,20 @@ describe("cal.com and Instantly push", () => {
     await cal(booking("BOOKING_CREATED", guest));
     assert.equal(await store.findPerson("new@guest.fr"), nina, "who books a meeting enters");
     const [n] = (await loadPeople(store, NOW, nina)).facts;
-    assert.deepEqual([n!.identity.name, n!.touches.map((t) => t.externalId)], ["Nina Guest", ["calcom:bk9"]], "by their name, with the meeting once");
+    assert.deepEqual([n!.identity.name, n!.touches.map((t) => t.externalId).sort()], ["Nina Guest", ["calcom:bk9", "calcom:bk9:cancelled"]], "by their name, the meeting once, and the cancellation that overtook it is not lost");
+
+    // Deliveries of one new guest that land together: one person, each booking once.
+    const together = { attendees: [{ email: "twice@guest.fr", name: "Tom Twice" }] };
+    await Promise.all(["bk10", "bk10", "bk10", "bk11"].map((uid) => cal(booking("BOOKING_CREATED", { ...together, uid }))));
+    const tom = (await store.findPerson("twice@guest.fr"))!;
+    const [t] = (await loadPeople(store, NOW, tom)).facts;
+    assert.deepEqual(t!.touches.map((x) => x.externalId).sort(), ["calcom:bk10", "calcom:bk11"]);
+    assert.equal((await store.query("SELECT count(DISTINCT person)::int AS n FROM record WHERE source_id = 'twice@guest.fr'", 1)).rows[0]!.n, 1, "one Tom");
+
+    // Two replies the tool numbered differently are two lines, however alike and even in the same second.
+    await inst({ ...reply, email_id: "em8" });
+    await inst({ ...reply, email_id: "em9" });
+    assert.deepEqual((await store.touches(a1)).map((x) => x.external_id).filter((id) => /em[89]/.test(id ?? "")).sort(), ["instantly:em8", "instantly:em9"]);
   });
 
   // A member the team only follows: nothing is his to do in the book.

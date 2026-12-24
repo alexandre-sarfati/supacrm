@@ -25,7 +25,7 @@ const THREADS = () => path.join(x.STATE, "linkedin-threads.json");
 function settings() {
 	const s = names.local().linkedin ?? {};
 	const key = names.secret("KIT_LINKEDIN_KEY");
-	if (!key || !s.account) throw new Error("linkedin: set linkedin.account in the local file (~/.gtmsync/instance.json) and the key in the Keychain (security add-generic-password -U -s " + names.name + " -a KIT_LINKEDIN_KEY -w)");
+	if (!key || !s.account) throw new Error("linkedin: set linkedin.account in the local file (~/.gtmsync/instance.json) and the key in " + names.keyStore + " (" + names.addKey("KIT_LINKEDIN_KEY") + ")");
 	return { ...s, key };
 }
 

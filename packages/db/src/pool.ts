@@ -91,6 +91,10 @@ export async function migrate(d: Db, steps: readonly string[] = STEPS): Promise<
     // The reader's password follows the door's secret (a role is the cluster's, the secret is this database's).
     const { rows } = await c.query<{ secret: string }>("SELECT secret FROM door");
     await c.query(`ALTER ROLE ${READER} PASSWORD '${sha(`${rows[0]!.secret}:reader`)}'`);
+    // A role made by hand before a restore (docs/self-host.md) lacks the limits the first step set, and a dump carries none.
+    const limits = (await c.query<{ rolconfig: string[] | null }>("SELECT rolconfig FROM pg_roles WHERE rolname = $1", [READER])).rows[0]!.rolconfig ?? [];
+    if (!limits.includes("statement_timeout=5s")) await c.query(`ALTER ROLE ${READER} SET statement_timeout = '5s'`);
+    if (!limits.includes("default_transaction_read_only=on")) await c.query(`ALTER ROLE ${READER} SET default_transaction_read_only = on`);
     return ran;
   } finally {
     await c.query("SELECT pg_advisory_unlock(hashtext('book.migrate'))").catch(() => {});
