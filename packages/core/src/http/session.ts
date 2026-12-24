@@ -7,7 +7,8 @@ import { PRODUCT } from "@gtmsync/rules/product";
 // the short tickets the sign-in pages hand a browser between two steps (`signed`, `opened`).
 const COOKIE = `${PRODUCT.name}_session`;
 const DAYS = 30;
-const mac = (body: string) => createHmac("sha256", `session:${process.env.SECRETS_KEY ?? ""}`).update(body).digest("base64url");
+// `session2`: the name changed on 24 December 2026, which ended every session opened before it (v0.2.6).
+const mac = (body: string) => createHmac("sha256", `session2:${process.env.SECRETS_KEY ?? ""}`).update(body).digest("base64url");
 
 /** `<body>.<mac>`: a JSON value, its expiry (`x`, ms) inside, signed. */
 export function signed(value: Record<string, unknown>, ms: number, now = Date.now()): string {

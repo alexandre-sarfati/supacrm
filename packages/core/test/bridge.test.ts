@@ -103,11 +103,10 @@ describe("the email link", () => {
     assert.ok(sessionIn(used));
     assert.equal((await call(link, { method: "POST" })).status, 410, "a link works once");
     assert.equal((await call(link)).status, 410);
-    // Opened in the browser that asked for it, the link signs in at once: that browser holds it already.
+    // Opened in the browser that asked for it, the link signs in at once: that browser holds its hash.
     const mine = await call("/login/email", { method: "POST", body: new URLSearchParams({ email: mail, next: "/people" }) });
-    const held = mine.headers.getSetCookie().map((c) => c.split(";")[0]!).find((c) => c.startsWith(`${PRODUCT.name}_link=bl_`))!;
+    const held = mine.headers.getSetCookie().map((c) => c.split(";")[0]!).find((c) => c.startsWith(`${PRODUCT.name}_link=`))!;
     const fresh = new RegExp(`${AT}(/login/email/bl_[0-9a-f]{48})`).exec(letters.at(-1)!.text)![1]!;
-    assert.ok(held.endsWith(fresh.split("/").at(-1)!));
     assert.equal((await call(fresh, { cookie: `${PRODUCT.name}_link=bl_${"0".repeat(48)}` })).status, 200, "another link's cookie only asks");
     const direct = await call(fresh, { cookie: held });
     assert.deepEqual([direct.status, direct.headers.get("location")], [303, "/people"]);
@@ -122,6 +121,20 @@ describe("the email link", () => {
     // A made-up or tampered token opens nothing.
     assert.equal((await call(`/login/email/bl_${randomBytes(24).toString("hex")}`, { method: "POST" })).status, 410);
     assert.equal((await call(`${link.slice(0, -1)}${link.endsWith("0") ? "1" : "0"}`, { method: "POST" })).status, 410);
+  });
+
+  it("whoever asks for a link gets nothing back that opens the account: only the letter does", async () => {
+    const { mail, call } = await team();
+    const asked = await call("/login/email", { method: "POST", body: new URLSearchParams({ email: mail }) });
+    const token = /\/login\/email\/(bl_[0-9a-f]{48})/.exec(letters.at(-1)!.text)![1]!;
+    const back = [...asked.headers].map(([k, v]) => `${k}: ${v}`).join("\n") + (await asked.text());
+    assert.ok(!back.includes(token) && !back.includes(token.slice(3)), "the answer carries the link");
+    const cookie = asked.headers.getSetCookie()[0]!.split(";")[0]!;
+    const value = cookie.split("=")[1]!;
+    for (const tried of [value, `bl_${value}`, `bl_${value.slice(0, 48)}`]) {
+      const res = await call(`/login/email/${tried}`, { method: "POST", cookie });
+      assert.ok(res.status >= 400 && !sessionIn(res), `${tried} opens nothing`);
+    }
   });
 
   it("signs in to this site only: a next that a browser reads as another site is the pipeline", async () => {

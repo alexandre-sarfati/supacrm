@@ -65,9 +65,10 @@ const seeOther = (location: string, cookies: string[] = []) => {
   return new Response(null, { status: 303, headers });
 };
 const hidden = (fields: Record<string, string>) => Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("");
-/** The link a browser asked for, kept in that browser for its 15 minutes: opened there, it needs no second press. */
+/** The hash of the link a browser asked for, kept in that browser for its 15 minutes: the link opened there needs no
+ *  second press. Never the link itself: whoever types an address gets this cookie, and only the letter may prove it. */
 const LINK_COOKIE = `${PRODUCT.name}_link`;
-const linkCookie = (token: string) => `${LINK_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/login/email; Max-Age=900`;
+const linkCookie = (token: string) => `${LINK_COOKIE}=${hashKey(token)}; HttpOnly; Secure; SameSite=Lax; Path=/login/email; Max-Age=900`;
 const noLink = `${LINK_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/login/email; Max-Age=0`;
 
 const LOGIN_ERRORS: Record<string, string> = {
@@ -241,9 +242,9 @@ export async function login(d: Db, req: Request, url: URL): Promise<Response | n
     if (!link) return null;
     const held = await loginLink(d, link);
     if (!held) return linkGone();
-    // Opened in the browser that asked for it: that browser holds the link already, so it signs in at once. Anywhere
+    // Opened in the browser that asked for it: that browser holds the link's hash, so it signs in at once. Anywhere
     // else (a mail scanner, another device) a page asks first, and opening it uses nothing.
-    if (cookieOf(req, LINK_COOKIE) === link) {
+    if (cookieOf(req, LINK_COOKIE) === hashKey(link)) {
       const used = await redeemLoginLink(d, link);
       if (!used) return linkGone();
       const res = await asMember(d, used.email, null, localPath(used.next), "email");
