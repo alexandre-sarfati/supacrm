@@ -140,11 +140,17 @@ run() { # $1 = dry | live, $2 = optional person (name, email or key): prepare th
       session=ran
       touch "$log.session-start"
       KIT_SESSION_START="$(date +%s)"
-      omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title --only-mcp "$KIT_SESSION_MCP" \
+      # omp goes on without a hook that fails to load, and the session would run with no guard: prove it refuses first.
+      if node -e 'import(process.argv[1]).then(m => process.exit(m.decide("eval", {}, "live") ? 0 : 1))' "$KIT/guard.ts" 2> "$log.err"; then
+        omp launch ${PROFILE:+--profile "$PROFILE"} --cwd "$STATE" --session-dir "$SESSIONS" --mode json -p --wait-async --no-title --only-mcp "$KIT_SESSION_MCP" \
         --model "$LEAD_MODEL" --hook "$KIT/guard.ts" --max-time "$RUN_TIME" \
         "Unattended run, mode: $mode. Local time ($KIT_TZ): $(TZ="$KIT_TZ" date '+%A %F %H:%M'). First run of the day: $sweep.${KIT_NOTE:+ Note for this run only: $KIT_NOTE} State folder: $STATE. The book's tools: 'ask' is $KIT_ASK and 'log' is $KIT_LOG, on the MCP server $KIT_SERVER.${KIT_CALL_SERVER:+ The call tool: 'prep' is $KIT_CALL_PREP, on the MCP server $KIT_CALL_SERVER; its calls are read from the book.} The instance file (who the founder sells to, his offers and signatures): '$INSTANCE_MD'. Your limits: this session is stopped at $RUN_TIME (omp --max-time), finished or not; five people at most and three questions to the founder at most this run; what is left waits for the next hour. Read '$KIT/SKILL.md' and '$KIT/hourly.md' in full, then do exactly what hourly.md says for this mode, and nothing else. Yours this hour: $judge finding(s) of $STATE/findings.json with fixBy steward (its summary: $log.review); $replied repl(ies), the lines starting REPLIED in $log.plan; the day's sweep: $sweep. Write no report and no file for the founder: a question for him is 'node $KIT/next.cjs --ask', a fact he should know is 'node $KIT/next.cjs --info', a broken setup is 'node $KIT/next.cjs --issue'." \
-        > "$log.jsonl" 2> "$log.err"
-      rc=$?
+        > "$log.jsonl" 2>> "$log.err"
+        rc=$?
+      else
+        rc=2
+        echo "guard.ts does not load: no session without it" >> "$log.err"
+      fi
       session="$(( $(date +%s) - KIT_SESSION_START ))"
       # The sweep's proof is its watermark (sweep.md, section 0): a live sweep that did not write inbound.json is
       # reported (runs.py: the Broken line, an issue) and swept again by the next run.

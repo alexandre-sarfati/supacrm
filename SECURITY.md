@@ -29,6 +29,16 @@ How to update, with a backup first: [Back up, restore, upgrade](docs/self-host.m
 
 Newest first. Dates are the day of the release.
 
+### 24 December 2026, 0.2.8: sign-in from another site, and doors that read too much
+
+- **Who is touched.** Every copy other people can reach; and anybody who runs the hourly kit.
+- **What could happen.** Another site could sign your browser into its own workspace, so that you would fill it. A
+  consent page left open could allow an app for whoever the browser had become. One request to a channel address could
+  hold the server for a minute, and a large upload was read before it was refused. The kit's guard, the hard limit of
+  a run nobody watches, let through commands that could write files or send data out: a message that misled the
+  assistant could have used them. We saw no run that did.
+- **What to do.** Update, and update the kit (`git pull` in its folder).
+
 ### 24 December 2026, 0.2.7: a Docker Compose copy started with a key anybody can read
 
 - **Who is touched.** A copy run with `docker-compose.yml`, with no `SECRETS_KEY` in `.env`, that other people can

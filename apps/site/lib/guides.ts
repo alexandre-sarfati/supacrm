@@ -26,6 +26,8 @@ export type GuideSection = {
   table?: { head: readonly string[]; rows: readonly (readonly string[])[] };
   /** where to read on: another guide, or the page a claim comes from */
   more?: readonly { href: string; label: string }[];
+  /** The forty second video of the first sign-in, under the section. */
+  video?: true;
 };
 
 export type Guide = {
@@ -124,10 +126,10 @@ const MCP_CRM: Guide = {
       list: {
         kind: "checks",
         items: [
-          { p: "\"Who is @harbor.studio?\": the person behind a handle, with every address and profile of theirs." },
+          { p: "\"Who is @harbor.studio?\": the person behind a handle, once a channel or your assistant has tied that handle to them." },
           { p: "\"What did Tomás say last?\": his newest line, on any channel, with its day." },
           { p: "\"Who do we know at Kettle?\": the people on file at that company." },
-          { p: "\"Note that Jon never takes calls\": a line written on Jon, which every later brief carries." },
+          { p: "\"Jon told me on the phone he never takes calls after five\": a dated line on Jon, which later briefs carry." },
         ],
       },
     },
@@ -152,7 +154,7 @@ const MCP_CRM: Guide = {
   who: "ines",
   alt: "“What is an MCP CRM?”, beside a painted portrait of Inès in a ring of channel colours.",
   published: "2026-12-07",
-  updated: "2026-12-07",
+  updated: "2026-12-24",
 };
 
 const CLAUDE_CRM: Guide = {
@@ -198,6 +200,7 @@ const CLAUDE_CRM: Guide = {
         `${PRODUCT_NAME} is this kind. You set it up from Claude itself in four steps.`,
       ],
       more: [{ href: "/claude-shared-memory", label: "Working as a team: what Claude shares between colleagues, and what it does not" }],
+      video: true,
       list: {
         kind: "steps",
         items: [
@@ -222,7 +225,7 @@ const CLAUDE_CRM: Guide = {
         items: [
           { p: "\"Brief me on Aiko before my 3pm.\"" },
           { p: "\"Who is +44 7700 900123?\"" },
-          { p: "\"Note that Piet prefers WhatsApp to email.\"" },
+          { p: "\"Piet told me on a call that he prefers WhatsApp to email.\"" },
           { p: "\"What did we agree with Norte Labs, and who said it?\"" },
         ],
       },
@@ -238,7 +241,7 @@ const CLAUDE_CRM: Guide = {
   ],
   faq: [
     { q: "Can Claude's own memory replace a CRM?", a: "Not for people you work with. Claude's memory and projects keep what you told Claude. A CRM keeps what happened, including the emails and calls Claude never saw." },
-    { q: "Can Claude update the CRM, not just read it?", a: `Yes, when the connector offers a write tool. With ${PRODUCT_NAME}, saying "note that Jon never takes calls" writes one line on Jon that every later brief carries.` },
+    { q: "Can Claude update the CRM, not just read it?", a: `Yes, when the connector offers a write tool. With ${PRODUCT_NAME}, saying "Jon told me on the phone he never takes calls after five" writes one dated line on Jon that later briefs carry. It records what happened, on a channel; it has no free note field apart from that.` },
     { q: "Does Claude see my full emails?", a: `Not through ${PRODUCT_NAME}. It keeps who wrote, when, on which channel and the first words. The full mail stays in your mailbox.` },
     { q: "Can my team share one Claude CRM?", a: `Yes. Invite teammates to the workspace and each of them adds the connector in their own Claude. Everyone reads and writes the same people.` },
     { q: "Does it work in Claude on the phone?", a: "A connector you add to your Claude account is part of the account, so the chats you open on another device can use it too." },
@@ -339,7 +342,7 @@ const CHATGPT_MEMORY: Guide = {
   faq: [
     { q: "Does ChatGPT forget the people when I start a new chat?", a: "No. The people live in the CRM, not in the chat. Any new chat that calls the plugin reads the same rows." },
     { q: "Can I use it in ChatGPT and Claude at once?", a: `Yes. Add the same address in both. ${PRODUCT_NAME} is one record of your people, and every assistant you connect reads and writes the same rows.` },
-    { q: "Can ChatGPT add notes on a person?", a: "Yes. Say \"note that Sam is on leave until the 15th\" and one line is written on Sam, dated, for every later chat." },
+    { q: "Can ChatGPT add notes on a person?", a: "Yes, about what happened. Say \"Sam emailed that he is on leave until the 15th\" and one line is written on Sam, dated, for every later chat." },
     { q: "Does it send messages from ChatGPT?", a: `No. ${PRODUCT_NAME} remembers; it does not write to anyone. A message goes out only from your own accounts, after your yes.` },
     { q: "What does it cost?", a: "Nothing. The hosted app is free for you and your whole team, and the code is open source if you prefer to run it yourself." },
   ],
@@ -497,7 +500,7 @@ const SHARED_MEMORY: Guide = {
       h: "Who wrote",
       accent: "which line",
       p: [
-        "The notes in a person’s brief carry a date and a channel, not the writer’s name. The record keeps it: ask “who noted each line about Lena?” and the assistant can query the record. This is what the query returned after Dana’s note, Sam’s note and Sam’s reminder.",
+        "In a workspace with more than one member, each line of a person’s brief ends with its writer’s first name, such as “(Dana’s line)”. You can also ask “who noted each line about Lena?” and the assistant queries the record. This is what that query returned after Dana’s note, Sam’s note and Sam’s reminder.",
       ],
       table: {
         head: ["Noted by", "Kind of line", "Line"],
@@ -524,7 +527,7 @@ const SHARED_MEMORY: Guide = {
           { h: "Connect your assistant", p: `Add ${MCP_URL} as a connector in Claude or a plugin in ChatGPT, then sign in. Your workspace is made on the way.` },
           { h: "Make the invite link", p: "On supacrm, open Settings, then Team, and press Make a link under Invite by link. It works for 7 days and is shown once." },
           { h: "Your teammate joins", p: "They open the link and sign in with their own address, then connect their own assistant the same way. Nobody shares a key or a login." },
-          { h: "Note and ask", p: "Say “note that Lena wants the pilot for one team only”. Later your teammate asks “what did Lena say last?”. Give an email address when you add somebody new." },
+          { h: "Note and ask", p: "Say “on a call, Lena said she wants the pilot for one team only”. Later your teammate asks “what did Lena say last?”. Give an email address when you add somebody new." },
         ],
       },
     },
@@ -536,7 +539,7 @@ const SHARED_MEMORY: Guide = {
       list: {
         kind: "checks",
         items: [
-          { h: "Everything is shared unless you say so", p: "Every member reads every line in the workspace. Say “Lena is personal” and what was said with her is for you alone, by any way of asking. Her name, email and company stay visible to the team." },
+          { h: "Everything is shared unless you say so", p: "Every member reads every line in the workspace. Say “Lena is personal” and what was said with her is for you alone, by any way of asking. Her name, email and company stay visible to the team. A teammate’s own earlier lines about her leave their brief too." },
           { h: "It cannot take back what was read", p: "Marking a conversation personal closes it from now on. A colleague may have read it, or copied it, before." },
           { h: "Removing a member closes their access, not their memory", p: "The owner removes a member in Settings and their connected apps stop at once. The lines they wrote stay, under their name." },
           { h: "Your chats are not shared", p: "Only what is noted, or arrives from a connected channel, reaches the record. What you told Claude and never had it note stays with you." },

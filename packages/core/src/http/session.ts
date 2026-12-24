@@ -38,6 +38,18 @@ const first = (header: string | null) => (header ?? "").split(",")[0]!.trim();
 export const hostOf = (req: Request) => first(req.headers.get("x-forwarded-host") ?? req.headers.get("host"));
 
 /**
+ * A form posted by another site's page. It would act in this browser as its author chose: sign it into his account,
+ * whose book the person then fills. A browser says where the page was (`Sec-Fetch-Site`); where it does not (an old
+ * one, a copy over plain http), it names the page's origin, held against the host that was asked.
+ */
+export function fromElsewhere(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site) return site === "cross-site" || site === "same-site";
+  const origin = req.headers.get("origin");
+  return origin !== null && URL.canParse(origin) && new URL(origin).host !== new URL(askedOrigin(req)).host;
+}
+
+/**
  * The address the caller typed: the host and scheme the request names (a proxy's `x-forwarded-*` first). Never
  * `req.url` alone: behind a published port or a proxy that is the address the server listens on (`localhost:3405`
  * inside its container), which no browser and no assistant can reach.

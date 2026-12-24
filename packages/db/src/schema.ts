@@ -372,4 +372,9 @@ CREATE OR REPLACE FUNCTION book_sees_fact(f fact, v text) RETURNS boolean LANGUA
     OR coalesce(book_marker(f.workspace_id, f.person, v) AND (v = f.actor OR NOT book_others(f.workspace_id, f.person, 'all', v)), false)
 $$;
 `,
+  // THE SIGN-IN CODE (24 Dec): a letter carries six digits beside its link, typed where the link was asked for when it
+  // is read somewhere else. The tries are counted on the link, so nobody guesses their way in.
+  `
+ALTER TABLE login_link ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+`,
 ];

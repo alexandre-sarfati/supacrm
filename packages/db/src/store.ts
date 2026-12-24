@@ -301,6 +301,7 @@ export class Store {
     const w = this.workspace;
     const known = await this.q<{ person: string }>`SELECT person FROM (SELECT id AS person, 0 AS o FROM person WHERE workspace_id=${w} AND id=${r} UNION ALL SELECT person, 1 FROM alias WHERE workspace_id=${w} AND alias=${r}) x ORDER BY o LIMIT 1`;
     if (known[0]) return [known[0].person];
+    if (r.startsWith("@")) return this.whoUses(r);
     const slug = linkedinSlug(r);
     const phone = !slug && !r.includes("@") && /^[+\d][\d .()-]{7,}$/.test(r) ? phoneOf(r.startsWith("+") || r.startsWith("00") ? r : `+${r}`) : null;
     const [kind, value] = slug ? ["linkedin", slug] : r.includes("@") ? ["email", r.toLowerCase()] : phone ? ["phone", phone] : [null, null];
@@ -311,6 +312,23 @@ export class Store {
     const seen = await this.q<{ person: string }>`SELECT DISTINCT person FROM contact c WHERE workspace_id=${w} AND kind=${kind} AND value=${value} AND confidence IN ('sure','likely')
       AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong')`;
     return seen.map((s) => s.person);
+  }
+
+  /**
+   * Who uses a handle, said as `@x` or bare: the id a channel knows them by (`slack:x`), or their LinkedIn profile's
+   * name. The whole handle or nothing: never a part of one.
+   */
+  async whoUses(handle: string): Promise<string[]> {
+    const h = handle.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[\p{L}\p{N}_.-]+$/u.test(h)) return [];
+    const w = this.workspace;
+    const rows = await this.q<{ person: string }>`
+      SELECT person FROM alias WHERE workspace_id=${w} AND position(':' IN alias) > 0 AND lower(ltrim(substr(alias, position(':' IN alias) + 1), '@')) = ${h}
+      UNION SELECT r.person FROM record r WHERE r.workspace_id=${w} AND lower(r.linkedin) = ${h}
+        AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=${w} AND x.person=r.person AND x.kind='linkedin' AND x.value=r.linkedin AND x.confidence='wrong')
+      UNION SELECT c.person FROM contact c WHERE c.workspace_id=${w} AND c.kind='linkedin' AND lower(c.value) = ${h} AND c.confidence IN ('sure','likely')
+        AND NOT EXISTS (SELECT 1 FROM contact x WHERE x.workspace_id=c.workspace_id AND x.person=c.person AND x.kind=c.kind AND x.value=c.value AND x.confidence='wrong')`;
+    return rows.map((r) => r.person);
   }
 
   /** The person who holds this account of a product (the id its feed gives, which the product's own links carry); null when no feed named it. */

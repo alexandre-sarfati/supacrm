@@ -25,7 +25,11 @@ A coding agent (Claude Code, Codex, Cursor) adds it by itself. Claude and ChatGP
 Which ChatGPT plans can add it: OpenAI’s help page says Business, Enterprise and Edu only; its pricing page shows “Developer mode (beta)” on Plus and Pro, not on Free or Go (both read on 24 December 2026). We have not tried it on a Plus account.
 Sources: [OpenAI help](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [ChatGPT plans](https://chatgpt.com/pricing/).
 
-Then you sign in with Google or an email link. Fair use: one workspace per team, up to 25 members.
+Then you sign in with Google or an email link (reading it on your phone? type the six digits it carries where you asked). Fair use: one workspace per team, up to 25 members.
+
+<a href="apps/site/public/demo/first-sign-in.mp4"><img src="apps/site/public/demo/first-sign-in.jpg" width="300" alt="Forty seconds, no sound: from the sign-in page to an assistant that knows one person"></a>
+
+*[Watch the first sign-in, 40 seconds, no sound](apps/site/public/demo/first-sign-in.mp4). Our own screens and the real tool answer; an invented person.*
 
 **Or on your machine, with 37 invented people.** It needs Docker and nothing else, no account:
 

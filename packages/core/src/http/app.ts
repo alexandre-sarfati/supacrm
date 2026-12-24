@@ -23,7 +23,7 @@
 import { createHmac } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { asset, db, grantStands, issueOpenTicket, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
+import { asset, db, grantStands, issueOpenTicket, mcpSeen, redeemOpenTicket, secrets, seenOnMcp, Store, verifyAccessToken, verifyKey, workspace, workspaceIds } from "@gtmsync/db";
 import type { Caller, Db, RecordRow, Workspace } from "@gtmsync/db";
 import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
@@ -145,7 +145,11 @@ async function detailOf(c: Ctx, key: string, records: RecordRow[]): Promise<Prod
 /** A kept page is one member's: what another marked personal is not in theirs (`Store.viewer`). */
 const readBy = (c: Ctx, name: string) => `${name}|${c.store.viewer ?? ""}`;
 // The feed is asked while the book is read, not before it: the panel costs the slower of the two, never their sum.
-const readPerson = (c: Ctx, ref: string, now: Date): Promise<PersonView | null> => personView(c.store, c.cfg, ref, now, (key, records) => detailOf(c, key, records));
+async function readPerson(c: Ctx, ref: string, now: Date): Promise<PersonView | null> {
+  const member = c.who.member;
+  const [view, seen] = await Promise.all([personView(c.store, c.cfg, ref, now, (key, records) => detailOf(c, key, records)), member ? mcpSeen(c.d, c.store.workspace) : null]);
+  return view && seen && !seen[member!] ? { ...view, unconnected: true } : view;
+}
 const readBoard = (c: Ctx, params: URLSearchParams, now: Date) => {
   const q = boardQuery(params);
   return lastGood(c.store.workspace, readBy(c, `board:4:${JSON.stringify(q)}`), BOARD_FRESH_S, () => boardView(c.store, c.cfg, q, now));
@@ -242,7 +246,7 @@ async function views(c: Ctx, url: URL, now: Date): Promise<Response | null> {
   }
   if (path === "/view/activity") return json(await readActivity(c, activityQuery(url.searchParams), now));
   if (path === "/view/person" || path.startsWith("/view/person/")) {
-    const ref = url.searchParams.get("p") ?? decodeURIComponent(path.slice("/view/person/".length));
+    const ref = url.searchParams.get("p") ?? decoded(path.slice("/view/person/".length));
     const view = ref ? await readPerson(c, ref, now) : null;
     return view ? json(view) : json({ error: "nobody", message: "Nobody in the book has this key." }, 404);
   }
@@ -316,6 +320,32 @@ async function jobs(d: Db, req: Request, url: URL): Promise<Response> {
 
 /** A request's body may be this big at a generic door, in bytes, and nested this deep: no tool's event comes near either. */
 const ANY_BODY_MAX = 512_000;
+/** A sign-in, consent or approval form, a client's registration: nothing near this. */
+const FORM_BODY_MAX = 65_536;
+/** A source's push may carry a batch of calls with their transcripts. */
+const PUSH_BODY_MAX = 5_000_000;
+
+/** A request's body as text, or null once it is over `max` bytes: a sender no one has checked yet is not held in memory. */
+async function bodyWithin(req: Request, max: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length")) > max) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of req.body ?? []) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** A part of a path as it was written, or null when its `%` escapes say nothing. */
+function decoded(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
 const ANY_BODY_DEPTH = 64;
 
 /** Whether a parsed body nests past `max` levels, walked without recursion (found live, 7 Dec: 20,000 levels were a 500 when kept). */
@@ -366,8 +396,8 @@ async function byLink(d: Db, req: Request, reader: Caller, next: string, cookie:
 async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: string): Promise<Response> {
   const secret = DOOR_NAME.test(channel) ? await doorsSecret(d, w.id, false) : null;
   if (!secret) return shut();
-  const raw = await req.text();
-  if (Buffer.byteLength(raw) > ANY_BODY_MAX) return json({ error: "too_large" }, 413);
+  const raw = await bodyWithin(req, ANY_BODY_MAX);
+  if (raw === null) return json({ error: "too_large" }, 413);
   const key = doorKey(secret, channel);
   const basic = /^Basic\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   const given = url.searchParams.get("key") ?? bearerOf(req) ?? (basic ? Buffer.from(basic, "base64").toString().split(":").slice(1).join(":") : null) ?? req.headers.get("x-channel-key") ?? req.headers.get("x-telegram-bot-api-secret-token");
@@ -420,7 +450,9 @@ async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
   if ((req.method === "HEAD" || req.method === "GET") && /^\/in\/[^/]+\/any\/[^/]+$/.test(url.pathname)) return json({ ok: true, send: "POST" });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   if (!(await allowed("in", ipOf(req), DOOR_CALLS * 3))) return json({ error: "slow_down" }, 429);
-  const [slug, name, channel] = url.pathname.slice("/in/".length).split("/").map(decodeURIComponent);
+  const parts = url.pathname.slice("/in/".length).split("/").map(decoded);
+  if (parts.includes(null)) return new Response(null, { status: 404 });
+  const [slug, name, channel] = parts as string[];
   const w = slug ? await workspace(d, slug) : null;
   if (w && name === "any" && channel !== undefined) return anyInbound(d, req, url, w, channel);
   const cfg = w ? configOf(w) : null;
@@ -429,7 +461,8 @@ async function inbound(d: Db, req: Request, url: URL): Promise<Response> {
   if (!w || !cfg || !source || !secret) return denied();
   const owner = typeof source.owner === "string" ? source.owner : undefined;
   const store = new Store(d, w.id);
-  const raw = await req.text();
+  const raw = await bodyWithin(req, PUSH_BODY_MAX);
+  if (raw === null) return json({ error: "too_large" }, 413);
   const given = bearerOf(req);
   const signed =
     source.type === "linkedin" ? signedBy(secret, signatureOf(req), raw, new Date())
@@ -483,12 +516,7 @@ const lost = (asked = "") =>
 const OLD_PERSON = /^\/(?:leads?|persons?|people|p|pipeline|contacts?|customers?)\/([^/]+)\/?$/;
 function oldPersonRef(path: string): string | null {
   const m = OLD_PERSON.exec(path);
-  if (!m) return null;
-  try {
-    return decodeURIComponent(m[1]!).trim().slice(0, 200) || null;
-  } catch {
-    return null;
-  }
+  return (m && decoded(m[1]!)?.trim().slice(0, 200)) || null;
 }
 
 export const handle = async (req: Request, d: Db = db()): Promise<Response> => cookiesOver(req, await answer(req, d));
@@ -502,9 +530,16 @@ async function answer(req: Request, d: Db): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
     if (get && path.startsWith("/static/")) {
-      const [slug, ...rest] = path.slice("/static/".length).split("/").map(decodeURIComponent);
-      const found = slug && rest.length ? await asset(d, slug, rest.join("/")) : null;
+      const parts = path.slice("/static/".length).split("/").map(decoded);
+      const [slug, ...rest] = parts as string[];
+      const found = !parts.includes(null) && slug && rest.length ? await asset(d, slug, rest.join("/")) : null;
       return found ? new Response(new Uint8Array(found.bytes), { headers: { "content-type": found.type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+    }
+    // Nobody is checked yet at these doors: what they are sent is read up to the size of a form, and no further.
+    if (req.method === "POST" && (path === "/login" || path.startsWith("/login/") || path.startsWith("/oauth/") || path === "/sign-out" || path === "/approve")) {
+      const body = await bodyWithin(req, FORM_BODY_MAX);
+      if (body === null) return json({ error: "too_large" }, 413);
+      req = new Request(req.url, { method: "POST", headers: req.headers, body });
     }
     if (path.startsWith("/jobs/")) return await jobs(d, req, url);
     if (path.startsWith("/in/")) return await inbound(d, req, url);

@@ -1,0 +1,326 @@
+{
+"what": "40 issues drawn by `sample`, each thread and its history read one by one on 2026-12-24. Numbers are positions in the draw.",
+"rule": "wrong: the script's answer (project replied or not) breaks its own rule. arguable: somebody who has code in the project but never merged replied, so a reader could call it the project. acted: nobody from the project wrote, but it closed, fixed, labelled or assigned the issue. not_a_request: nothing was asked of the project (an advert).",
+"issues": [
+{
+"k": 1,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 2,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 3,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 4,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 5,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 6,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 7,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 8,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 9,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 10,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 11,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 12,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 13,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 14,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 15,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 16,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 17,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 18,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 19,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 20,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 21,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 22,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 23,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 24,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": true
+},
+{
+"k": 25,
+"project_silent": true,
+"wrong": false,
+"arguable": true,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 26,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 27,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 28,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 29,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 30,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 31,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 32,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 33,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 34,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 35,
+"project_silent": true,
+"wrong": false,
+"arguable": false,
+"acted": true,
+"not_a_request": false
+},
+{
+"k": 36,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 37,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 38,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 39,
+"project_silent": true,
+"wrong": false,
+"arguable": true,
+"acted": false,
+"not_a_request": false
+},
+{
+"k": 40,
+"project_silent": false,
+"wrong": false,
+"arguable": false,
+"acted": false,
+"not_a_request": false
+}
+]
+}

@@ -13,8 +13,9 @@
  *                      addresses in `WATCH_URLS` (the site); a letter to `ALERT_TO` when one stays down, once an hour
  *                      while it lasts, and one when it is back. The app watches this worker in turn (`/jobs/watch`).
  *
- * The consent is tied to the browser that started it: a random state, kept here ten minutes with the assistant's
- * request, and the same state in an httpOnly cookie of this host; the callback takes it once. The code the app hands
+ * The consent is tied to the browser that started it: a random state, kept here an hour with the assistant's
+ * request, and the same state in an httpOnly cookie of this host, one a sign-in (two assistants connected at once do
+ * not overwrite each other); the callback takes it once. The code the app hands
  * back is bound to this worker's PKCE verifier, which never leaves it. A key the member revokes in the app ends the
  * grant: the next call answers 401 and the grant is removed, so the assistant signs in again.
  */
@@ -51,8 +52,9 @@ interface Env {
 interface Props { key: string; user: string | null }
 
 const SCOPE = "book";
-const CONSENT_S = 600;
-const COOKIE = "__Host-consent";
+/** A first sign-in waits for an email and names a workspace: an hour, not the ten minutes of a click. */
+const CONSENT_S = 3600;
+const cookieName = (state: string) => `__Host-consent-${state.slice(0, 16)}`;
 const HSTS = "max-age=63072000; includeSubDomains";
 
 const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -109,18 +111,18 @@ async function authorize(req: Request, env: Env): Promise<Response> {
   q.to = auth.redirectUri;
   if (client.clientName) q.for = client.clientName.slice(0, 80);
   for (const [k, v] of Object.entries(q)) to.searchParams.set(k, v);
-  return new Response(null, { status: 302, headers: { location: to.toString(), "set-cookie": `${COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${CONSENT_S}`, "cache-control": "no-store" } });
+  return new Response(null, { status: 302, headers: { location: to.toString(), "set-cookie": `${cookieName(state)}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${CONSENT_S}`, "cache-control": "no-store" } });
 }
-
-const dropCookie = `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 
 /** The app's answer: its code traded for the member's key, then the grant made and the assistant called back. */
 async function callback(req: Request, env: Env, url: URL): Promise<Response> {
   const state = url.searchParams.get("state");
-  if (!state || !/^[0-9a-f]{64}$/.test(state) || cookieOf(req, COOKIE) !== state) return page("Start again from your assistant", "This sign-in was started in another browser, or already finished.", 400);
+  const again = "Go back to your assistant and press Connect again.";
+  if (!state || !/^[0-9a-f]{64}$/.test(state) || cookieOf(req, cookieName(state)) !== state) return page("Start again from your assistant", `This sign-in was started in another browser, or already finished. ${again} If the email opens somewhere else, type its code on the page where you asked for it.`, 400);
   const held = await env.OAUTH_KV.get<{ auth: AuthRequest; verifier: string; name: string | null }>(`consent:${state}`, "json");
   await env.OAUTH_KV.delete(`consent:${state}`);
-  if (!held) return page("Start again from your assistant", "This sign-in took more than ten minutes, or already finished.", 400);
+  if (!held) return page("Start again from your assistant", `This sign-in took more than an hour, or already finished. ${again}`, 400);
+  const dropCookie = `${cookieName(state)}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
   const back = (params: Record<string, string>) => {
     const u = new URL(held.auth.redirectUri);
     for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);

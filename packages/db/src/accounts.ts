@@ -281,9 +281,33 @@ export async function loginLink(d: Db, token: string): Promise<{ email: string; 
 
 /** The link used: the address it proves, once; a second use, an expired or unknown link, null. */
 export async function redeemLoginLink(d: Db, token: string): Promise<{ email: string; next: string } | null> {
-  if (!/^bl_[0-9a-f]{48}$/.test(token)) return null;
-  const at = now();
-  return (await d.pool.query<{ email: string; next: string }>("UPDATE login_link SET used_at=$2 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND email NOT LIKE 'open:%' RETURNING email, next", [hashKey(token), at])).rows[0] ?? null;
+  return /^bl_[0-9a-f]{48}$/.test(token) ? redeemLoginHash(d, hashKey(token)) : null;
+}
+
+/** The same, by the link's hash: for the code typed where the link was asked for. */
+export async function redeemLoginHash(d: Db, hash: string): Promise<{ email: string; next: string } | null> {
+  return (await d.pool.query<{ email: string; next: string }>("UPDATE login_link SET used_at=$2 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND email NOT LIKE 'open:%' RETURNING email, next", [hash, now()])).rows[0] ?? null;
+}
+
+/** Whose a link was and where it led, dead or alive: the page that says it no longer works sends back there. */
+export async function pastLoginLink(d: Db, token: string): Promise<{ email: string; next: string } | null> {
+  return (await d.pool.query<{ email: string; next: string }>("SELECT email, next FROM login_link WHERE hash=$1 AND email NOT LIKE 'open:%'", [hashKey(token)])).rows[0] ?? null;
+}
+
+/** Codes tried on one link, and on one address in a day, whatever link it asked for. */
+const LINK_TRIES = 5;
+const ADDRESS_TRIES = 10;
+
+/** One try at the code of a link (by its hash), counted before it is judged; null when the link is dead or no try is left. */
+export async function tryLoginCode(d: Db, hash: string): Promise<{ email: string; next: string } | null> {
+  return transaction(d, async (c) => {
+    const held = (await c.query<{ email: string }>("SELECT email FROM login_link WHERE hash=$1 AND email NOT LIKE 'open:%'", [hash])).rows[0];
+    if (!held) return null;
+    // One address at a time: two links tried at once would each read the other's count as it was.
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`code:${held.email}`]);
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    return (await c.query<{ email: string; next: string }>("UPDATE login_link SET tries=tries+1 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND tries < $3 AND (SELECT COALESCE(SUM(tries), 0) FROM login_link WHERE email=$4 AND created_at > $5) < $6 RETURNING email, next", [hash, now(), LINK_TRIES, held.email, since, ADDRESS_TRIES])).rows[0] ?? null;
+  });
 }
 
 const TICKET_MS = 60_000;

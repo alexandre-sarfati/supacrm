@@ -637,7 +637,11 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       // Not a key or an address the book holds: the words a founder says, as the read tool takes them. One person
       // carries them, or nothing is written.
       const rows = (await readBook(store, cfg, now)).pipeline.rows;
-      const said = holders.length ? rows.filter((r) => holders.includes(r.key)) : named(args.person, rows);
+      let said = holders.length ? rows.filter((r) => holders.includes(r.key)) : args.person.trim().startsWith("@") ? [] : named(args.person, rows);
+      if (!holders.length && !said.length) {
+        const users = await store.whoUses(args.person);
+        said = rows.filter((r) => users.includes(r.key));
+      }
       if (said.length > 1) return refuse("several", `${said.length} people match "${args.person}": nothing was written. Log again with the key of the one meant.`, { people: said.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)) });
       if (!said.length) {
         const fix = nobodyFix(args.person, rows, cfg);

@@ -12,7 +12,7 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import { publicOrigins } from "../config.ts";
 import { googleButton } from "./google.ts";
 import { ctxOf } from "./app.ts";
-import { emailForm } from "./login.ts";
+import { emailForm, signupOpen } from "./login.ts";
 import { mailOn } from "./mail.ts";
 import { askedOrigin, hostOf, sessionCookie, sessionOf } from "./session.ts";
 import { esc, pairOf, shell } from "./pages.ts";
@@ -193,7 +193,7 @@ function whereLine(goesTo: string | null): string {
 /** The name of a client that registered without one. */
 const NO_NAME = "An assistant";
 
-const ERRORS: Record<string, string> = { key: "That isn\u2019t a personal key. Yours starts with bk_.", signed_out: "Sign in first, then press Allow." };
+const ERRORS: Record<string, string> = { changed: "This browser signed in as somebody else since the page opened, so nothing was allowed. Read who this is, then press Allow.", key: "That isn\u2019t a personal key. Yours starts with bk_.", signed_out: "Sign in first, then press Allow." };
 
 /** The browser's session, when it still opens: a cookie made from a key since revoked allows no app (`ctxOf`). */
 async function signedIn(d: Db, req: Request) {
@@ -208,7 +208,7 @@ async function authorizePage(d: Db, req: Request, url: URL) {
   const who = await signedIn(d, req);
   const w = who?.member ? await workspace(d, who.workspace) : null;
   const me = w?.members.find((m) => m.key === who!.member);
-  const fields = Object.entries(p).filter(([k]) => k !== "error");
+  const fields = Object.entries(p).filter(([k]) => k !== "error" && k !== "as");
   const hidden = fields.map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("");
   const here = `/oauth/authorize?${new URLSearchParams(fields)}`;
   const name = esc(read.ask.clientName);
@@ -224,7 +224,7 @@ async function authorizePage(d: Db, req: Request, url: URL) {
     return shell(
       `Allow ${read.ask.clientName}`,
       `${title}<p>One click, and ${name} acts as <b>${esc(me.name)}</b> in ${esc(w.name)}.</p>${what}${where}${refused}
-<form method="post" action="/oauth/authorize/answer">${hidden}
+<form method="post" action="/oauth/authorize/answer">${hidden}<input type="hidden" name="as" value="${esc(`${who!.workspace}:${me.key}`)}">
 <p><button name="answer" value="allow">Allow ${name}</button> <button name="answer" value="deny" class="quiet">Cancel</button></p></form>
 <div class="who"><span aria-hidden="true">${esc(me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(me.name)}</b>${esc(w.name)}</span><form method="post" action="/sign-out"><input type="hidden" name="next" value="${esc(here)}"><button class="link">Not you?</button></form></div>`,
       200,
@@ -236,12 +236,13 @@ async function authorizePage(d: Db, req: Request, url: URL) {
   const google = googleButton(req, here);
   const key = `<form method="post" action="/oauth/authorize/answer">${hidden}
 <label>Your personal key<input name="key" type="password" autocomplete="off" placeholder="bk_…" required></label>
-<p><button name="answer" value="allow"${google ? ` class="quiet"` : ""}>Allow ${name}</button> <button name="answer" value="deny" class="quiet" formnovalidate>Cancel</button></p>
+<p><button name="answer" value="allow"${google ? ` class="quiet"` : ""}>Allow ${name}</button></p>
 </form>`;
+  // The ways in come first: on a phone the button is on the first screen, and what is granted is read before Allow.
   return shell(
     `Let ${read.ask.clientName} use ${PRODUCT.title}`,
-    `${title}<p>Sign in, press Allow, and ${name} knows everyone you talk to.</p>${what}${where}${refused}
-${google ? google.html : ""}${emailForm(here, !google)}${google || mailOn() ? `<details class="key"${p.error === "key" ? " open" : ""}><summary>Allow with a personal key instead</summary>${key}</details>` : key}`,
+    `${title}<p>Sign in, press Allow, and ${name} knows everyone you talk to.${signupOpen() ? " No account yet? Signing in makes one, free." : ""}</p>${refused}
+${google ? google.html : ""}${emailForm(here, !google)}${what}${where}<form method="post" action="/oauth/authorize/answer">${hidden}<p><button name="answer" value="deny" class="quiet">Cancel</button></p></form>${google || mailOn() ? `<details class="key"${p.error === "key" ? " open" : ""}><summary>Allow with a personal key instead</summary>${key}</details>` : key}`,
     200,
     google ? { "set-cookie": google.cookie } : {},
     pair,
@@ -250,7 +251,7 @@ ${google ? google.html : ""}${emailForm(here, !google)}${google || mailOn() ? `<
 
 async function authorizeAnswer(d: Db, req: Request) {
   const form = new URLSearchParams(await req.text());
-  const p = Object.fromEntries([...form.entries()].filter(([k]) => k !== "key" && k !== "answer"));
+  const p = Object.fromEntries([...form.entries()].filter(([k]) => k !== "key" && k !== "answer" && k !== "as"));
   const origin = originOf(req);
   const read = await readAuthorize(d, p, origin);
   if (!read.ok) return "redirect" in read ? seeOther(read.redirect) : new Response(read.show, { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -267,6 +268,9 @@ async function authorizeAnswer(d: Db, req: Request) {
   const key = form.get("key")?.trim();
   const who = key ? await verifyKey(d, key) : await signedIn(d, req);
   if (!who?.member) return page(key ? "key" : "signed_out");
+  // Allow grants what the page showed: another tab may have changed who this browser is.
+  const shown = form.get("as");
+  if (!key && shown !== null && shown !== `${who.workspace}:${who.member}`) return page("changed");
   const code = await issueOAuthCode(d, { clientId: ask.clientId, workspace: who.workspace, member: who.member, redirectUri: ask.redirectUri, codeChallenge: ask.codeChallenge, resource: ask.resource });
   // A key typed here also signs this browser in: the next connector is one click.
   return seeOther(back(ask.redirectUri, { code, state: ask.state }), key ? { "set-cookie": sessionCookie(who) } : {});

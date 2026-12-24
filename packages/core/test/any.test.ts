@@ -5,7 +5,7 @@ import { describe, it, mock } from "node:test";
 import { createWorkspace, setSecret, Store, updateWorkspace } from "@gtmsync/db";
 import { testDb } from "@gtmsync/db/testing";
 import { askChannels, doorKey, doorsSecret, isMachineSender, logSource, vendorSecretName } from "../src/book/any.ts";
-import { eventsOf, mapEvent, mappingOf, read } from "../src/connectors/any.ts";
+import { eventsOf, mapEvent, mappingOf, parseJson, read } from "../src/connectors/any.ts";
 import { followPreset, PRESETS, presetDoc, presetOf } from "../src/connectors/presets.ts";
 import { EARLIER } from "../src/connectors/presets/earlier.ts";
 import { handle } from "../src/http/app.ts";
@@ -501,5 +501,59 @@ describe("a write that fails", () => {
     await Promise.all([0, 1].map(() => post(preset.slug, preset.sample)));
     assert.equal((await lines()).length, 1);
     assert.equal((await store.inbox(preset.slug, 10)).length, 1);
+  });
+});
+
+describe("what a stranger sends to a door", () => {
+  /** A body that goes on for 4 MB, and how much of it was taken. */
+  const long = () => {
+    const taken = { bytes: 0 };
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (taken.bytes >= 4_000_000) return c.close();
+        taken.bytes += 65_536;
+        c.enqueue(new Uint8Array(65_536));
+      },
+    }, { highWaterMark: 0 });
+    return { taken, init: { method: "POST", body, duplex: "half" } as RequestInit };
+  };
+
+  it("is not read past the size a door takes, and no key is needed to be told so", async () => {
+    const { d, slug, post } = await book();
+    await post("tool", {});
+    const { taken, init } = long();
+    const res = await handle(new Request(`https://book.example.com/in/${slug}/any/tool?key=wrong`, init), d);
+    assert.equal(res.status, 413);
+    assert.ok(taken.bytes < 700_000, `${taken.bytes} bytes read`);
+    const said = await handle(new Request(`https://book.example.com/in/${slug}/any/tool`, { method: "POST", headers: { "content-length": "600000" }, body: "{}" }), d);
+    assert.equal(said.status, 413);
+  });
+
+  it("with digits and a quote that never closes, is refused at once", () => {
+    const text = `"${'\\"'.repeat(100_000)}1234567890123456`;
+    const before = performance.now();
+    assert.throws(() => parseJson(text), SyntaxError);
+    assert.ok(performance.now() - before < 1000);
+  });
+
+  it("with a kind every object has, is a line like any other, and its stranger breaks no page", async () => {
+    const { d, id, store, cfg, post } = await book();
+    await logSource(store, cfg, { channel: "forms", mapping: { email: "email", kind: "type", lines: { booked: { channel: "meeting", outcome: "replied", says: "Booked" } } } }, undefined, "alexandre", NOW);
+    for (const type of ["constructor", "toString", "__proto__"]) {
+      const res = await post("forms", { type, email: `${type.replace(/_/g, "")}@later.example` });
+      assert.equal(res.status, 200, type);
+      await store.saveLead({ source: "founder", sourceId: `${type.replace(/_/g, "")}@later.example`, name: type, email: `${type.replace(/_/g, "")}@later.example` }, NOW.toISOString());
+    }
+    const screen = await channelsScreen(sessionCookie({ workspace: id, member: "alexandre" }).split(";")[0]!, d, NOW);
+    assert.ok("channels" in screen);
+    await askChannels(store, cfg, NOW);
+    assert.equal((await store.waitingIn("stranger")).length, 0, "they landed");
+  });
+
+  it("in an address whose % escapes say nothing, is nobody's page, not an error", async () => {
+    const { d } = await book();
+    for (const [method, path] of [["GET", "/static/%E0/x.png"], ["GET", "/static/a/%zz"], ["POST", "/in/%E0/any/tool"], ["POST", "/in/a/any/%"]] as const) {
+      assert.equal((await handle(new Request(`https://book.example.com${path}`, { method }), d)).status, 404, path);
+    }
   });
 });

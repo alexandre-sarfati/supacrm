@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/landing/wordmark";
 import { LIVE } from "@/lib/channels";
 import { channelPath } from "@/lib/channel-pages";
 import { CHANNELS_PAGE, COMPARE_PAGE } from "@/lib/pages";
+import { UNANSWERED_PAGE } from "@/lib/unanswered";
 import { APP_URL, BOOK_CALL_URL, FOUNDER, FOUNDER_GUIDE_URL, FOUNDER_URL, ISSUES_URL, LICENSE, REPO_PUBLIC, REPO_URL } from "@/lib/site";
 
 const LINK = "inline-flex min-h-11 min-w-11 items-center text-ink-2 hover:text-rule-ink";
@@ -38,7 +39,7 @@ export function SiteFooter({ home = false }: { home?: boolean }) {
     {
       id: "footer-learn",
       title: "Learn",
-      links: [["/docs", "Docs"], ["/case", "Who killed the deal?"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [FR_GUIDE.path, "Guide en français"], [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
+      links: [["/docs", "Docs"], ["/case", "Who killed the deal?"], [COMPARE_PAGE.page.path, "Compare CRMs"], ...GUIDES.map((g) => [g.path, g.name] as const), [UNANSWERED_PAGE.path, UNANSWERED_PAGE.name] as const, [FR_GUIDE.path, "Guide en français"], [FOUNDER_GUIDE_URL, "What is an AI-native CRM?"], ["/llms.txt", "llms.txt"], ...(REPO_PUBLIC ? [[REPO_URL, "GitHub"] as const, [ISSUES_URL, "Report a bug"] as const] : [])],
     },
     { id: "footer-legal", title: "Legal", links: [["/privacy", "Privacy"], ["/terms", "Terms"]] },
   ] as const;

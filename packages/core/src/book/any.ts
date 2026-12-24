@@ -25,6 +25,7 @@ import { PRODUCT } from "@gtmsync/rules/product";
 import type { Config } from "../config.ts";
 import { publicOrigins } from "../config.ts";
 import { DOOR_NAME, eventsOf, mapEvent, mappingOf, parseJson } from "../connectors/any.ts";
+import { failed } from "../http/errors.ts";
 import type { Mapped, Mapping } from "../connectors/any.ts";
 import { memberUrl } from "../connectors/types.ts";
 import { followPreset, presetOf, PRESETS } from "../connectors/presets.ts";
@@ -213,10 +214,17 @@ export async function settleStrangers(store: Store, cfg: Config, now: Date): Pro
   let landed = 0;
   for (const row of await store.waitingIn("stranger")) {
     const { why: _why, candidates: _c, ...m } = JSON.parse(row.mapped ?? "{}") as Mapped & { why?: string; candidates?: string[] };
-    const got = await land(store, cfg, row.channel, row.external_id, m, now);
-    if (got.status === "stranger") continue;
-    await store.settleIn(row.seq, { status: got.status, person: got.person, mapped: { ...m, ...(got.why ? { why: got.why } : {}) } });
-    if (got.status === "landed") landed++;
+    // A row that cannot land holds up neither the others nor the pages that settle before they show.
+    try {
+      const status = await store.tx(async () => {
+        const got = await land(store, cfg, row.channel, row.external_id, m, now);
+        if (got.status !== "stranger") await store.settleIn(row.seq, { status: got.status, person: got.person, mapped: { ...m, ...(got.why ? { why: got.why } : {}) } });
+        return got.status;
+      });
+      if (status === "landed") landed++;
+    } catch (err) {
+      await failed(`stranger ${row.channel} not settled`, err);
+    }
   }
   return landed;
 }

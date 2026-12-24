@@ -281,6 +281,21 @@ async function listsOut(store: Store, ref: Parameters<Store["onLists"]>[0]) {
   );
 }
 
+/**
+ * The people whose lines say these words, whole and in this order (a company met through somebody, a project): a list
+ * to choose from, each with its newest such line and whose it is.
+ */
+function mentionedIn(said: string, book: Book, cfg: Config) {
+  const phrase = said.trim().toLowerCase();
+  if (phrase.length < 4 || phrase.includes("@")) return [];
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
+  const touchesOf = new Map(book.people.facts.map((p) => [p.key, p.touches]));
+  return book.pipeline.rows.flatMap((r) => {
+    const line = touchesOf.get(r.key)?.find((t) => t.note && whole.test(t.note));
+    return line ? [{ ...namesake(r, cfg), line: `${doneOut({ ...line, note: fence(line.note!) })}${wrote(cfg, line.by)}` }] : [];
+  });
+}
+
 /** One person: who they are, their standing and its reasons, the play, money, use, signals, everything done, the brief. */
 /** How many events of a shared number an answer about one of its holders lists. */
 const SHARED_SHOWN = 10;
@@ -290,7 +305,12 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
   const exact = holders.length === 1 ? holders[0]! : null;
   const book = await readBook(store, cfg, now);
   // Several people hold it (a switchboard's number): all of them. Not a key or an address the book holds: the words a founder says.
-  const said = exact ? [] : holders.length ? book.pipeline.rows.filter((r) => holders.includes(r.key)) : named(ref, book.pipeline.rows);
+  // `@x` is a handle and never read as a name; a bare word nobody is called may be one too.
+  let said = exact ? [] : holders.length ? book.pipeline.rows.filter((r) => holders.includes(r.key)) : ref.trim().startsWith("@") ? [] : named(ref, book.pipeline.rows);
+  if (!exact && !holders.length && !said.length) {
+    const users = await store.whoUses(ref);
+    said = book.pipeline.rows.filter((r) => users.includes(r.key));
+  }
   if (said.length > 1) {
     return {
       note: FENCE_NOTE,
@@ -308,6 +328,8 @@ export async function askPerson(store: Store, cfg: Config, ref: string, now: Dat
     const lists = await listsOut(store, { email: ref, linkedinUrl: ref });
     if (lists.length) return { note: FENCE_NOTE, kind: "on a list, not in the book", lists, enters: `They enter the book when they answer or sign up, or now: \`${PRODUCT.tool.log}\` with \`lead\` and what happened.` };
     const fix = nobodyFix(ref, book.pipeline.rows, cfg);
+    const mentions = mentionedIn(ref, book, cfg);
+    if (mentions.length) return { note: FENCE_NOTE, mentioned: mentions.length, choose: `Nobody in the book is called "${ref}" or works there, but lines with these people say it. None is taken for it: tell the user what the lines say, or ask again with the key of the one meant.`, people: mentions.slice(0, NAMESAKES_SHOWN) };
     return { ok: false, error: "nobody", message: `Nobody in the book matches "${ref}" (a key, an email, a LinkedIn address, a name or a company).${fix.closest ? " `fix.closest` lists the nearest names: none is taken for them. Ask again with the key of the one the user meant." : ""}`, fix } satisfies Refusal;
   }
   const extra = one!.extra.get(key)!;

@@ -7,6 +7,7 @@ declare const names: {
   profile: string;
   state: string;
   instance(): Instance;
+  instanceFile(): string;
   member(): string;
   founders(): string[];
   mcpJson(): string;

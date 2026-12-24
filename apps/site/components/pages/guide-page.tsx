@@ -3,6 +3,7 @@ import { SeoPage } from "@/components/landing/seo-page";
 import { CodeBlock } from "@/components/pages/code-block";
 import { GuideHalo } from "@/components/pages/channel-halo";
 import { Head } from "@/components/pages/parts";
+import { SignInVideo } from "@/components/pages/sign-in-video";
 import { Container } from "@/components/primitives/layout";
 import { CAST, ringOf, type CastPerson } from "@/lib/channel-cast";
 import { updatedLine } from "@/lib/channel-pages";
@@ -104,6 +105,7 @@ export function Section({ s, wash, ai, words = EN }: { s: GuideSection; wash: bo
                 {s.more.map((m) => <li key={m.href}><a href={m.href} className="pg-a">{m.label}</a></li>)}
               </ul>
             ) : null}
+            {s.video ? <SignInVideo /> : null}
           </div>
         </div>
       </Container>

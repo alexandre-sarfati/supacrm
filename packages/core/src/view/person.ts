@@ -62,6 +62,8 @@ export type TimelineLine = {
 export type ContactView = { kind: ContactKind; value: string; href: string; best: boolean; whatsapp: boolean; seen: { source: string; at: string; confidence: "sure" | "likely" | "suggested"; detail: string | null }[]; heldBy: string[] };
 type BlockView = { id: BriefBlockId; title: string; text: string };
 export type PersonView = {
+  /** The member looking has never had an assistant call the book: the panel says to connect one, not to ask it. */
+  unconnected?: true;
   key: string;
   at: string;
   timezone: string;

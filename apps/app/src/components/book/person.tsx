@@ -1,4 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Globe, Sparkles, X } from "lucide-react";
+import Link from "next/link";
 import type { ContactView, PersonView, TimelineLine } from "@gtmsync/core/view/person";
 import { agoShort, safeHref, STORY_VISIBLE, waitingWords } from "@gtmsync/core/web/page";
 import { amountWords, dayWords, deadlineWords, firstSentence } from "@gtmsync/core/view/words";
@@ -343,8 +344,14 @@ function Panel({ p, me }: { p: PersonView; me: string | null }) {
         </div>
         <p className="ask-line">
           <Sparkles aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">Ask your AI:</span> &ldquo;{ask}&rdquo;</span>
-          <CopyButton text={ask} />
+          {p.unconnected ? (
+            <span className="min-w-0 flex-1"><Link className="link" href="/welcome#connect">Connect your assistant</Link><span className="text-ink-3">, then ask it about {h.name.split(" ")[0]}.</span></span>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate"><span className="text-ink-3">Ask your AI:</span> &ldquo;{ask}&rdquo;</span>
+              <CopyButton text={ask} />
+            </>
+          )}
         </p>
       </div>
 
@@ -423,7 +430,7 @@ function Panel({ p, me }: { p: PersonView; me: string | null }) {
               </div>
             ))}
           </div>
-        ) : muted(`Ask your AI about ${p.header.name.split(" ")[0]}. What it knows shows up here.`)}
+        ) : muted(p.unconnected ? "Nothing yet. What your assistant knows shows up here once it is connected." : `Ask your AI about ${p.header.name.split(" ")[0]}. What it knows shows up here.`)}
       </Block>
 
       {facts.length > 0 && (

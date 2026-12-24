@@ -63,6 +63,9 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   const first = v.me.name.split(/\s+/)[0];
   const connected = Boolean(v.mcpAt);
   const ready = connected || v.people > 0;
+  // Somebody just added by hand, before any assistant was connected: the examples are about them.
+  const added = q.get("added")?.slice(0, 120);
+  const who = added?.split(/\s+/)[0] || "Jane";
   return (
     <AppShell tab={null}>
       <div className="mx-auto max-w-[720px] px-[var(--page-x)] pt-[var(--s-7)] pb-[var(--s-9)]">
@@ -70,12 +73,17 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           <div className="min-w-0">
             <p className="text-xs text-ink-3">{v.workspace.name}</p>
             <h1 className="mt-1 text-xl font-semibold tracking-[-0.01em] text-ink">{first}, give your assistant a memory for people.</h1>
-            <p className="mt-2 max-w-[56ch] text-base text-ink-2">Paste one line in it. From then on it knows everyone you talk to: who they are, what they said, what you promised.</p>
+            <p className="mt-2 max-w-[56ch] text-base text-ink-2">Add it once. From then on it knows everyone you talk to: who they are, what they said, what you promised.</p>
           </div>
           {ready && <Link href="/pipeline" className={buttonVariants({ size: "sm" })}>Open your pipeline <ArrowRight aria-hidden="true" /></Link>}
         </header>
 
-        <Step id="connect" n={1} done={connected} state={connected ? "Connected" : "Waiting for your assistant"} title="Connect your assistant" about={connected ? "It answers from your book now. Tell it about somebody you talked to today." : `Paste this in a new chat with Claude, ChatGPT or the assistant you use, then press Allow. This page sees it by itself.`}>
+        <Step id="connect" n={1} done={connected} state={connected ? "Connected" : "Waiting for your assistant"} title="Connect your assistant" about={connected ? "It answers from your book now. Tell it about somebody you talked to today." : `Pick the assistant you use and follow its few steps, then press Allow. This page sees it by itself.`}>
+          {added && !connected && (
+            <p role="status" className="rounded-md bg-wash px-4 py-3 text-sm text-ink">
+              {added} is in. <Link href={`/pipeline?p=${encodeURIComponent(q.get("p") ?? "")}`} className="link">See them</Link>. One step left: connect your assistant, then ask it about {who}.
+            </p>
+          )}
           {connected ? (
             <details className="group">
               <summary className={fold}>Connect another assistant{plus}</summary>
@@ -90,9 +98,9 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           <div>
             <p className="text-xs text-ink-3">Then just ask</p>
             <ul className="mt-2 space-y-1.5 text-base text-ink">
-              <li>“I just talked to Jane Doe. She wants a price by Friday.”</li>
-              <li>“Brief me on Jane before my 3pm.”</li>
-              <li>“What did I promise Jane?”</li>
+              <li>“Brief me on {who} before my 3pm.”</li>
+              <li>“I just talked to {added ?? "Jane Doe"}: a price by Friday.”</li>
+              <li>“What did I promise {who}?”</li>
             </ul>
           </div>
         </Step>
@@ -104,7 +112,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
             <label className={label}>Name<input name="name" required maxLength={120} autoComplete="off" className={input} placeholder="Jane Doe" /></label>
             <label className={label}>Email or LinkedIn<input name="contact" required maxLength={300} autoComplete="off" className={input} placeholder="jane@example.com" /></label>
             <label className={label}>Company<input name="company" maxLength={120} autoComplete="off" className={input} placeholder="Example Ltd" /></label>
-            <p className="sm:col-span-3"><Submit size="sm">Add and see them</Submit></p>
+            <p className="sm:col-span-3"><Submit size="sm">Add this person</Submit></p>
           </form>
           <details className="group" open={Boolean(imported || said?.includes("file"))}>
             <summary className={fold}>Import a whole list{plus}</summary>

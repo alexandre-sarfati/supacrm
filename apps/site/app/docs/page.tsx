@@ -8,6 +8,7 @@ import { SeoPage } from "@/components/landing/seo-page";
 import { Container } from "@/components/primitives/layout";
 import { CodeBlock } from "@/components/pages/code-block";
 import { DocsToc } from "@/components/pages/docs-toc";
+import { SignInVideo } from "@/components/pages/sign-in-video";
 import { ASSISTANTS, SELF_HOST, SELF_HOST_MCP, SETUP_LINE } from "@/lib/install";
 import { BEREACH_PAIRING, channelPage, channelPath, updatedLine } from "@/lib/channel-pages";
 import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, pageMetadata } from "@/lib/pages";
@@ -43,7 +44,7 @@ const TLDR = [
 ] as const;
 const STEPS = [
   { name: "Paste one line in your assistant", text: `Paste "${SETUP_LINE}" in a new chat. Your assistant reads the guide and adds supacrm, or tells you the two clicks only you can make.` },
-  { name: "Sign in", text: "A sign-in page opens the first time. Continue with Google, or get a link by email. The first sign-in creates your workspace." },
+  { name: "Sign in", text: "A sign-in page opens the first time. Continue with Google, or get a link by email. Reading that email on another device? Type its six digits on the sign-in page. The first sign-in creates your workspace." },
   { name: "Ask it", text: "Ask it anything about anyone: who they are, what they said, what you promised. Or tell it what just happened, and it remembers." },
 ] as const;
 const FAQ = [
@@ -127,11 +128,13 @@ export default function Docs() {
               <h2 className="headline"><small>Step 1</small>Paste one line in your assistant</h2>
               <p className={P}>Paste this in a new chat. Your assistant reads the guide and adds supacrm, or tells you the two clicks only you can make.</p>
               <div className="mt-6"><SetupPanel /></div>
+              <p className={P}>The first sign-in, in forty seconds, without sound: our own screens, then what the two tools answer.</p>
+              <SignInVideo />
             </section>
 
             <section id="by-hand">
               <h2 className="headline"><small>Or</small>Add the MCP server by hand</h2>
-              <p className={P}>supacrm is a remote MCP server at this address. Your assistant opens a sign-in page the first time: continue with Google, or get a link by email. The first sign-in creates your workspace.</p>
+              <p className={P}>supacrm is a remote MCP server at this address. Your assistant opens a sign-in page the first time: continue with Google, or get a link by email. The first sign-in creates your workspace. Claude and ChatGPT phone apps: add it once on a computer, and it works on your phone too.</p>
               <CodeBlock code={MCP_URL} label="The MCP server's address" />
               <p className={P}>The same server is listed in {LISTINGS.map((l, i) => <span key={l.url}>{i === 0 ? "" : i === LISTINGS.length - 1 ? " and " : ", "}<a href={l.url} className={A}>{l.name}</a></span>)}.</p>
               <ul className="docs-ai">

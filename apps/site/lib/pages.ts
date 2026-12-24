@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CHANNEL_PAGES, CHANNELS_HUB } from "@/lib/channel-pages";
 import { CONTACT_LABEL, LICENSE, PRODUCT_NAME, SITE_URL } from "@/lib/site";
 import { GUIDES, guideSitePage } from "@/lib/guides";
+import { UNANSWERED_PAGE } from "@/lib/unanswered";
 import { RIVAL_LINE, RIVAL_LIST, RIVAL_TITLE, RIVALS } from "@/lib/rivals";
 import { PEOPLE, type PersonId } from "@/lib/people";
 import { FR_GUIDE, FR_HOME } from "@/lib/fr";
@@ -56,7 +57,7 @@ export const DOCS_PAGE: SitePage = {
   description: `One line, and Claude, ChatGPT, Cursor or any MCP client knows everyone you deal with. The exact setup for each assistant, and how to run ${PRODUCT_NAME} yourself.`,
   name: "Docs",
   published: "2026-12-07",
-  updated: "2026-12-07",
+  updated: "2026-12-24",
   card: { pill: "Docs", lines: ["Give your assistant"], accent: "a memory for people.", alt: `${PRODUCT_NAME} docs: give your assistant a memory for people, in one line.` },
   changeFrequency: "monthly",
   priority: 0.6,
@@ -276,7 +277,7 @@ export const CASE_PAGE: SitePage = {
   priority: 0.8,
 };
 
-export const PAGES: readonly SitePage[] = [HOME, CASE_PAGE, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), FR_HOME, guideSitePage(FR_GUIDE), PRIVACY_PAGE.page, TERMS_PAGE.page];
+export const PAGES: readonly SitePage[] = [HOME, CASE_PAGE, DOCS_PAGE, CHANNELS_PAGE, COMPARE_PAGE.page, ...GUIDES.map(guideSitePage), UNANSWERED_PAGE, FR_HOME, guideSitePage(FR_GUIDE), PRIVACY_PAGE.page, TERMS_PAGE.page];
 
 /** A page's metadata: its own title, description, canonical, and share card fields (the image is the segment's opengraph-image.tsx). */
 export function pageMetadata(p: SitePage): Metadata {

@@ -2,18 +2,26 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { welcomeAct } from "@gtmsync/core/http/welcome";
+import { welcomeAct, welcomeScreen } from "@gtmsync/core/http/welcome";
 import { importParams } from "@/lib/import-said";
 
 const LINKEDIN = /linkedin\.com\//i;
 
-/** One person, by hand: the book's own `welcomeAct`. Added (or found), they open on the pipeline at once; a refusal comes back here. */
+/**
+ * One person, by hand: the book's own `welcomeAct`. Added (or found), they open on the pipeline at once; while no
+ * assistant has ever called, the page stays on the step that is left, naming them. A refusal comes back here.
+ */
 export async function addPerson(form: FormData) {
   const v = (k: string) => String(form.get(k) ?? "").trim();
   const contact = v("contact");
   const linkedin = LINKEDIN.test(contact) ? (/^https?:\/\//i.test(contact) ? contact : `https://${contact}`).replace(/^http:/i, "https:") : "";
-  const res = await welcomeAct((await cookies()).toString(), { do: "person", name: v("name"), email: linkedin ? "" : contact, company: v("company"), linkedin, next: "" });
-  if (res.ok && res.person) redirect(`/pipeline?p=${encodeURIComponent(res.person)}`);
+  const cookie = (await cookies()).toString();
+  const res = await welcomeAct(cookie, { do: "person", name: v("name"), email: linkedin ? "" : contact, company: v("company"), linkedin, next: "" });
+  if (res.ok && res.person) {
+    const s = await welcomeScreen(cookie);
+    if ("welcome" in s && !s.welcome.mcpAt) redirect(`/welcome?${new URLSearchParams({ added: v("name"), p: res.person })}#connect`);
+    redirect(`/pipeline?p=${encodeURIComponent(res.person)}`);
+  }
   redirect(`/welcome?said=${encodeURIComponent(res.ok ? "Saved." : res.message)}#add`);
 }
 

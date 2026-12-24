@@ -16,6 +16,15 @@ Something broken in the setup (a tool failed, a channel cannot be read, a file o
 
 Reads only: no `log`, no `--ask`, no `--info` that writes (both take `--dry`). Your first call is the shell command `echo KIT_GUARD_SELFTEST`: the guard must refuse it. If it prints, stop and end with "guard not loaded". A call the guard refuses is final: do not look for another way.
 
+## What the guard lets through (both modes)
+
+A session reads strangers' mail, so `guard.ts` lets through only what is listed there; do not try another way round a refusal.
+
+- MCP tools: called directly, or as `mcp__…` commands in bash. No `eval`, `ctx_execute`, `python` or `curl`: to loop, use a bash `for`; to read JSON, `jq`.
+- bash: `cd` (full path), `cat head tail cut wc ls sort uniq tr grep sed awk jq date echo printf sleep wait timeout`, `node <kit>/<script>` (`brief`, `fresh`, `history`, `review`, `next`), and only your own variables.
+- Files: read the state folder, the kit, the instance's folder. Written: `inbound.json`, `ledger.jsonl`, `report-latest.txt`, `sweep-latest.txt`, `ask.md` of the state folder, or `/tmp/<name>.json`.
+- No web page and no web search.
+
 ## 1. A finding no rule settles
 
 One read of the to-do first: `ask` with no argument. Then each finding with `fixBy: steward`, high first, five people at most a run. Its `how` names the file to load.
@@ -26,7 +35,7 @@ One read of the to-do first: `ask` with no argument. Then each finding with `fix
 | `no_next_action`, `open_proposal_without_next_step` | the `next` their story calls for (`record.md`; a proposal: `sweep.md`, section 5) |
 | `late_without_a_reason`, `booking_cancelled` | replace `next` with what is true now. The reason to act has gone (they paid, they left, the deadline passed): say so in the new `next`. Never `done` skipped unless the founder already said to drop them |
 
-- One `task` subagent a person only when outside research is needed; otherwise fix it yourself. A subagent never starts a subagent and never touches a second person. Check its answer before it counts: the next action is due before the deadline, no offer without `stillOpen: yes`.
+- A run reaches no web: somebody who needs outside research is named in the report, for the founder. One `task` subagent a person only when their threads are too long to read here; otherwise fix it yourself. A subagent never starts a subagent and never touches a second person. Check its answer before it counts: the next action is due before the deadline, no offer without `stillOpen: yes`.
 - A brief is never written by hand: `node <kit>/brief.cjs <key>`.
 - Append one line a person to `ledger.jsonl` (live only): `{"day","at","key","finding","result":"prepared|failed","next":"<channel> <due>"}`. A `failed` line adds one to the finding's count in `attempts.json`; REVIEW gives a finding tried twice to the founder.
 - The quiet before a first charge (`record.md`): never planned as late; a `next` that names the charge is replaced as that section says.

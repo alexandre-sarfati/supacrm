@@ -1,0 +1,597 @@
+{
+ "read": "2026-12-24",
+ "opened_from": "2026-10-29",
+ "opened_to": "2026-11-11",
+ "window_days": 42,
+ "per_project": 10,
+ "projects_drawn": 1164,
+ "all": {
+  "projects": 450,
+  "issues": 1809,
+  "no_project": {
+   "n": 1080,
+   "of": 1809,
+   "pct": 59.7,
+   "range": [
+    55.7,
+    63.8
+   ]
+  },
+  "no_person": {
+   "n": 874,
+   "of": 1809,
+   "pct": 48.3,
+   "range": [
+    44.6,
+    52.0
+   ]
+  },
+  "median_hours": 17.7,
+  "parts": [
+   400,
+   208,
+   121,
+   362,
+   718
+  ]
+ },
+ "bands": [
+  {
+   "name": "100 to 999 stars",
+   "drawn": 659,
+   "projects": 150,
+   "issues": 375,
+   "no_project": {
+    "n": 190,
+    "of": 375,
+    "pct": 50.7,
+    "range": [
+     41.2,
+     59.4
+    ]
+   },
+   "no_person": {
+    "n": 161,
+    "of": 375,
+    "pct": 42.9,
+    "range": [
+     34.9,
+     51.1
+    ]
+   },
+   "median_hours": 15.0,
+   "parts": [
+    105,
+    43,
+    37,
+    57,
+    133
+   ]
+  },
+  {
+   "name": "1,000 to 9,999 stars",
+   "drawn": 306,
+   "projects": 150,
+   "issues": 501,
+   "no_project": {
+    "n": 287,
+    "of": 501,
+    "pct": 57.3,
+    "range": [
+     48.8,
+     65.5
+    ]
+   },
+   "no_person": {
+    "n": 244,
+    "of": 501,
+    "pct": 48.7,
+    "range": [
+     41.3,
+     56.2
+    ]
+   },
+   "median_hours": 15.5,
+   "parts": [
+    120,
+    64,
+    30,
+    86,
+    201
+   ]
+  },
+  {
+   "name": "10,000 stars or more",
+   "drawn": 199,
+   "projects": 150,
+   "issues": 933,
+   "no_project": {
+    "n": 603,
+    "of": 933,
+    "pct": 64.6,
+    "range": [
+     58.8,
+     70.4
+    ]
+   },
+   "no_person": {
+    "n": 469,
+    "of": 933,
+    "pct": 50.3,
+    "range": [
+     45.2,
+     55.1
+    ]
+   },
+   "median_hours": 18.7,
+   "parts": [
+    175,
+    101,
+    54,
+    219,
+    384
+   ]
+  }
+ ],
+ "answered_by": [
+  {
+   "day": 1,
+   "n": 400,
+   "of": 1809,
+   "pct": 22.1,
+   "range": [
+    19.0,
+    25.6
+   ]
+  },
+  {
+   "day": 2,
+   "n": 483,
+   "of": 1809,
+   "pct": 26.7,
+   "range": [
+    23.1,
+    30.5
+   ]
+  },
+  {
+   "day": 7,
+   "n": 608,
+   "of": 1809,
+   "pct": 33.6,
+   "range": [
+    29.7,
+    37.5
+   ]
+  },
+  {
+   "day": 14,
+   "n": 654,
+   "of": 1809,
+   "pct": 36.2,
+   "range": [
+    32.2,
+    40.3
+   ]
+  },
+  {
+   "day": 28,
+   "n": 697,
+   "of": 1809,
+   "pct": 38.5,
+   "range": [
+    34.4,
+    42.6
+   ]
+  },
+  {
+   "day": 42,
+   "n": 729,
+   "of": 1809,
+   "pct": 40.3,
+   "range": [
+    36.2,
+    44.3
+   ]
+  }
+ ],
+ "after_a_week": {
+  "n": 121,
+  "of": 1201
+ },
+ "quartile_hours": [
+  2.9,
+  17.7,
+  80.1
+ ],
+ "silent": {
+  "issues": 874,
+  "bot_only": 56,
+  "closed": 426,
+  "closed_by_author": 80,
+  "closed_by_bot": 23,
+  "closed_by_other": 319
+ },
+ "project_silent": {
+  "issues": 1080,
+  "closed_by_other": 362,
+  "person_replied": 206
+ },
+ "no_project_or_contributor": {
+  "n": 1009,
+  "of": 1809,
+  "pct": 55.8,
+  "range": [
+   51.9,
+   59.7
+  ]
+ },
+ "person_not_project": 206,
+ "features": {
+  "repro": {
+   "with": {
+    "n": 269,
+    "of": 709,
+    "pct": 37.9
+   },
+   "without": {
+    "n": 460,
+    "of": 1100,
+    "pct": 41.8
+   },
+   "gap": -3.9,
+   "gap_range": [
+    -10.1,
+    2.1
+   ],
+   "inside_gap": 1.0,
+   "inside_range": [
+    -3.8,
+    6.0
+   ],
+   "inside_projects": 162,
+   "inside_issues": 1170
+  },
+  "repro_bugs": {
+   "with": {
+    "n": 214,
+    "of": 576,
+    "pct": 37.2
+   },
+   "without": {
+    "n": 180,
+    "of": 407,
+    "pct": 44.2
+   },
+   "gap": -7.1,
+   "gap_range": [
+    -14.8,
+    0.7
+   ],
+   "inside_gap": -1.4,
+   "inside_range": [
+    -8.2,
+    5.6
+   ],
+   "inside_projects": 105,
+   "inside_issues": 552
+  },
+  "code": {
+   "with": {
+    "n": 349,
+    "of": 863,
+    "pct": 40.4
+   },
+   "without": {
+    "n": 380,
+    "of": 946,
+    "pct": 40.2
+   },
+   "gap": 0.3,
+   "gap_range": [
+    -6.4,
+    7.1
+   ],
+   "inside_gap": -1.9,
+   "inside_range": [
+    -7.2,
+    3.4
+   ],
+   "inside_projects": 166,
+   "inside_issues": 1145
+  },
+  "long": {
+   "with": {
+    "n": 388,
+    "of": 1019,
+    "pct": 38.1
+   },
+   "without": {
+    "n": 341,
+    "of": 790,
+    "pct": 43.2
+   },
+   "gap": -5.1,
+   "gap_range": [
+    -11.0,
+    0.9
+   ],
+   "inside_gap": -0.8,
+   "inside_range": [
+    -6.2,
+    4.6
+   ],
+   "inside_projects": 192,
+   "inside_issues": 1258
+  },
+  "question_title": {
+   "with": {
+    "n": 27,
+    "of": 45,
+    "pct": 60.0
+   },
+   "without": {
+    "n": 702,
+    "of": 1764,
+    "pct": 39.8
+   },
+   "gap": 20.2,
+   "gap_range": [
+    4.5,
+    36.1
+   ],
+   "inside_gap": 7.6,
+   "inside_range": [
+    -8.3,
+    24.3
+   ],
+   "inside_projects": 34,
+   "inside_issues": 224
+  },
+  "weekend": {
+   "with": {
+    "n": 169,
+    "of": 420,
+    "pct": 40.2
+   },
+   "without": {
+    "n": 560,
+    "of": 1389,
+    "pct": 40.3
+   },
+   "gap": -0.1,
+   "gap_range": [
+    -5.9,
+    6.1
+   ],
+   "inside_gap": -1.2,
+   "inside_range": [
+    -6.3,
+    4.1
+   ],
+   "inside_projects": 172,
+   "inside_issues": 1170
+  }
+ },
+ "features_replied_or_closed": {
+  "repro": {
+   "with": {
+    "n": 456,
+    "of": 709,
+    "pct": 64.3
+   },
+   "without": {
+    "n": 635,
+    "of": 1100,
+    "pct": 57.7
+   },
+   "gap": 6.6,
+   "gap_range": [
+    0.3,
+    12.8
+   ],
+   "inside_gap": 6.5,
+   "inside_range": [
+    1.5,
+    11.7
+   ],
+   "inside_projects": 162,
+   "inside_issues": 1170
+  },
+  "repro_bugs": {
+   "with": {
+    "n": 367,
+    "of": 576,
+    "pct": 63.7
+   },
+   "without": {
+    "n": 249,
+    "of": 407,
+    "pct": 61.2
+   },
+   "gap": 2.5,
+   "gap_range": [
+    -5.4,
+    10.7
+   ],
+   "inside_gap": 5.2,
+   "inside_range": [
+    -1.9,
+    12.5
+   ],
+   "inside_projects": 105,
+   "inside_issues": 552
+  },
+  "code": {
+   "with": {
+    "n": 568,
+    "of": 863,
+    "pct": 65.8
+   },
+   "without": {
+    "n": 523,
+    "of": 946,
+    "pct": 55.3
+   },
+   "gap": 10.5,
+   "gap_range": [
+    4.2,
+    17.1
+   ],
+   "inside_gap": 2.6,
+   "inside_range": [
+    -3.1,
+    8.3
+   ],
+   "inside_projects": 166,
+   "inside_issues": 1145
+  },
+  "long": {
+   "with": {
+    "n": 617,
+    "of": 1019,
+    "pct": 60.5
+   },
+   "without": {
+    "n": 474,
+    "of": 790,
+    "pct": 60.0
+   },
+   "gap": 0.5,
+   "gap_range": [
+    -5.5,
+    6.5
+   ],
+   "inside_gap": -1.0,
+   "inside_range": [
+    -6.2,
+    4.0
+   ],
+   "inside_projects": 192,
+   "inside_issues": 1258
+  },
+  "question_title": {
+   "with": {
+    "n": 31,
+    "of": 45,
+    "pct": 68.9
+   },
+   "without": {
+    "n": 1060,
+    "of": 1764,
+    "pct": 60.1
+   },
+   "gap": 8.8,
+   "gap_range": [
+    -6.5,
+    24.3
+   ],
+   "inside_gap": 8.0,
+   "inside_range": [
+    -6.0,
+    22.3
+   ],
+   "inside_projects": 34,
+   "inside_issues": 224
+  },
+  "weekend": {
+   "with": {
+    "n": 245,
+    "of": 420,
+    "pct": 58.3
+   },
+   "without": {
+    "n": 846,
+    "of": 1389,
+    "pct": 60.9
+   },
+   "gap": -2.6,
+   "gap_range": [
+    -8.8,
+    3.7
+   ],
+   "inside_gap": -6.1,
+   "inside_range": [
+    -11.4,
+    -0.9
+   ],
+   "inside_projects": 172,
+   "inside_issues": 1170
+  }
+ },
+ "replied_or_closed": {
+  "n": 1091,
+  "of": 1809,
+  "pct": 60.3,
+  "range": [
+   56.4,
+   64.0
+  ]
+ },
+ "length": [
+  {
+   "name": "under 50 words",
+   "n": 136,
+   "of": 314,
+   "pct": 43.3,
+   "range": [
+    36.2,
+    50.4
+   ]
+  },
+  {
+   "name": "50 to 149",
+   "n": 205,
+   "of": 476,
+   "pct": 43.1,
+   "range": [
+    36.7,
+    49.1
+   ]
+  },
+  {
+   "name": "150 to 399",
+   "n": 269,
+   "of": 710,
+   "pct": 37.9,
+   "range": [
+    32.6,
+    43.3
+   ]
+  },
+  {
+   "name": "400 or more",
+   "n": 119,
+   "of": 309,
+   "pct": 38.5,
+   "range": [
+    31.4,
+    45.8
+   ]
+  }
+ ],
+ "projects_with_5": {
+  "of": 144,
+  "none": 32,
+  "most": 30,
+  "issues": 1264,
+  "none_by_chance": 3,
+  "most_by_chance": 3
+ },
+ "big_minus_small": {
+  "gap": 14.0,
+  "range": [
+   3.4,
+   24.2
+  ]
+ },
+ "checked": {
+  "of": 40,
+  "wrong": 0,
+  "arguable": 2,
+  "project_silent": 25,
+  "acted": 12,
+  "not_a_request": 1,
+  "wrong_up_to_pct": 7.2
+ }
+}

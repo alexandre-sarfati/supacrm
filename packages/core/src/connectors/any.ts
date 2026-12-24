@@ -133,8 +133,9 @@ export function at(payload: unknown, path: string): unknown {
  */
 export function parseJson(text: string): unknown {
   // The text is rewritten, never a reviver's `context.source`: Next replaces `JSON.parse` and drops it. A string is
-  // matched whole, so digits inside one are left alone.
-  return JSON.parse(/\d{16}/.test(text) ? text.replace(/"(?:[^"\\]|\\.)*"|(?<![\w.+-])-?\d{16,}(?![\d.eE])/g, (m) => (m[0] === '"' || Number.isSafeInteger(Number(m)) ? m : `"${m}"`)) : text);
+  // matched whole, so digits inside one are left alone; one that never closes is taken to the end, or every quote after
+  // it would be tried against the rest of the text again (half a megabyte took a minute).
+  return JSON.parse(/\d{16}/.test(text) ? text.replace(/"[^"\\]*(?:\\[\s\S][^"\\]*)*"?|(?<![\w.+-])-?\d{16,}(?![\d.eE])/g, (m) => (m[0] === '"' || Number.isSafeInteger(Number(m)) ? m : `"${m}"`)) : text);
 }
 
 /** What a path expression says of a payload, as one line of text; null for nothing. */
@@ -181,7 +182,9 @@ export function mapEvent(event: unknown, mapping: Mapping, door: string): Mapped
   const email = get("email")?.toLowerCase() ?? null;
   const kind = get("kind")?.slice(0, 120) ?? null;
   const lines = mapping.lines;
-  const spec = lines ? (kind !== null && kind in lines ? lines[kind]! : "*" in lines ? lines["*"]! : defaultLine(door, kind)) : defaultLine(door, kind);
+  // The sender writes the kind: `constructor` is not a line of the mapping because every object has one.
+  const listed = kind !== null && lines && Object.hasOwn(lines, kind) ? kind : lines && Object.hasOwn(lines, "*") ? "*" : null;
+  const spec = listed === null ? defaultLine(door, kind) : lines![listed]!;
   const subject = get("subject");
   const gist = gistOf(get("text"));
   const account = get("account")?.slice(0, 120) ?? null;

@@ -1,6 +1,7 @@
 import { ASSISTANTS, CHATGPT_PLANS_SOURCES, SELF_HOST_MCP, SELF_HOST_TRY } from "@/lib/install";
 import { CHANNEL_PAGES, CHANNELS_HUB, STACK, STACK_VIA, channelPath, channelText, updatedLine } from "@/lib/channel-pages";
 import { GUIDES, guideText } from "@/lib/guides";
+import { UNANSWERED_PAGE, unansweredText } from "@/lib/unanswered";
 import { GLANCE, RIVAL_LIST, RIVALS, rivalPath, rivalText } from "@/lib/rivals";
 import { CHANNELS_PAGE, COMPARE_PAGE, DOCS_PAGE, PRIVACY_PAGE, TERMS_PAGE } from "@/lib/pages";
 import { CONTACT_LABEL, ISSUES_URL, LICENSE, MCP_URL, PRODUCT_NAME, REPO_PUBLIC, REPO_URL, SITE_URL } from "@/lib/site";
@@ -123,6 +124,7 @@ ${CHANNEL_PAGES.map((c) => `- [${c.name}](${SITE_URL}${channelPath(c.slug)}): ${
 - [Compare](${SITE_URL}${COMPARE_PAGE.page.path}): ${PRODUCT_NAME} vs ${RIVAL_LIST} or a traditional CRM, and when to pick each.
 ${RIVALS.map((r) => `- [${PRODUCT_NAME} vs ${r.name}](${SITE_URL}${rivalPath(r)}): ${r.description}`).join("\n")}
 ${GUIDES.map((g) => `- [${g.name}](${SITE_URL}${g.path}): ${g.description}`).join("\n")}
+- [${UNANSWERED_PAGE.name}](${SITE_URL}${UNANSWERED_PAGE.path}): ${UNANSWERED_PAGE.description}
 - [Privacy](${SITE_URL}${PRIVACY_PAGE.page.path}): what ${PRODUCT_NAME} keeps, and how to have it deleted.
 - [Terms](${SITE_URL}${TERMS_PAGE.page.path}): free today, acceptable use.
 - [llms-full.txt](${SITE_URL}/llms-full.txt): this guide, then every page above in full.
@@ -197,4 +199,4 @@ const compare = [
 ].join("\n");
 
 /** llms-full.txt: the guide, then every page's words in full, from the same records the pages render (lib/pages.ts, lib/channel-pages.ts). */
-export const LLMS_FULL_TXT = [LLMS_TXT.trimEnd(), "", "# The pages, in full", "", hub, "", ...CHANNEL_PAGES.flatMap((c) => [channelText(c, SITE_URL), ""]), compare, "", ...RIVALS.flatMap((r) => [rivalText(r, SITE_URL, updatedLine(r.checked).replace("Last updated ", "")), ""]), ...GUIDES.flatMap((g) => [guideText(g, SITE_URL), ""]), legal(PRIVACY_PAGE), "", legal(TERMS_PAGE), ""].join("\n");
+export const LLMS_FULL_TXT = [LLMS_TXT.trimEnd(), "", "# The pages, in full", "", hub, "", ...CHANNEL_PAGES.flatMap((c) => [channelText(c, SITE_URL), ""]), compare, "", ...RIVALS.flatMap((r) => [rivalText(r, SITE_URL, updatedLine(r.checked).replace("Last updated ", "")), ""]), ...GUIDES.flatMap((g) => [guideText(g, SITE_URL), ""]), unansweredText(SITE_URL), "", legal(PRIVACY_PAGE), "", legal(TERMS_PAGE), ""].join("\n");
