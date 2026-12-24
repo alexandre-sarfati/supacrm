@@ -32,6 +32,8 @@ export function testDb(): Promise<Db> {
     try {
       // 42P04: it exists; 23505: another process made it at the same moment.
       await base.pool.query(`CREATE DATABASE ${name}`).catch((e: { code?: string }) => { if (e.code !== "42P04" && e.code !== "23505") throw e; });
+      // A refused value is written whole in the server's log: one test's is a 50 MB line, and GitHub never finished reading it.
+      await base.pool.query(`ALTER DATABASE ${name} SET log_min_messages = fatal`).catch((e: { code?: string }) => { if (e.code !== "42501" && e.code !== "XX000") throw e; });
       secret = (await base.pool.query<{ secret: string }>("SELECT secret FROM door").catch(() => ({ rows: [] }))).rows[0]?.secret ?? null;
     } finally {
       await base.pool.end();

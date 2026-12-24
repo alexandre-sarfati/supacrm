@@ -4,7 +4,7 @@
 [![CI](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml/badge.svg)](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
 
-**The CRM your AI assistant fills in for you. Just tell it what happened.**
+**The CRM that fills itself. Just ask your AI.**
 
 supacrm is an open-source CRM that your AI assistant reads and writes over MCP: one Postgres, one row per person, two
 tools. It is for founders, freelancers and small teams who already work in an AI assistant. Ask who somebody is and what

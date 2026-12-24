@@ -607,7 +607,7 @@ const CRM_COMPARED: Guide = {
       h: "After the",
       accent: "repair",
       p: [
-        "First run, supacrm 0.2.5: 7 of 10. After we repaired what this test showed us: 7 of 10. The others were not given that second chance.",
+        "First run, supacrm 0.2.5: 7 of 10. After we repaired what these questions showed us: 7 of 10. The others were not given that second chance.",
         "The same calls were made again on an empty database, with the version built from our source code. Question 9 took 5 calls instead of 8, so 17 in all instead of 20. The tool list grew from 12,509 to 12,595 tokens.",
       ],
       list: { kind: "checks", items: [
