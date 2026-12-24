@@ -1,0 +1,17 @@
+name: five-espo
+services:
+  db:
+    image: mariadb:11.4
+    environment: {MARIADB_ROOT_PASSWORD: root, MARIADB_DATABASE: espocrm, MARIADB_USER: espo, MARIADB_PASSWORD: espo}
+    healthcheck: {test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"], interval: 3s, retries: 40}
+  app:
+    image: espocrm/espocrm:10.0.14
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      ESPOCRM_DATABASE_HOST: db
+      ESPOCRM_DATABASE_USER: espo
+      ESPOCRM_DATABASE_PASSWORD: espo
+      ESPOCRM_ADMIN_USERNAME: admin
+      ESPOCRM_ADMIN_PASSWORD: Sup3r-Local-Pass!
+      ESPOCRM_SITE_URL: http://localhost:18102
+    ports: ["18102:80"]

@@ -1,0 +1,13 @@
+name: five-monica
+services:
+  app:
+    image: monica:6.0.0-apache
+    environment:
+      APP_KEY: "base64:ZmFrZS1rZXktZm9yLWxvY2FsLXRlc3Qtb25seS0wMDE="
+      APP_URL: http://localhost:18101
+      APP_ENV: production
+      DB_CONNECTION: sqlite
+      MONICA_SELF_HOSTED: "true"
+      MAIL_MAILER: log
+      MONICA_MCP_REQUESTS_PER_MINUTE: "600"
+    ports: ["18101:80"]

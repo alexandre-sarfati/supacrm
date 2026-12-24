@@ -573,7 +573,118 @@ const SHARED_MEMORY: Guide = {
   updated: "2026-12-24",
 };
 
-export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY, CONNECTOR_SAFETY, SHARED_MEMORY];
+const CRM_COMPARED: Guide = {
+  slug: "open-source-crm-mcp",
+  path: "/open-source-crm-mcp",
+  title: "Twenty beat our CRM: 4 open-source CRMs over MCP",
+  description: "Twenty answered 9 of 10 fully, EspoCRM 8, our supacrm 7 and Monica 7. We repaired ours and ran it again: still 7. Every call, token count and setup trap.",
+  name: "4 open-source CRMs over MCP",
+  h1: "Twenty beat our CRM: 4 open-source CRMs, one assistant, the same 10 questions",
+  accent: "Twenty beat our CRM",
+  pill: "Comparison",
+  answer: "Twenty scored best: 9 of 10 answered in full. EspoCRM answered 8. supacrm, which is ours, answered 7, like Monica. We then repaired two faults this showed in supacrm and ran it again: 7 of 10, the same. The others were not given that second chance. No question got a wrong answer. One assistant, 24 December 2026.",
+  tldr: [
+    "Twenty answered the most: it has a sales pipeline, and the assistant could create a new field by itself.",
+    "EspoCRM gave the shortest answers, and you choose each thing the assistant may do.",
+    "For a sales pipeline, Twenty and EspoCRM are better than supacrm, which has no deal stages.",
+  ],
+  sections: [
+    {
+      id: "lost",
+      h: "Where ours",
+      accent: "lost",
+      p: ["We make supacrm, so its losses come first. These are from the first run, on version 0.2.5."],
+      list: { kind: "checks", items: [
+        { h: "Full answers", p: "7 of 10. Twenty gave 9 and EspoCRM 8." },
+        { h: "No pipeline", p: "The stage of a deal had to be read out of the text of a quote (question 5), and there was no stage to set to won (question 10). We have not added one: for a pipeline, Twenty and EspoCRM are better." },
+        { h: "Reminders closed without being asked", p: "Logging a call closed the reminder already set on that person (question 6). Marking a quote accepted closed the reminder set three questions earlier (question 10)." },
+        { h: "A heavier tool list than EspoCRM", p: "Its 2 tools weigh 12,509 tokens before any question. The 24 tools set up in EspoCRM weigh 11,217. EspoCRM also answered in fewer tokens: 4,414 against 5,307." },
+        { h: "Refused calls", p: "Question 9 took 8 calls: two were refused, two saved nothing, and there is no edit for several people at once. Two database queries elsewhere were refused before one worked." },
+      ] },
+    },
+    {
+      id: "again",
+      h: "After the",
+      accent: "repair",
+      p: [
+        "First run, supacrm 0.2.5: 7 of 10. After we repaired what this test showed us: 7 of 10. The others were not given that second chance.",
+        "The same calls were made again on an empty database, with the version built from our source code. Question 9 took 5 calls instead of 8, so 17 in all instead of 20. The tool list grew from 12,509 to 12,595 tokens.",
+      ],
+      list: { kind: "checks", items: [
+        { h: "Reminders", p: "A reminder now closes only when what is logged fulfils it: on its channel, on its day or later, or a clear no. The answer says closed or still set. Both reminders lost in the first run stayed." },
+        { h: "Known people", p: "What is sent about somebody already known now fills what was empty, never writes over it, and says what was kept." },
+      ] },
+    },
+    {
+      id: "totals",
+      h: "The four,",
+      accent: "side by side",
+      p: ["A token is the unit an assistant reads and pays in. Counted with OpenAI o200k_base, on the tool list as each server sends it and on every answer. Some assistants load tools only when needed, and then pay less than the list shows."],
+      table: { head: ["CRM", "Full answers", "Calls", "Tools", "Tool list, tokens", "Answers, tokens"], rows: [["supacrm 0.2.5, first run", "7 of 10", "20", "2", "12,509", "5,307"], ["supacrm repaired, second run", "7 of 10", "17", "2", "12,595", "4,880"], ["Twenty 2.75.0", "9 of 10", "33", "102", "79,840", "12,787"], ["EspoCRM 10.0.14 with MCP 0.5.0", "8 of 10", "33", "24", "11,217", "4,414"], ["Monica 6.0.0 (preview)", "7 of 10", "55", "227", "40,999", "45,803"]] },
+    },
+    {
+      id: "questions",
+      h: "Question",
+      accent: "by question",
+      p: ["Five questions read, five write. Right means the answer matched, or the change was there afterwards. Partly means only part of it, or kept as loose text where the question asked for a field or a stage. The questions were written down before any CRM was started."],
+      table: { head: ["Question", "supacrm, first run", "supacrm, repaired", "Twenty", "EspoCRM", "Monica"], rows: [["1. Who is Maya Okafor, and what did she last say?", "right, 1 call", "right, 1 call", "right, 7 calls", "right, 3 calls", "right, 3 calls"], ["2. Who have I not been in touch with for 30 days?", "right, 2 calls", "right, 2 calls", "right, 4 calls", "right, 3 calls", "right, 1 call"], ["3. Which reminders are due or overdue?", "right, 2 calls", "right, 2 calls", "right, 2 calls", "right, 1 call", "right, 2 calls"], ["4. How much has Northwind paid, and when last?", "partly, 1 call", "partly, 1 call", "partly, 3 calls", "partly, 5 calls", "partly, 3 calls"], ["5. Open deals, added up by stage", "partly, 2 calls", "partly, 2 calls", "right, 3 calls", "right, 1 call", "partly, 10 calls"], ["6. Log a 10 minute call with Theo", "right, 1 call", "right, 1 call", "right, 3 calls", "right, 6 calls", "right, 3 calls"], ["7. Remind me on 5 January to call Priya", "right, 1 call", "right, 1 call", "right, 3 calls", "right, 5 calls", "right, 2 calls"], ["8. Add Nadia, office manager at Harbor Dental", "right, 1 call", "right, 1 call", "right, 2 calls", "right, 3 calls", "right, 9 calls"], ["9. Set French for everyone at Cedar Freight", "right, 8 calls", "right, 5 calls", "right, 4 calls", "partly, 4 calls", "right, 16 calls"], ["10. Mark the Lumen deal as won", "partly, 1 call", "partly, 1 call", "right, 2 calls", "right, 2 calls", "partly, 6 calls"]] },
+    },
+    {
+      id: "better",
+      h: "What each does",
+      accent: "better than ours",
+      p: ["What we saw, one per product."],
+      list: { kind: "checks", items: [
+        { h: "Twenty", p: "Deals with stages, added up by the database. The assistant created a Preferred language field, then set it on both people in one call." },
+        { h: "EspoCRM", p: "Whoever runs it decides, one by one, which actions on which records exist for the assistant. A won stage is built in. Its answers were the smallest of the four." },
+        { h: "Monica", p: "Built for people more than sales: custom fields, reminders sorted into overdue and coming, and one call that returns a whole contact as a page of text." },
+      ] },
+      more: [
+        { href: "https://docs.twenty.com/user-guide/ai/capabilities/mcp", label: "Twenty: its MCP server" },
+        { href: "https://www.espocrm.com/extensions/mcp/", label: "EspoCRM: the MCP extension" },
+        { href: "https://www.monicahq.com/en", label: "Monica" },
+      ],
+    },
+    {
+      id: "setup",
+      h: "What got in",
+      accent: "the way",
+      p: ["Each ran in Docker with pinned versions, with the same 8 people, their calls, e-mails, payments, deals and reminders. These are the traps met on 24 December 2026."],
+      list: { kind: "checks", items: [
+        { h: "Twenty", p: "A new workspace arrives with sample people, companies and deals, removed first. For a while after creation it refused changes to its data model. It holds no customer payments, and takes e-mail only from a connected mailbox, so both went in as notes. Two deal stages were added." },
+        { h: "EspoCRM", p: "Each tool is set up by hand, one per action and record type. The assistant needs a role with MCP switched on. Creating a call, task or deal failed until the tools and the role let it name who the record is assigned to. It speaks only the 2026-07-28 version of MCP." },
+        { h: "Monica", p: "Version 6 is a preview. A reminder cannot be created in the past, so the overdue one was loaded with the clock of the app set back. Payments and deals went in as notes, and there is no company record." },
+        { h: "supacrm", p: "It was loaded through its own write tool. Its Stripe connection was not set up, so payments are lines of text." },
+      ] },
+    },
+    {
+      id: "limits",
+      h: "What this",
+      accent: "does not show",
+      p: [
+        "One run, one assistant (Claude Sonnet, model claude-sonnet-5-6), a very small set of records. Another assistant may choose other calls, so read calls and tokens as one path through each product, not as its best.",
+        "The same assistant loaded the records, so it knew the answers and where they were kept. We make one of the four. Speed, screens, teams, hosting and security were not compared.",
+        "Frappe CRM was to be the fifth. It was not run on 24 December 2026: its ready-made image is published for amd64 machines only, and this one was arm64. That is a limit of our setup, not a verdict on it.",
+      ],
+      more: [
+        { href: "https://docs.frappe.io/framework/guides-integration/mcp", label: "Frappe: its MCP support" },
+        { href: "https://github.com/alexandre-sarfati/supacrm/tree/main/studies/open-source-crm-mcp", label: "The questions, the records and every call, to run it again" },
+      ],
+    },
+  ],
+  faq: [
+    { q: "Which open-source CRM has an MCP server?", a: "Twenty and Monica 6 have one built in. EspoCRM has a free official extension. supacrm is made to be used that way. Frappe documents MCP support in its framework, not run here." },
+    { q: "Which needed the fewest calls?", a: "supacrm: 20 for the 10 questions in its first run. Twenty and EspoCRM took 33 each, Monica 55." },
+    { q: "Can I run this myself?", a: "Yes. The folder linked above holds the questions, the records, the loading scripts and every call with its answer." },
+  ],
+  near: { guides: ["mcp-crm", "mcp-connector-safety"], proof: { href: "/case", title: "Proof: who killed the deal?", line: "A made-up CRM your assistant reads over MCP, with no account. Add one address and question the team." } },
+  who: "maya",
+  alt: "Four open-source CRMs connected to one assistant and asked the same ten questions.",
+  published: "2026-12-24",
+  updated: "2026-12-24",
+};
+
+export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY, CONNECTOR_SAFETY, SHARED_MEMORY, CRM_COMPARED];
 
 /** A guide as a site page: its metadata, share card, breadcrumb name and sitemap entry. */
 export const guideSitePage = (g: Guide): SitePage => ({

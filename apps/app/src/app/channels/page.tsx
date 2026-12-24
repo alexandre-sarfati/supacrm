@@ -145,11 +145,11 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                   />
                 </Part>
 
-                {(d.handshake === "zoom" || d.signature === "standard-webhooks") && v.member && (
-                  <Part title="The tool’s own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret (it starts with whsec_). Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
+                {(d.handshake === "zoom" || d.signature) && v.member && (
+                  <Part title="The tool’s own secret" about={d.handshake === "zoom" ? "Zoom checks the address before it sends anything, with the Secret Token of your Zoom app. Paste it here; it is kept encrypted and never shown again." : `${d.vendor} signs every event with its own signing secret${d.signature === "standard-webhooks" ? " (it starts with whsec_)" : ""}. Paste it here: from then on an event it did not sign is refused. It is kept encrypted and never shown again.`}>
                     <form action={saveVendorSecret} className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                       <input type="hidden" name="name" value={d.name} />
-                      <label className={fieldLabel}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : "whsec_…"} /></label>
+                      <label className={fieldLabel}><span className="sr-only">{d.handshake === "zoom" ? "Secret token" : "Signing secret"}</span><input name="value" type="password" required minLength={8} maxLength={200} autoComplete="off" className={input} placeholder={d.vendorSecretSet ? "Saved. Paste a new one to replace it." : d.handshake === "zoom" ? "Secret Token" : d.signature === "standard-webhooks" ? "whsec_…" : "Secret"} /></label>
                       <button className={small}>Save</button>
                     </form>
                   </Part>

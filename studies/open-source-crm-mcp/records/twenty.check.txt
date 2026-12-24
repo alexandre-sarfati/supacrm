@@ -1,0 +1,29 @@
+ q  | nameFirstName |             title              |       startedAt        |        endedAt         
+----+---------------+--------------------------------+------------------------+------------------------
+ Q6 | Theo          | He wants the quote in January. | 2026-12-24 14:00:00+00 | 2026-12-24 14:10:00+00
+(1 row)
+
+ q  | nameFirstName |               title                |         dueAt          | status 
+----+---------------+------------------------------------+------------------------+--------
+ Q7 | Priya         | Call Priya Raman about the renewal | 2027-01-05 09:00:00+00 | TODO
+(1 row)
+
+ q  | nameFirstName | nameLastName |    jobTitle    |  emailsPrimaryEmail  |    company    
+----+---------------+--------------+----------------+----------------------+---------------
+ Q8 | Nadia         | Kerr         | Office manager | nadia@harbor.example | Harbor Dental
+(1 row)
+
+ q  | nameFirstName | preferredLanguage 
+----+---------------+-------------------
+ Q9 | Clara         | French
+ Q9 | Samir         | French
+(2 rows)
+
+  q  |          name          |     stage     
+-----+------------------------+---------------
+ Q10 | Northwind renewal 2027 | PROPOSAL
+ Q10 | Cedar tracking add-on  | QUALIFICATION
+ Q10 | Harbor annual plan     | PROPOSAL
+ Q10 | Lumen website package  | CUSTOMER
+(4 rows)
+

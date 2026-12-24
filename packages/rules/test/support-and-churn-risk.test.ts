@@ -123,7 +123,9 @@ describe("churn risk", () => {
     const plan = touch(-1, { playId: "support", outcome: "planned", note: "WhatsApp: tell him the export is fixed", channel: "whatsapp", createdAt: daysBefore(2) });
     const r = openRequestOf([plan])!;
     expect([r.waitingOn, r.asked, r.channel, r.since, r.next!.what]).toEqual(["us", "WhatsApp: tell him the export is fixed", "whatsapp", daysBefore(2), "WhatsApp: tell him the export is fixed"]);
-    expect(openRequestOf([plan, { ...line(1, "sent", null), createdAt: daysBefore(1) }])!.next).toBeNull();
+    expect(openRequestOf([plan, { ...line(1, "sent", null), channel: "whatsapp" as const, createdAt: daysBefore(1) }])!.next).toBeNull();
+    // Another channel, before the reminder's day: it stays set.
+    expect(openRequestOf([plan, { ...line(1, "sent", null), channel: "email" as const, createdAt: daysBefore(1) }])!.next).not.toBeNull();
     expect(openRequestOf([plan, { ...line(1, "resolved", null), createdAt: daysBefore(1) }])).toBeNull();
   });
 

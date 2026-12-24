@@ -1,31 +1,36 @@
 import type { Outcome, Touch } from "./types.ts";
 
-type Dated = Pick<Touch, "outcome" | "at" | "createdAt" | "collected">;
+type Dated = Pick<Touch, "outcome" | "channel" | "at" | "createdAt" | "collected">;
 
 /** When a touch was written; a row read before the column existed says when it happened. */
 const writtenAt = (t: Dated): number => (t.createdAt ?? t.at).getTime();
+const day = (t: Dated): string => t.at.toISOString().slice(0, 10);
+
+/** Outcomes that end what was planned whatever the channel and the day: a decision about the person, or a request closed. */
+const ENDS: ReadonlySet<Outcome> = new Set(["let_be", "skipped", "declined", "resolved", "decided"]);
 
 /**
- * What comes next with a person: the planned action written last, unless something was done after it was written.
+ * THE rule that closes a reminder: a thing done fulfils it when it is on the reminder's channel, or happened on its day
+ * or later, or ends the matter (`let_be`, `skipped`, `declined`, `resolved`). Anything else leaves it set: a call logged
+ * today does not eat an e-mail planned for next month.
+ */
+const fulfils = (done: Dated, planned: Dated): boolean => ENDS.has(done.outcome) || done.channel === planned.channel || day(done) >= day(planned);
+
+/**
+ * What comes next with a person: the planned action written last, unless something done after it was written fulfils it.
  * A line the collector read (`collected`) is a fact, not a decision: the plan stands through it, a reply included (they
  * show as having answered; what to do next is decided by a person or by the run that plans).
  * So a plan moved to an EARLIER day replaces the older plan, and a plan made after today's call, due today, stands.
- * A planned touch read before `createdAt` existed has only its due day: it stands while nothing was done after that day.
+ * A planned touch read before `createdAt` existed has only its due day: what was done after that day closes it.
  * `touches` in any order.
  */
 export function nextActionOf<T extends Dated>(touches: readonly T[]): T | null {
   let next: T | null = null;
-  let done = 0;
-  let doneWritten = 0;
-  for (const t of touches) {
-    if (t.collected) continue;
-    if (t.outcome !== "planned") {
-      done = Math.max(done, t.at.getTime());
-      doneWritten = Math.max(doneWritten, writtenAt(t));
-    } else if (!next || writtenAt(t) > writtenAt(next)) next = t;
-  }
+  for (const t of touches) if (!t.collected && t.outcome === "planned" && (!next || writtenAt(t) > writtenAt(next))) next = t;
   if (!next) return null;
-  return (next.createdAt ? next.createdAt.getTime() >= doneWritten : next.at.getTime() > done) ? next : null;
+  const plan = next;
+  const after = (t: Dated) => (plan.createdAt ? writtenAt(t) > plan.createdAt.getTime() : t.at.getTime() >= plan.at.getTime());
+  return touches.some((t) => !t.collected && t.outcome !== "planned" && after(t) && fulfils(t, plan)) ? null : plan;
 }
 
 /** A founder closing a person: left as it is, skipped, declined. */

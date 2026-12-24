@@ -1,0 +1,6 @@
+# The same stack, the app built from this repository after the repair: run from this folder.
+name: five-supacrm
+services:
+  app:
+    image: supacrm:repaired
+    build: ../../..

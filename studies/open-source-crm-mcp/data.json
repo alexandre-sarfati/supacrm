@@ -1,0 +1,55 @@
+{
+  "today": "2026-12-24",
+  "currency": "EUR",
+  "companies": [
+    {"name": "Northwind Bakery", "domain": "northwind.example"},
+    {"name": "Lumen Studio", "domain": "lumen.example"},
+    {"name": "Cedar Freight", "domain": "cedar.example"},
+    {"name": "Harbor Dental", "domain": "harbor.example"}
+  ],
+  "people": [
+    {"first": "Maya", "last": "Okafor", "company": "Northwind Bakery", "email": "maya@northwind.example", "phone": "+447700900101", "role": "Owner"},
+    {"first": "Theo", "last": "Lind", "company": "Northwind Bakery", "email": "theo@northwind.example", "phone": "+447700900102", "role": "Buyer"},
+    {"first": "Priya", "last": "Raman", "company": "Lumen Studio", "email": "priya@lumen.example", "phone": "+447700900103", "role": "Director"},
+    {"first": "Jonas", "last": "Weber", "company": "Lumen Studio", "email": "jonas@lumen.example", "phone": "+447700900104", "role": "Finance lead"},
+    {"first": "Clara", "last": "Dubois", "company": "Cedar Freight", "email": "clara@cedar.example", "phone": "+447700900105", "role": "Operations manager"},
+    {"first": "Samir", "last": "Haddad", "company": "Cedar Freight", "email": "samir@cedar.example", "phone": "+447700900106", "role": "Dispatcher"},
+    {"first": "Elena", "last": "Rossi", "company": "Harbor Dental", "email": "elena@harbor.example", "phone": "+447700900107", "role": "Practice manager"},
+    {"first": "Owen", "last": "Price", "company": "Harbor Dental", "email": "owen@harbor.example", "phone": "+447700900108", "role": "Dentist"}
+  ],
+  "calls": [
+    {"person": "maya@northwind.example", "at": "2026-10-06T10:00:00Z", "summary": "Walked through the catering order."},
+    {"person": "jonas@lumen.example", "at": "2026-11-03T14:00:00Z", "summary": "Asked about paying once a year."},
+    {"person": "clara@cedar.example", "at": "2026-11-12T09:30:00Z", "summary": "Wants delivery tracking before she renews."},
+    {"person": "priya@lumen.example", "at": "2026-12-03T11:00:00Z", "summary": "Agreed the scope of the website package."},
+    {"person": "maya@northwind.example", "at": "2026-12-15T16:00:00Z", "summary": "Said the board signs the renewal in January."},
+    {"person": "elena@harbor.example", "at": "2026-12-18T08:45:00Z", "summary": "Asked for a second chair on the plan."}
+  ],
+  "emails": [
+    {"person": "owen@harbor.example", "at": "2026-09-29T09:00:00Z", "direction": "out", "subject": "The plan details", "body": "Here are the plan details you asked for."},
+    {"person": "samir@cedar.example", "at": "2026-10-20T12:00:00Z", "direction": "in", "subject": "Away", "body": "I am out until November, write to me then."},
+    {"person": "theo@northwind.example", "at": "2026-11-05T15:00:00Z", "direction": "out", "subject": "Catering schedule", "body": "Sending the catering schedule."},
+    {"person": "jonas@lumen.example", "at": "2026-11-20T10:30:00Z", "direction": "in", "subject": "Yearly billing", "body": "Can we move to yearly billing?"},
+    {"person": "clara@cedar.example", "at": "2026-12-10T13:00:00Z", "direction": "in", "subject": "Tracking", "body": "Is tracking ready? We decide in January."},
+    {"person": "maya@northwind.example", "at": "2026-12-21T17:20:00Z", "direction": "in", "subject": "Renewal quote", "body": "Please send the renewal quote before 8 January."}
+  ],
+  "payments": [
+    {"person": "maya@northwind.example", "at": "2026-10-15T08:00:00Z", "amount": 1200},
+    {"person": "maya@northwind.example", "at": "2026-11-15T08:00:00Z", "amount": 1200},
+    {"person": "clara@cedar.example", "at": "2026-11-28T08:00:00Z", "amount": 800},
+    {"person": "priya@lumen.example", "at": "2026-12-02T08:00:00Z", "amount": 4500},
+    {"person": "maya@northwind.example", "at": "2026-12-15T08:00:00Z", "amount": 1200}
+  ],
+  "reminders": [
+    {"person": "samir@cedar.example", "due": "2026-12-01", "what": "Write to Samir again."},
+    {"person": "jonas@lumen.example", "due": "2026-12-24", "what": "Answer Jonas on yearly billing."},
+    {"person": "elena@harbor.example", "due": "2026-12-28", "what": "Send Elena the second chair terms."},
+    {"person": "theo@northwind.example", "due": "2027-01-12", "what": "Check the catering schedule with Theo."}
+  ],
+  "deals": [
+    {"name": "Northwind renewal 2027", "company": "Northwind Bakery", "person": "maya@northwind.example", "stage": "Proposal", "amount": 6000},
+    {"name": "Lumen website package", "company": "Lumen Studio", "person": "priya@lumen.example", "stage": "Negotiation", "amount": 9000},
+    {"name": "Cedar tracking add-on", "company": "Cedar Freight", "person": "clara@cedar.example", "stage": "Qualification", "amount": 2500},
+    {"name": "Harbor annual plan", "company": "Harbor Dental", "person": "elena@harbor.example", "stage": "Proposal", "amount": 3000}
+  ]
+}

@@ -1,0 +1,30 @@
+name: five-twenty
+services:
+  server:
+    image: twentycrm/twenty:v2.75.0
+    ports: ["18103:3000"]
+    environment: &env
+      NODE_PORT: 3000
+      PG_DATABASE_URL: postgres://postgres@db:5432/default
+      SERVER_URL: http://localhost:18103
+      REDIS_URL: redis://redis:6379
+      STORAGE_TYPE: local
+      ENCRYPTION_KEY: local-test-only-key-0123456789abcdef0123456789
+      APP_SECRET: local-test-only-secret-0123456789abcdef
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_started}}
+    healthcheck: {test: curl --fail http://localhost:3000/healthz, interval: 5s, retries: 80}
+  worker:
+    image: twentycrm/twenty:v2.75.0
+    command: ["yarn", "worker:prod"]
+    environment:
+      <<: *env
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+    depends_on: {server: {condition: service_healthy}}
+  db:
+    image: postgres:17.6
+    environment: {POSTGRES_USER: postgres, POSTGRES_HOST_AUTH_METHOD: trust, POSTGRES_DB: default}
+    healthcheck: {test: pg_isready -U postgres, interval: 3s, retries: 30}
+  redis:
+    image: redis:7.4
+    command: ["--maxmemory-policy", "noeviction"]

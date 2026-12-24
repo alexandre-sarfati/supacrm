@@ -4,17 +4,22 @@
 [![CI](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml/badge.svg)](https://github.com/alexandre-sarfati/supacrm/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
 
-**The CRM that fills itself. Just ask your AI.**
+**The CRM your AI assistant fills in for you. Just tell it what happened.**
 
 supacrm is an open-source CRM that your AI assistant reads and writes over MCP: one Postgres, one row per person, two
-tools. Ask who somebody is and what you promised them. Every line of the answer says when it was said, and where.
+tools. It is for founders, freelancers and small teams who already work in an AI assistant. Ask who somebody is and what
+you promised them. Every line of the answer says when it was said, and where.
 
 ![An assistant is told about a call; the person moves on the board and gets a reminder](docs/img/demo.gif)
 
 *You say "I just called Sara, she wants a proposal, remind me today". One `supacrm_log` call, and Sara moves on the board.
 Invented people.*
 
-**Start, hosted and free.** Paste this in a new chat with your assistant:
+**Start, hosted and free,** with Claude, Claude Code, Codex or Cursor (ChatGPT: some plans only). The hosted CRM keeps
+names, contact details and one dated line per exchange; it never sends a message; you can have it all deleted
+([privacy](https://supacrm.ai/privacy)). Or [keep everything on your machine](docs/self-host.md).
+
+Paste this in a new chat with your assistant. The link is a plain-text setup guide, so you can read it first:
 
 ```
 set up supacrm - https://supacrm.ai/llms.txt

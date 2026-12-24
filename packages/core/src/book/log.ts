@@ -5,6 +5,7 @@ import type { Refusal } from "@gtmsync/rules/fence";
 import { PRODUCT } from "@gtmsync/rules/product";
 import { BRIEF_BLOCK_HOLDS, BRIEF_BLOCK_IDS, BRIEF_BLOCK_MAX, BRIEF_BLOCK_TITLES, BRIEF_REQUIRED, CHANNELS, KINDS, NEEDS_HUMAN, OUTCOMES, PROPOSAL_PERS, SEVERITIES, SUPPORT_PLAY, VERDICTS, channelsRead, closesRequest, customerProofOf, dayFromWords, dayIn, daysBetween, decisionNote, named, nextActionOf, openRequestOf, proposalNote, proposesMoney, rank, registerPartsMissing, settledNote, supportNote, weekdayOf } from "@gtmsync/rules";
 import type { BriefBlock, BriefBlockId, Touch } from "@gtmsync/rules";
+import { nameKey } from "@gtmsync/rules/twin";
 import { namesake, NAMESAKES_SHOWN, nobodyFix, whoOut } from "./ask.ts";
 import { COLLECTOR, IDENTITY_FIELDS, KEPT_FIELD, leadFor, leadsOf, loadPeople, recordId, personalCovers, readBook, touchOf, whollyPersonal } from "./people.ts";
 import { CONFIDENCES, CONTACT_KINDS, contactValue } from "./contacts.ts";
@@ -167,7 +168,7 @@ export const logInput = {
     })
     .optional(),
   next: strict({
-      channel: z.enum(NEXT_CHANNELS),
+      channel: z.enum(NEXT_CHANNELS).describe("A visit or a meeting to come is `call`; `what` says it."),
       due: text.describe("The day it is due: `YYYY-MM-DD`, or the user's own words in English, read in the workspace's time zone (`tomorrow`, `friday`, `next tuesday`, `in 2 weeks`, `end of month`, `15 december`). The answer's `due` says the day it fell on."),
       what: text.describe("One plain sentence a person would say: the channel, a verb, the thing. No label of a sequence before it (\"Touch 2:\", \"Step 3 (value):\"): the user reads this line as it is. The story and the proofs live in `done` lines and in `brief`: the board shows this line's first sentence."),
       reason: z.enum(NEXT_REASONS).optional().describe("Required for a verified customer (paying, by billing and by the product). `support`: answering, fixing or booking again something they asked; they move to the Support tab and off the sales board. `sales`: selling them something (an upgrade, a renewal, a referral)."),
@@ -630,6 +631,8 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
 
   let known: string | null = null;
   let alreadyIn = false;
+  const filled: string[] = [];
+  const keptAsItWas: Record<string, string> = {};
   if (args.person) {
     const holders = await store.whoHolds(args.person);
     known = holders.length === 1 ? holders[0]! : null;
@@ -686,6 +689,13 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     if (source === BY_HAND) {
       // One person, one row across sources: a founder's conversation with somebody the book holds is that person's.
       known = (lead.email && (await store.findPerson(lead.email))) || (lead.linkedinUrl && (await store.findPerson(lead.linkedinUrl))) || null;
+      // A full name with nothing that could tell two people apart, and a row that carries it: the caller says which. Never
+      // written to that row on the name alone, never a silent second one.
+      const full = lead.email || lead.linkedinUrl || lead.phone || lead.company || lead.role || leadId ? null : nameKey(lead.name);
+      if (full) {
+        const same = (await readBook(store, cfg, now)).pipeline.rows.filter((r) => nameKey(r.name) === full);
+        if (same.length) return refuse("several", `${same.length === 1 ? "Somebody is" : `${same.length} people are`} already named "${lead.name}": nothing was written. The same person: log again with \`person\`, their key. Somebody else: add to \`lead\` what tells them apart (an email, a company, a role).`, { people: same.slice(0, NAMESAKES_SHOWN).map((r) => namesake(r, cfg)) });
+      }
       alreadyIn = known !== null;
       if (!known && !(leadId ?? ownLeadId(lead))) return refuse("lead_id", "Nobody to let in: give the lead's `email`, or their `name` or `company`.");
     } else if (!leadId) return refuse("lead_id", "`lead.id` is missing: their stable id in the source of the signal.");
@@ -766,6 +776,27 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
     }
     // A phone number is a way to know somebody: whoever else holds it becomes this person (`Store.setPhone`).
     if (typeof factFields.phone === "string") key = (await store.setPhone(key, factFields.phone)) ?? key;
+    // Somebody already in the book: what the `lead` block knows fills what is empty, never over what is held.
+    if (alreadyIn) {
+      const identity: Record<string, unknown> = one?.facts[0]?.identity ?? {};
+      const held = factFields as Record<string, unknown>;
+      for (const [field, value] of Object.entries(lead)) {
+        if (typeof value !== "string" || !value) continue;
+        const now_ = identity[field];
+        if (now_) {
+          if (String(now_).toLowerCase() !== value.toLowerCase()) keptAsItWas[field] = String(now_);
+        } else if (FACT_FIELDS.includes(field) && held[field] === undefined) {
+          held[field] = value;
+          filled.push(field);
+        } else {
+          const kind = field === "linkedinUrl" ? "linkedin" : field;
+          if (kind === "email" || kind === "phone" || kind === "linkedin") {
+            points.push({ kind, value: contactValue(kind, value, args.facts?.country ?? lead.country), source: "founder", confidence: "sure", seenAt: now.toISOString() } as (typeof points)[number]);
+            filled.push(field);
+          }
+        }
+      }
+    }
     if (points.length) {
       const rows: ContactInput[] = points.map((c) => ({ person: key, kind: c.kind, value: c.value!, source: c.source, externalId: c.externalId ?? `${c.source}:${new Date(c.seenAt).toISOString()}`, confidence: c.confidence, detail: c.detail ?? null, seenAt: new Date(c.seenAt).toISOString() }));
       contactsNew = await store.saveContacts(rows, actor, by, nowIso);
@@ -872,7 +903,12 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
         nextSkipped = true;
       } else await store.appendTouch({ key: `${key}:planned:${written}`, person: key, play: support ? SUPPORT_PLAY : play, channel, outcome: "planned", note: what, owner: whose ?? actor, actor, by, at, written_at: written, external_id: null }, nowIso);
     }
-    const after = (await loadPeople(store, now, key)).facts[0];
+    const reloaded = await loadPeople(store, now, key);
+    const after = reloaded.facts[0];
+    // The reminder that stood before this call, and what became of it: never closed without the answer saying so.
+    const stood = nextActionOf(one?.facts[0]?.touches ?? []) ?? nextActionOf(requests);
+    const stands = nextActionOf(after?.touches ?? []) ?? nextActionOf(reloaded.support.get(key) ?? []);
+    const reminder = !stood || !(args.done || args.next) ? null : stands?.id === stood.id ? "still set" : args.next ? `replaced by the one for ${args.next.due}` : "closed";
     const proof = args.support && after ? customerProofOf(after, now) : null;
     const { email: _e, emailKind: _k, ...id } = after?.identity ?? { email: null, emailKind: null };
     return {
@@ -887,8 +923,19 @@ export async function log(store: Store, cfg: Config, args: LogArgs, actor: strin
       ...(added ? { added: true } : {}),
       ...(Object.keys(corrected).length ? { lines: corrected } : {}),
       ...(skipped ? { alreadyLogged: skipped } : {}),
-      ...(alreadyIn ? { alreadyInBook: "Somebody in the book already has this email or LinkedIn address: written to that person, no second row. The `lead` fields were not saved; correct who they are with `facts`." } : {}),
-      ...(args.next ? { next: args.next, due: dueOut(args.next.due, today) } : args.done ? { next: "none" } : {}),
+      ...(alreadyIn
+        ? {
+            alreadyInBook: "Somebody in the book already has this email or LinkedIn address: written to that person, no second row. Only what was empty was filled; to change what was kept, use `facts`.",
+            ...(filled.length ? { filled } : {}),
+            ...(Object.keys(keptAsItWas).length ? { kept: keptAsItWas } : {}),
+          }
+        : {}),
+      ...(args.next
+        ? { next: args.next, due: dueOut(args.next.due, today) }
+        : args.done
+          ? { next: stands ? { channel: stands.channel, due: stands.at.toISOString().slice(0, 10), what: stands.note } : "none" }
+          : {}),
+      ...(reminder ? { reminder: `reminder of ${stood!.at.toISOString().slice(0, 10)} ${reminder}` } : {}),
       ...(args.brief ? { briefBlocksLeftOut: BRIEF_BLOCK_IDS.filter((b) => !args.brief![b]) } : {}),
       // Who they are, after this write: what a brief's reading should have filled and did not.
       ...(args.facts || args.brief ? { stillUnknown: Object.entries(id).flatMap(([k, v]) => (v ? [] : [k])) } : {}),
@@ -911,14 +958,14 @@ export const LOG_DESCRIPTION = [
   // What an assistant reads first: when to call, and the everyday writes with their exact call.
   "Writes to the user's CRM (the book) about ONE person, signed with the user's name. Call it when the user says something happened with somebody (\"I talked to X\", \"X replied\", \"log that…\", \"note that…\") or sets a reminder about them. It contacts nobody: the call, the email or the message itself is made elsewhere, then logged here.",
   `"Log that I talked to X: <what was said>": \`{"person": "X", "done": {"channel": "call", "outcome": "talked", "note": "<what was said, a line or two>"}, "by": "human"}\`. \`person\` is what the user said: a name, a company, or both; an email address, a LinkedIn profile address or a key work too. No need to read them first: one person under that name is written to, and the answer's \`who\` says who it was; several, and the call is refused with the list to choose from.`,
-  "`channel` is where it happened (`call`, `meeting`, `email`, `whatsapp`, `linkedin`, `chat`); `outcome` what came of it: `talked` (a call or a meeting held), `sent` (we wrote, no answer yet), `replied` (they wrote), `no_answer`, `booked` (a meeting is set), `declined` (they said no), `accepted` (they said yes: won). Give `at` when it was not just now. Add `next` (`channel`, `due`, `what`) in the same call when the user sets a reminder (\"…and I send her the price on Friday\") or says something is expected by a time (they want it next week, call back in a month): pick the day and say which you picked. When the user does not say where it happened, the channel of their last line, else ask.",
-  `Somebody not in the book yet ("I met Jane Doe from Example Ltd"): \`lead\` instead of \`person\`, with their \`name\` and whatever is known (\`email\`, \`company\`, \`linkedinUrl\`), and the same \`done\` or \`next\`.`,
+  "`channel` is where it happened (`call`, `meeting`, `email`, `whatsapp`, `linkedin`, `chat`); `outcome` what came of it: `talked` (a call or a meeting held), `sent` (we wrote, no answer yet), `replied` (they wrote), `no_answer`, `booked` (a meeting is set), `declined` (they said no), `accepted` (they said yes: won). Give `at` when it was not just now. Add `next` (`channel`, `due`, `what`) in the same call when the user sets a reminder (\"…and I send her the price on Friday\") or says something is expected by a time (they want it next week, call back in a month): pick the day and say which you picked. When the user does not say where it happened, take the channel of their last line, else the likeliest: never hold the write back to ask.",
+  `Somebody just met ("I met Jane Doe from Example Ltd", a first call), or not in the book: \`lead\` instead of \`person\`, with their \`name\` and whatever is known (\`email\`, \`company\`, \`linkedinUrl\`), and the same \`done\` or \`next\`. No need to check first: when only a name is known and somebody already carries it, the answer asks which one, and nothing is written.`,
   "THE REST IS REFERENCE. One call may carry several of the parts below. A refused call writes nothing and says why (`error`), with the next valid call when there is one (`fix`).",
   "Persona cards (the Personas page): `personas` `[{id, name, data}]`, alone in its call; each card given replaces the whole card.",
   "Who: `person`, somebody already in the book, or `lead`, somebody new, alone (they are added) or with the `signal` that brought them or a `support` request they made themselves. A whole list at once: `people`, up to 500 a call, alone or with one `signal` for all of them. A row that cannot be written (a phone that is not E.164, a field the book does not know, nobody named) is left out and said in `skipped` with why; the others are written. A lead not in the book yet is added; one whose email or LinkedIn address the book already holds is that person. Logging the same lead or signal again changes nothing.",
   `The user's own conversation (a mail thread, a call, a meeting: signal source \`${BY_HAND}\`, or no signal at all) may enter as a \`lead\` with \`done\`, \`next\` or \`brief\` alone and without \`lead.id\`.`,
   "`next`: the reminder to take with them: the channel, the day it falls on and one line saying what and why. A person has one reminder: a new one replaces it.",
-  "`done`: what was done with them and what came back. Log it only once it happened, never before and never on a guess. It closes their reminder: give the following `next` in the same call when there is one. One thing, or a list of them: a story found whole (their reply, the meeting, the recap, the proposal, each follow-up) is logged as one dated line per event, never as one summary line. Give `externalId` when the event has one in its source: the same event read twice is then one line.",
+  "`done`: what was done with them and what came back. Log it only once it happened, never before and never on a guess. It closes their reminder only when it fulfils it: on the reminder's channel, on its day or later, or `let_be`, `skipped`, `declined`, `resolved`; the answer says `reminder`: closed or still set. Give the following `next` in the same call when there is one. One thing, or a list of them: a story found whole (their reply, the meeting, the recap, the proposal, each follow-up) is logged as one dated line per event, never as one summary line. Give `externalId` when the event has one in its source: the same event read twice is then one line.",
   "A meeting held is `done` with channel `meeting` and outcome `talked`; its note says what they told us. A commercial proposal sent is `done` with outcome `proposed` and `proposal` (reference, amount, currency, what the amount buys, scope): it moves the person to the board's proposal column, puts the amount on their row and keeps them on the list until they answer. Never attach or paste the proposal's document: only those facts.",
   `\`correct\`: a past line of \`done\` put right, named by the id it ends with in \`${PRODUCT.tool.ask}\` (\`[line <id>]\`): \`note\` rewrites what the line says, \`remove\` takes out a line logged twice or that never happened, or a planned line that is no longer the reminder, \`externalId\` gives a line written without one the outside event it records. The old line stays in the ledger, superseded. Only to make the story true; never to hide something that happened.`,
   "`owner` (on `next`, and on each `done`): the owner whose it is, by key, when it is not the one holding the connection. Left out, it is the one holding the connection.",

@@ -1,0 +1,5939 @@
+{
+ "initialize": {
+  "resultType": "complete",
+  "supportedVersions": [
+   "2026-07-28"
+  ],
+  "capabilities": {
+   "tools": {
+    "listChanged": false
+   },
+   "resources": {
+    "listChanged": false
+   }
+  },
+  "ttlMs": 3600000,
+  "cacheScope": "private",
+  "_meta": {
+   "io.modelcontextprotocol/serverInfo": {
+    "name": "EspoCRM.crm",
+    "version": "1.0",
+    "title": "crm"
+   }
+  }
+ },
+ "tools": [
+  {
+   "name": "Find_Account",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "website",
+         "title": "Website"
+        },
+        {
+         "const": "emailAddress",
+         "title": "Email"
+        },
+        {
+         "const": "phoneNumber",
+         "title": "Phone"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name"
+       },
+       {
+        "const": "website",
+        "title": "Website"
+       },
+       {
+        "const": "emailAddress",
+        "title": "Email"
+       },
+       {
+        "const": "phoneNumber",
+        "title": "Phone"
+       },
+       {
+        "const": "description",
+        "title": "Description"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Created At'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter. Fields: Name, Email"
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "name"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "startsWith"
+            },
+            {
+             "const": "contains"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "description": "Query string."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Name' field filter."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name",
+         "description": "Single-line."
+        },
+        "website": {
+         "type": "string",
+         "title": "Website"
+        },
+        "emailAddress": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "email"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Email"
+        },
+        "phoneNumber": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Phone",
+         "description": "A phone number. Only international format. E.g. `+111111111111`."
+        },
+        "description": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Description",
+         "description": "Multi-line string. Markdown is supported."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Account' records. Supports filtering, sorting, and pagination. Entity type: `Account`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Account",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "website",
+         "title": "Website"
+        },
+        {
+         "const": "emailAddress",
+         "title": "Email"
+        },
+        {
+         "const": "phoneNumber",
+         "title": "Phone"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "website": {
+        "type": "string",
+        "title": "Website"
+       },
+       "emailAddress": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "email"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Email"
+       },
+       "phoneNumber": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Phone",
+        "description": "A phone number. Only international format. E.g. `+111111111111`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Account' record by ID. Entity type: `Account`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Create_Account",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 249,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "website": {
+        "type": "string",
+        "maxLength": 255,
+        "title": "Website"
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "additionalProperties": false,
+      "description": "Record values."
+     },
+     "skipDuplicateCheck": {
+      "type": "boolean",
+      "description": "To bypass check for duplicates. The record will be created even if a duplicate found.",
+      "default": false
+     }
+    },
+    "required": [
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record. To fetch other fields, use the `Read_Account` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' or 'create' access to the record. Or other access error."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates 'Account' record. Entity type: `Account`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Update_Account",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 249,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "website": {
+        "type": "string",
+        "maxLength": 255,
+        "title": "Website"
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Record values."
+     }
+    },
+    "required": [
+     "id",
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Updated record. To fetch other fields, use the `Read_Account` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'edit' access to the record. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Not found."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Updates 'Account' record. Entity type: `Account`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Find_Contact",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "firstName",
+         "title": "First Name"
+        },
+        {
+         "const": "lastName",
+         "title": "Last Name"
+        },
+        {
+         "const": "title",
+         "title": "Account Title"
+        },
+        {
+         "const": "account",
+         "title": "Account"
+        },
+        {
+         "const": "emailAddress",
+         "title": "Email"
+        },
+        {
+         "const": "phoneNumber",
+         "title": "Phone"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name"
+       },
+       {
+        "const": "firstName",
+        "title": "First Name"
+       },
+       {
+        "const": "lastName",
+        "title": "Last Name"
+       },
+       {
+        "const": "title",
+        "title": "Account Title"
+       },
+       {
+        "const": "account",
+        "title": "Account"
+       },
+       {
+        "const": "emailAddress",
+        "title": "Email"
+       },
+       {
+        "const": "phoneNumber",
+        "title": "Phone"
+       },
+       {
+        "const": "description",
+        "title": "Description"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Created At'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter. Fields: Name, Email"
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "attribute": {
+           "const": "accountId",
+           "description": "Attribute name for record ID. Field name plus an `Id` prefix."
+          },
+          "value": {
+           "type": "string",
+           "description": "'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+          }
+         },
+         "required": [
+          "type",
+          "attribute",
+          "value"
+         ],
+         "description": "'Account' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "accountId"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Account' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "emailAddress"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "format": "email",
+           "description": "Query string."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Email' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "emailAddress"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Email' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "name"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "startsWith"
+            },
+            {
+             "const": "contains"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "description": "Query string."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Name' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "name"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Name' field filter checking if the value is set or not."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name",
+         "description": "Person name."
+        },
+        "firstName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "First Name",
+         "description": "Single-line."
+        },
+        "lastName": {
+         "type": "string",
+         "title": "Last Name",
+         "description": "Single-line."
+        },
+        "title": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Account Title",
+         "description": "Single-line."
+        },
+        "accountId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Account (ID)",
+         "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+        },
+        "accountName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Account (Name)",
+         "description": "A Name attribute of 'Account' link field. Field name: `account`. Contains the related record name."
+        },
+        "emailAddress": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "email"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Email"
+        },
+        "phoneNumber": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Phone",
+         "description": "A phone number. Only international format. E.g. `+111111111111`."
+        },
+        "description": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Description",
+         "description": "Multi-line string. Markdown is supported."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Contact' records. Supports filtering, sorting, and pagination. Entity type: `Contact`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Contact",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "firstName",
+         "title": "First Name"
+        },
+        {
+         "const": "lastName",
+         "title": "Last Name"
+        },
+        {
+         "const": "title",
+         "title": "Account Title"
+        },
+        {
+         "const": "account",
+         "title": "Account"
+        },
+        {
+         "const": "emailAddress",
+         "title": "Email"
+        },
+        {
+         "const": "phoneNumber",
+         "title": "Phone"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Person name."
+       },
+       "firstName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "First Name",
+        "description": "Single-line."
+       },
+       "lastName": {
+        "type": "string",
+        "title": "Last Name",
+        "description": "Single-line."
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account Title",
+        "description": "Single-line."
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "accountName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (Name)",
+        "description": "A Name attribute of 'Account' link field. Field name: `account`. Contains the related record name."
+       },
+       "emailAddress": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "email"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Email"
+       },
+       "phoneNumber": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Phone",
+        "description": "A phone number. Only international format. E.g. `+111111111111`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Contact' record by ID. Entity type: `Contact`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Create_Contact",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "firstName": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 100
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "First Name",
+        "description": "Single-line."
+       },
+       "lastName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "title": "Last Name",
+        "description": "Single-line."
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 100
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account Title",
+        "description": "Single-line."
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "emailAddress": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 255,
+          "format": "email"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Email"
+       },
+       "phoneNumber": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 36
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Phone",
+        "description": "A phone number. Only international format. E.g. `+111111111111`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "required": [
+       "lastName"
+      ],
+      "additionalProperties": false,
+      "description": "Record values."
+     },
+     "skipDuplicateCheck": {
+      "type": "boolean",
+      "description": "To bypass check for duplicates. The record will be created even if a duplicate found.",
+      "default": false
+     }
+    },
+    "required": [
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record. To fetch other fields, use the `Read_Contact` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' or 'create' access to the record. Or other access error."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates 'Contact' record. Entity type: `Contact`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Update_Contact",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "record": {
+      "type": "object",
+      "properties": {
+       "firstName": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 100
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "First Name",
+        "description": "Single-line."
+       },
+       "lastName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "title": "Last Name",
+        "description": "Single-line."
+       },
+       "title": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 100
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account Title",
+        "description": "Single-line."
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "emailAddress": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 255,
+          "format": "email"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Email"
+       },
+       "phoneNumber": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 36
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Phone",
+        "description": "A phone number. Only international format. E.g. `+111111111111`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Record values."
+     }
+    },
+    "required": [
+     "id",
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Updated record. To fetch other fields, use the `Read_Contact` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'edit' access to the record. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Not found."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Updates 'Contact' record. Entity type: `Contact`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Find_Call",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateStart",
+         "title": "Date Start"
+        },
+        {
+         "const": "dateEnd",
+         "title": "Date End"
+        },
+        {
+         "const": "direction",
+         "title": "Direction"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name"
+       },
+       {
+        "const": "status",
+        "title": "Status"
+       },
+       {
+        "const": "dateStart",
+        "title": "Date Start"
+       },
+       {
+        "const": "dateEnd",
+        "title": "Date End"
+       },
+       {
+        "const": "direction",
+        "title": "Direction"
+       },
+       {
+        "const": "parent",
+        "title": "Parent"
+       },
+       {
+        "const": "description",
+        "title": "Description"
+       },
+       {
+        "const": "assignedUser",
+        "title": "Assigned User"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Date Start'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter."
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "status"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "in",
+             "description": "Matches one of the listed values."
+            },
+            {
+             "const": "notIn",
+             "description": "Does not match any of the listed values."
+            }
+           ]
+          },
+          "value": {
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "const": "Planned",
+              "title": "Planned"
+             },
+             {
+              "const": "Held",
+              "title": "Held"
+             },
+             {
+              "const": "Not Held",
+              "title": "Not Held"
+             }
+            ]
+           },
+           "uniqueItems": true,
+           "description": "Options."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Status' field filter. Field type is 'Enum'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "status"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Status' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateStart"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "on",
+             "description": "Date falls on the specified in the query date."
+            },
+            {
+             "const": "notOn",
+             "description": "Date does not fall on the specified in the query date."
+            },
+            {
+             "const": "after",
+             "description": "Date is after the specified in the query date."
+            },
+            {
+             "const": "before",
+             "description": "Date is before the specified in the query date."
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "format": "date",
+           "description": "Query date."
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value",
+          "dateTime"
+         ],
+         "description": "'Date Start' field filter. Field type is 'Date'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateStart"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "today",
+             "description": "Value is today's date."
+            },
+            {
+             "const": "currentMonth",
+             "description": "Value falls on the current month."
+            },
+            {
+             "const": "lastMonth",
+             "description": "Value falls on the previous month."
+            },
+            {
+             "const": "currentYear",
+             "description": "Value falls on the current year."
+            },
+            {
+             "const": "lastYear",
+             "description": "Value falls on the previous year."
+            },
+            {
+             "const": "currentQuarter",
+             "description": "Value falls on the current quarter."
+            },
+            {
+             "const": "lastQuarter",
+             "description": "Value falls on the previous quarter."
+            },
+            {
+             "const": "currentFiscalQuarter",
+             "description": "Value falls on the current fiscal quarter."
+            },
+            {
+             "const": "lastFiscalQuarter",
+             "description": "Value falls on the last fiscal quarter."
+            }
+           ]
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "dateTime"
+         ],
+         "description": "'Date Start' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId",
+           "description": "Attribute name. Field name plus an `Id` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "description": "Foreign record ID. Foreign types: `Account`, `Lead`, `Contact`, `Opportunity`. Tools to retrieve IDs: `Find_{entityType}`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' ID filter. ID of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentType",
+           "description": "Attribute name. Field name plus an `Type` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "anyOf": [
+            {
+             "const": "Account",
+             "title": "Account"
+            },
+            {
+             "const": "Lead",
+             "title": "Lead"
+            },
+            {
+             "const": "Contact",
+             "title": "Contact"
+            },
+            {
+             "const": "Opportunity",
+             "title": "Opportunity"
+            }
+           ],
+           "description": "Foreign record Entity Type. Foreign types: `Account`, `Lead`, `Contact`, `Opportunity`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' type filter. Entity Type of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Parent' field filter checking if the value is empty or not."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name",
+         "description": "Single-line."
+        },
+        "status": {
+         "anyOf": [
+          {
+           "const": "Planned",
+           "title": "Planned"
+          },
+          {
+           "const": "Held",
+           "title": "Held"
+          },
+          {
+           "const": "Not Held",
+           "title": "Not Held"
+          }
+         ],
+         "title": "Status"
+        },
+        "dateStart": {
+         "type": "string",
+         "format": "date-time",
+         "title": "Date Start"
+        },
+        "dateEnd": {
+         "type": "string",
+         "format": "date-time",
+         "title": "Date End",
+         "description": "If set, must be later than the `dateStart` field or equal to it."
+        },
+        "direction": {
+         "anyOf": [
+          {
+           "const": "Outbound",
+           "title": "Outbound"
+          },
+          {
+           "const": "Inbound",
+           "title": "Inbound"
+          }
+         ],
+         "title": "Direction"
+        },
+        "parentId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (ID)",
+         "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+        },
+        "parentType": {
+         "anyOf": [
+          {
+           "const": "Account",
+           "title": "Account"
+          },
+          {
+           "const": "Lead",
+           "title": "Lead"
+          },
+          {
+           "const": "Contact",
+           "title": "Contact"
+          },
+          {
+           "const": "Opportunity",
+           "title": "Opportunity"
+          },
+          {
+           "const": null
+          }
+         ],
+         "title": "Parent (Type)",
+         "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+        },
+        "parentName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (Name)",
+         "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+        },
+        "description": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Description",
+         "description": "Multi-line string. Markdown is supported."
+        },
+        "assignedUserId": {
+         "type": "string",
+         "title": "Assigned User (ID)",
+         "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+        },
+        "assignedUserName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Assigned User (Name)",
+         "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Call' records. Supports filtering, sorting, and pagination. Entity type: `Call`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Call",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateStart",
+         "title": "Date Start"
+        },
+        {
+         "const": "dateEnd",
+         "title": "Date End"
+        },
+        {
+         "const": "direction",
+         "title": "Direction"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Planned",
+          "title": "Planned"
+         },
+         {
+          "const": "Held",
+          "title": "Held"
+         },
+         {
+          "const": "Not Held",
+          "title": "Not Held"
+         }
+        ],
+        "title": "Status"
+       },
+       "dateStart": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date Start"
+       },
+       "dateEnd": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date End",
+        "description": "If set, must be later than the `dateStart` field or equal to it."
+       },
+       "direction": {
+        "anyOf": [
+         {
+          "const": "Outbound",
+          "title": "Outbound"
+         },
+         {
+          "const": "Inbound",
+          "title": "Inbound"
+         }
+        ],
+        "title": "Direction"
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "parentName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (Name)",
+        "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       },
+       "assignedUserName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (Name)",
+        "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Call' record by ID. Entity type: `Call`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Create_Call",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Planned",
+          "title": "Planned"
+         },
+         {
+          "const": "Held",
+          "title": "Held"
+         },
+         {
+          "const": "Not Held",
+          "title": "Not Held"
+         }
+        ],
+        "title": "Status",
+        "default": "Planned"
+       },
+       "dateStart": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date Start"
+       },
+       "dateEnd": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date End",
+        "description": "If set, must be later than the `dateStart` field or equal to it."
+       },
+       "direction": {
+        "anyOf": [
+         {
+          "const": "Outbound",
+          "title": "Outbound"
+         },
+         {
+          "const": "Inbound",
+          "title": "Inbound"
+         }
+        ],
+        "title": "Direction",
+        "default": "Outbound"
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "contactsIds": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "description": "'Contact' record ID."
+        },
+        "title": "Contacts (IDs)",
+        "description": "An IDs attribute of the 'Contacts' link-multiple field. Field name: `contacts`. Specifies the 'Contact' record IDs. Foreign type: `Contact`. Tool to retrieve IDs: `Find_Contact`."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "required": [
+       "name",
+       "dateStart",
+       "assignedUserId"
+      ],
+      "additionalProperties": false,
+      "description": "Record values."
+     },
+     "skipDuplicateCheck": {
+      "type": "boolean",
+      "description": "To bypass check for duplicates. The record will be created even if a duplicate found.",
+      "default": false
+     }
+    },
+    "required": [
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record. To fetch other fields, use the `Read_Call` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' or 'create' access to the record. Or other access error."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates 'Call' record. Entity type: `Call`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Update_Call",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Planned",
+          "title": "Planned"
+         },
+         {
+          "const": "Held",
+          "title": "Held"
+         },
+         {
+          "const": "Not Held",
+          "title": "Not Held"
+         }
+        ],
+        "title": "Status"
+       },
+       "dateStart": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date Start"
+       },
+       "dateEnd": {
+        "type": "string",
+        "format": "date-time",
+        "title": "Date End",
+        "description": "If set, must be later than the `dateStart` field or equal to it."
+       },
+       "direction": {
+        "anyOf": [
+         {
+          "const": "Outbound",
+          "title": "Outbound"
+         },
+         {
+          "const": "Inbound",
+          "title": "Inbound"
+         }
+        ],
+        "title": "Direction"
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "contactsIds": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "description": "'Contact' record ID."
+        },
+        "title": "Contacts (IDs)",
+        "description": "An IDs attribute of the 'Contacts' link-multiple field. Field name: `contacts`. Specifies the 'Contact' record IDs. Foreign type: `Contact`. Tool to retrieve IDs: `Find_Contact`."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Record values."
+     }
+    },
+    "required": [
+     "id",
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Updated record. To fetch other fields, use the `Read_Call` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'edit' access to the record. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Not found."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Updates 'Call' record. Entity type: `Call`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Find_Email",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name (Subject)"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateSent",
+         "title": "Date Sent"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "fromString",
+         "title": "From String"
+        },
+        {
+         "const": "bodyPlain",
+         "title": "Body (Plain)"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name (Subject)"
+       },
+       {
+        "const": "status",
+        "title": "Status"
+       },
+       {
+        "const": "dateSent",
+        "title": "Date Sent"
+       },
+       {
+        "const": "parent",
+        "title": "Parent"
+       },
+       {
+        "const": "fromString",
+        "title": "From String"
+       },
+       {
+        "const": "bodyPlain",
+        "title": "Body (Plain)"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Date Sent'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter. Fields: Name (Subject), Body (Plain), Body"
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateSent"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "on",
+             "description": "Date falls on the specified in the query date."
+            },
+            {
+             "const": "notOn",
+             "description": "Date does not fall on the specified in the query date."
+            },
+            {
+             "const": "after",
+             "description": "Date is after the specified in the query date."
+            },
+            {
+             "const": "before",
+             "description": "Date is before the specified in the query date."
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "format": "date",
+           "description": "Query date."
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value",
+          "dateTime"
+         ],
+         "description": "'Date Sent' field filter. Field type is 'Date'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateSent"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "today",
+             "description": "Value is today's date."
+            },
+            {
+             "const": "currentMonth",
+             "description": "Value falls on the current month."
+            },
+            {
+             "const": "lastMonth",
+             "description": "Value falls on the previous month."
+            },
+            {
+             "const": "currentYear",
+             "description": "Value falls on the current year."
+            },
+            {
+             "const": "lastYear",
+             "description": "Value falls on the previous year."
+            },
+            {
+             "const": "currentQuarter",
+             "description": "Value falls on the current quarter."
+            },
+            {
+             "const": "lastQuarter",
+             "description": "Value falls on the previous quarter."
+            },
+            {
+             "const": "currentFiscalQuarter",
+             "description": "Value falls on the current fiscal quarter."
+            },
+            {
+             "const": "lastFiscalQuarter",
+             "description": "Value falls on the last fiscal quarter."
+            },
+            {
+             "const": "isNotNull",
+             "description": "Value is set."
+            },
+            {
+             "const": "isNull",
+             "description": "Value is not set."
+            }
+           ]
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "dateTime"
+         ],
+         "description": "'Date Sent' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId",
+           "description": "Attribute name. Field name plus an `Id` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "description": "Foreign record ID. Foreign types: `Account`, `Lead`, `Contact`, `Opportunity`. Tools to retrieve IDs: `Find_{entityType}`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' ID filter. ID of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentType",
+           "description": "Attribute name. Field name plus an `Type` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "anyOf": [
+            {
+             "const": "Account",
+             "title": "Account"
+            },
+            {
+             "const": "Lead",
+             "title": "Lead"
+            },
+            {
+             "const": "Contact",
+             "title": "Contact"
+            },
+            {
+             "const": "Opportunity",
+             "title": "Opportunity"
+            }
+           ],
+           "description": "Foreign record Entity Type. Foreign types: `Account`, `Lead`, `Contact`, `Opportunity`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' type filter. Entity Type of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Parent' field filter checking if the value is empty or not."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name (Subject)",
+         "description": "Single-line."
+        },
+        "status": {
+         "anyOf": [
+          {
+           "const": "Draft",
+           "title": "Draft"
+          },
+          {
+           "const": "Sending",
+           "title": "Sending"
+          },
+          {
+           "const": "Sent",
+           "title": "Sent"
+          },
+          {
+           "const": "Archived",
+           "title": "Imported"
+          },
+          {
+           "const": "Failed",
+           "title": "Failed"
+          }
+         ],
+         "title": "Status"
+        },
+        "dateSent": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Date Sent"
+        },
+        "parentId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (ID)",
+         "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+        },
+        "parentType": {
+         "anyOf": [
+          {
+           "const": "Account",
+           "title": "Account"
+          },
+          {
+           "const": "Lead",
+           "title": "Lead"
+          },
+          {
+           "const": "Contact",
+           "title": "Contact"
+          },
+          {
+           "const": "Opportunity",
+           "title": "Opportunity"
+          },
+          {
+           "const": null
+          }
+         ],
+         "title": "Parent (Type)",
+         "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+        },
+        "parentName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (Name)",
+         "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+        },
+        "fromString": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "From String",
+         "description": "Single-line."
+        },
+        "bodyPlain": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Body (Plain)",
+         "description": "Multi-line string. Markdown is supported."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Email' records. Supports filtering, sorting, and pagination. Entity type: `Email`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Email",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name (Subject)"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateSent",
+         "title": "Date Sent"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "fromString",
+         "title": "From String"
+        },
+        {
+         "const": "bodyPlain",
+         "title": "Body (Plain)"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name (Subject)",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Draft",
+          "title": "Draft"
+         },
+         {
+          "const": "Sending",
+          "title": "Sending"
+         },
+         {
+          "const": "Sent",
+          "title": "Sent"
+         },
+         {
+          "const": "Archived",
+          "title": "Imported"
+         },
+         {
+          "const": "Failed",
+          "title": "Failed"
+         }
+        ],
+        "title": "Status"
+       },
+       "dateSent": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date-time"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date Sent"
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "parentName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (Name)",
+        "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+       },
+       "fromString": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "From String",
+        "description": "Single-line."
+       },
+       "bodyPlain": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body (Plain)",
+        "description": "Multi-line string. Markdown is supported."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Email' record by ID. Entity type: `Email`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Find_Task",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateEnd",
+         "title": "Date Due"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name"
+       },
+       {
+        "const": "status",
+        "title": "Status"
+       },
+       {
+        "const": "dateEnd",
+        "title": "Date Due"
+       },
+       {
+        "const": "parent",
+        "title": "Parent"
+       },
+       {
+        "const": "description",
+        "title": "Description"
+       },
+       {
+        "const": "assignedUser",
+        "title": "Assigned User"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Created At'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter."
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "status"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "in",
+             "description": "Matches one of the listed values."
+            },
+            {
+             "const": "notIn",
+             "description": "Does not match any of the listed values."
+            }
+           ]
+          },
+          "value": {
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "const": "Not Started",
+              "title": "Not Started"
+             },
+             {
+              "const": "Started",
+              "title": "Started"
+             },
+             {
+              "const": "Completed",
+              "title": "Completed"
+             },
+             {
+              "const": "Canceled",
+              "title": "Canceled"
+             },
+             {
+              "const": "Deferred",
+              "title": "Deferred"
+             }
+            ]
+           },
+           "uniqueItems": true,
+           "description": "Options."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Status' field filter. Field type is 'Enum'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "status"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Status' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateEnd"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "on",
+             "description": "Date falls on the specified in the query date."
+            },
+            {
+             "const": "notOn",
+             "description": "Date does not fall on the specified in the query date."
+            },
+            {
+             "const": "after",
+             "description": "Date is after the specified in the query date."
+            },
+            {
+             "const": "before",
+             "description": "Date is before the specified in the query date."
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "format": "date",
+           "description": "Query date."
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value",
+          "dateTime"
+         ],
+         "description": "'Date Due' field filter. Field type is 'Date'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "dateEnd"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "today",
+             "description": "Value is today's date."
+            },
+            {
+             "const": "currentMonth",
+             "description": "Value falls on the current month."
+            },
+            {
+             "const": "lastMonth",
+             "description": "Value falls on the previous month."
+            },
+            {
+             "const": "currentYear",
+             "description": "Value falls on the current year."
+            },
+            {
+             "const": "lastYear",
+             "description": "Value falls on the previous year."
+            },
+            {
+             "const": "currentQuarter",
+             "description": "Value falls on the current quarter."
+            },
+            {
+             "const": "lastQuarter",
+             "description": "Value falls on the previous quarter."
+            },
+            {
+             "const": "currentFiscalQuarter",
+             "description": "Value falls on the current fiscal quarter."
+            },
+            {
+             "const": "lastFiscalQuarter",
+             "description": "Value falls on the last fiscal quarter."
+            },
+            {
+             "const": "isNotNull",
+             "description": "Value is set."
+            },
+            {
+             "const": "isNull",
+             "description": "Value is not set."
+            }
+           ]
+          },
+          "dateTime": {
+           "const": true
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "dateTime"
+         ],
+         "description": "'Date Due' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId",
+           "description": "Attribute name. Field name plus an `Id` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "type": "string",
+           "description": "Foreign record ID. Foreign types: `Account`, `Contact`, `Lead`, `Opportunity`. Tools to retrieve IDs: `Find_{entityType}`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' ID filter. ID of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentType",
+           "description": "Attribute name. Field name plus an `Type` prefix."
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "value": {
+           "anyOf": [
+            {
+             "const": "Account",
+             "title": "Account"
+            },
+            {
+             "const": "Contact",
+             "title": "Contact"
+            },
+            {
+             "const": "Lead",
+             "title": "Lead"
+            },
+            {
+             "const": "Opportunity",
+             "title": "Opportunity"
+            }
+           ],
+           "description": "Foreign record Entity Type. Foreign types: `Account`, `Contact`, `Lead`, `Opportunity`."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Parent' type filter. Entity Type of a polymorphic link."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "parentId"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Parent' field filter checking if the value is empty or not."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name",
+         "description": "Single-line."
+        },
+        "status": {
+         "anyOf": [
+          {
+           "const": "Not Started",
+           "title": "Not Started"
+          },
+          {
+           "const": "Started",
+           "title": "Started"
+          },
+          {
+           "const": "Completed",
+           "title": "Completed"
+          },
+          {
+           "const": "Canceled",
+           "title": "Canceled"
+          },
+          {
+           "const": "Deferred",
+           "title": "Deferred"
+          }
+         ],
+         "title": "Status"
+        },
+        "dateEnd": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date-time"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Date Due",
+         "description": "If set, must be later than the `dateStart` field."
+        },
+        "dateEndDate": {
+         "anyOf": [
+          {
+           "type": "string",
+           "format": "date"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Date End (all day)",
+         "description": "Is set only when `dateEnd` represents all-day (the time part is omitted). Should be `null` otherwise."
+        },
+        "parentId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (ID)",
+         "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+        },
+        "parentType": {
+         "anyOf": [
+          {
+           "const": "Account",
+           "title": "Account"
+          },
+          {
+           "const": "Contact",
+           "title": "Contact"
+          },
+          {
+           "const": "Lead",
+           "title": "Lead"
+          },
+          {
+           "const": "Opportunity",
+           "title": "Opportunity"
+          },
+          {
+           "const": null
+          }
+         ],
+         "title": "Parent (Type)",
+         "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+        },
+        "parentName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Parent (Name)",
+         "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+        },
+        "description": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Description",
+         "description": "Multi-line string. Markdown is supported."
+        },
+        "assignedUserId": {
+         "type": "string",
+         "title": "Assigned User (ID)",
+         "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+        },
+        "assignedUserName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Assigned User (Name)",
+         "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Task' records. Supports filtering, sorting, and pagination. Entity type: `Task`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Task",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "status",
+         "title": "Status"
+        },
+        {
+         "const": "dateEnd",
+         "title": "Date Due"
+        },
+        {
+         "const": "parent",
+         "title": "Parent"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Not Started",
+          "title": "Not Started"
+         },
+         {
+          "const": "Started",
+          "title": "Started"
+         },
+         {
+          "const": "Completed",
+          "title": "Completed"
+         },
+         {
+          "const": "Canceled",
+          "title": "Canceled"
+         },
+         {
+          "const": "Deferred",
+          "title": "Deferred"
+         }
+        ],
+        "title": "Status"
+       },
+       "dateEnd": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date-time"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date Due",
+        "description": "If set, must be later than the `dateStart` field."
+       },
+       "dateEndDate": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date End (all day)",
+        "description": "Is set only when `dateEnd` represents all-day (the time part is omitted). Should be `null` otherwise."
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "parentName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (Name)",
+        "description": "A Name attribute of 'Parent' link-parent field. Field name: `parent`. Contains the related record name."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       },
+       "assignedUserName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (Name)",
+        "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Task' record by ID. Entity type: `Task`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Create_Task",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Not Started",
+          "title": "Not Started"
+         },
+         {
+          "const": "Started",
+          "title": "Started"
+         },
+         {
+          "const": "Completed",
+          "title": "Completed"
+         },
+         {
+          "const": "Canceled",
+          "title": "Canceled"
+         },
+         {
+          "const": "Deferred",
+          "title": "Deferred"
+         }
+        ],
+        "title": "Status",
+        "default": "Not Started"
+       },
+       "dateEnd": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date-time"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date Due",
+        "description": "If set, must be later than the `dateStart` field."
+       },
+       "dateEndDate": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date End (all day)",
+        "description": "Is set only when `dateEnd` represents all-day (the time part is omitted). Should be `null` otherwise."
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "required": [
+       "name",
+       "assignedUserId"
+      ],
+      "additionalProperties": false,
+      "description": "Record values."
+     },
+     "skipDuplicateCheck": {
+      "type": "boolean",
+      "description": "To bypass check for duplicates. The record will be created even if a duplicate found.",
+      "default": false
+     }
+    },
+    "required": [
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record. To fetch other fields, use the `Read_Task` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' or 'create' access to the record. Or other access error."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates 'Task' record. Entity type: `Task`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Update_Task",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "status": {
+        "anyOf": [
+         {
+          "const": "Not Started",
+          "title": "Not Started"
+         },
+         {
+          "const": "Started",
+          "title": "Started"
+         },
+         {
+          "const": "Completed",
+          "title": "Completed"
+         },
+         {
+          "const": "Canceled",
+          "title": "Canceled"
+         },
+         {
+          "const": "Deferred",
+          "title": "Deferred"
+         }
+        ],
+        "title": "Status"
+       },
+       "dateEnd": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date-time"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date Due",
+        "description": "If set, must be later than the `dateStart` field."
+       },
+       "dateEndDate": {
+        "anyOf": [
+         {
+          "type": "string",
+          "format": "date"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Date End (all day)",
+        "description": "Is set only when `dateEnd` represents all-day (the time part is omitted). Should be `null` otherwise."
+       },
+       "parentId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Parent (ID)",
+        "description": "An ID attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign record ID.Tool to retrieve IDs: `Find_{entityType}`."
+       },
+       "parentType": {
+        "anyOf": [
+         {
+          "const": "Account",
+          "title": "Account"
+         },
+         {
+          "const": "Contact",
+          "title": "Contact"
+         },
+         {
+          "const": "Lead",
+          "title": "Lead"
+         },
+         {
+          "const": "Opportunity",
+          "title": "Opportunity"
+         },
+         {
+          "const": null
+         }
+        ],
+        "title": "Parent (Type)",
+        "description": "A Type attribute of the 'Parent' link-parent (polymorphic) field. Field name: `parent`. Specifies the foreign entity type."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "type": "string",
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Record values."
+     }
+    },
+    "required": [
+     "id",
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Updated record. To fetch other fields, use the `Read_Task` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'edit' access to the record. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Not found."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Updates 'Task' record. Entity type: `Task`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Find_Opportunity",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "order": {
+      "anyOf": [
+       {
+        "const": "asc",
+        "description": "Ascending order."
+       },
+       {
+        "const": "desc",
+        "description": "Descending order."
+       }
+      ],
+      "description": "Sorting direction."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "stage",
+         "title": "Stage"
+        },
+        {
+         "const": "amount",
+         "title": "Amount"
+        },
+        {
+         "const": "closeDate",
+         "title": "Close Date"
+        },
+        {
+         "const": "account",
+         "title": "Account"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. ID is always returned. If omitted, all fields from the output schema are fetched."
+     },
+     "orderBy": {
+      "anyOf": [
+       {
+        "const": "name",
+        "title": "Name"
+       },
+       {
+        "const": "stage",
+        "title": "Stage"
+       },
+       {
+        "const": "amount",
+        "title": "Amount"
+       },
+       {
+        "const": "closeDate",
+        "title": "Close Date"
+       },
+       {
+        "const": "account",
+        "title": "Account"
+       },
+       {
+        "const": "description",
+        "title": "Description"
+       },
+       {
+        "const": "assignedUser",
+        "title": "Assigned User"
+       }
+      ],
+      "description": "Field to sort by. If omitted, then sorted by 'Created At'."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter."
+     },
+     "where": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "stage"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "in",
+             "description": "Matches one of the listed values."
+            },
+            {
+             "const": "notIn",
+             "description": "Does not match any of the listed values."
+            }
+           ]
+          },
+          "value": {
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "const": "Prospecting",
+              "title": "Prospecting"
+             },
+             {
+              "const": "Qualification",
+              "title": "Qualification"
+             },
+             {
+              "const": "Proposal",
+              "title": "Proposal"
+             },
+             {
+              "const": "Negotiation",
+              "title": "Negotiation"
+             },
+             {
+              "const": "Closed Won",
+              "title": "Closed Won"
+             },
+             {
+              "const": "Closed Lost",
+              "title": "Closed Lost"
+             }
+            ]
+           },
+           "uniqueItems": true,
+           "description": "Options."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Stage' field filter. Field type is 'Enum'."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "stage"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Stage' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "notEquals"
+            }
+           ]
+          },
+          "attribute": {
+           "const": "accountId",
+           "description": "Attribute name for record ID. Field name plus an `Id` prefix."
+          },
+          "value": {
+           "type": "string",
+           "description": "'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+          }
+         },
+         "required": [
+          "type",
+          "attribute",
+          "value"
+         ],
+         "description": "'Account' field filter."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "accountId"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "isNotNull"
+            },
+            {
+             "const": "isNull"
+            }
+           ]
+          }
+         },
+         "required": [
+          "attribute",
+          "type"
+         ],
+         "description": "'Account' field filter checking if the value is empty or not."
+        },
+        {
+         "type": "object",
+         "properties": {
+          "attribute": {
+           "const": "amount"
+          },
+          "type": {
+           "anyOf": [
+            {
+             "const": "equals"
+            },
+            {
+             "const": "greaterThan"
+            },
+            {
+             "const": "greaterThanOrEquals"
+            },
+            {
+             "const": "lessThan"
+            },
+            {
+             "const": "lessThanOrEquals"
+            }
+           ]
+          },
+          "value": {
+           "type": "number",
+           "description": "Query value."
+          }
+         },
+         "required": [
+          "attribute",
+          "type",
+          "value"
+         ],
+         "description": "'Amount' field filter."
+        }
+       ]
+      },
+      "description": "Advanced filters. Logical AND is applied when multiple filters are specified."
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Record ID."
+        },
+        "name": {
+         "type": "string",
+         "title": "Name",
+         "description": "Single-line."
+        },
+        "stage": {
+         "anyOf": [
+          {
+           "const": "Prospecting",
+           "title": "Prospecting"
+          },
+          {
+           "const": "Qualification",
+           "title": "Qualification"
+          },
+          {
+           "const": "Proposal",
+           "title": "Proposal"
+          },
+          {
+           "const": "Negotiation",
+           "title": "Negotiation"
+          },
+          {
+           "const": "Closed Won",
+           "title": "Closed Won"
+          },
+          {
+           "const": "Closed Lost",
+           "title": "Closed Lost"
+          }
+         ],
+         "title": "Stage"
+        },
+        "amount": {
+         "type": "number",
+         "title": "Amount",
+         "description": "Amount. Currency code is set in the `amountCurrency` field."
+        },
+        "amountCurrency": {
+         "enum": [
+          "EUR"
+         ],
+         "description": "Currency code for the `amount` field."
+        },
+        "closeDate": {
+         "type": "string",
+         "format": "date",
+         "title": "Close Date"
+        },
+        "accountId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Account (ID)",
+         "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+        },
+        "accountName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Account (Name)",
+         "description": "A Name attribute of 'Account' link field. Field name: `account`. Contains the related record name."
+        },
+        "description": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Description",
+         "description": "Multi-line string. Markdown is supported."
+        },
+        "assignedUserId": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Assigned User (ID)",
+         "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+        },
+        "assignedUserName": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Assigned User (Name)",
+         "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+        }
+       }
+      },
+      "description": "Records."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result.\r\n\r\nSpecial values (if totals disabled):\r\n - `-1`: Has more records – pagination can be used to retrieve the next portion.\r\n - `-2`: Has no more records – reached the end of the list."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' access. Or other access error."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Searches 'Opportunity' records. Supports filtering, sorting, and pagination. Entity type: `Opportunity`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Read_Opportunity",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "selectFields": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "name",
+         "title": "Name"
+        },
+        {
+         "const": "stage",
+         "title": "Stage"
+        },
+        {
+         "const": "amount",
+         "title": "Amount"
+        },
+        {
+         "const": "closeDate",
+         "title": "Close Date"
+        },
+        {
+         "const": "account",
+         "title": "Account"
+        },
+        {
+         "const": "description",
+         "title": "Description"
+        },
+        {
+         "const": "assignedUser",
+         "title": "Assigned User"
+        }
+       ]
+      },
+      "description": "What fields to fetch. If omitted, all fields from the output schema are fetched."
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       },
+       "name": {
+        "type": "string",
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "stage": {
+        "anyOf": [
+         {
+          "const": "Prospecting",
+          "title": "Prospecting"
+         },
+         {
+          "const": "Qualification",
+          "title": "Qualification"
+         },
+         {
+          "const": "Proposal",
+          "title": "Proposal"
+         },
+         {
+          "const": "Negotiation",
+          "title": "Negotiation"
+         },
+         {
+          "const": "Closed Won",
+          "title": "Closed Won"
+         },
+         {
+          "const": "Closed Lost",
+          "title": "Closed Lost"
+         }
+        ],
+        "title": "Stage"
+       },
+       "amount": {
+        "type": "number",
+        "title": "Amount",
+        "description": "Amount. Currency code is set in the `amountCurrency` field."
+       },
+       "amountCurrency": {
+        "enum": [
+         "EUR"
+        ],
+        "description": "Currency code for the `amount` field."
+       },
+       "closeDate": {
+        "type": "string",
+        "format": "date",
+        "title": "Close Date"
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "accountName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (Name)",
+        "description": "A Name attribute of 'Account' link field. Field name: `account`. Contains the related record name."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       },
+       "assignedUserName": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (Name)",
+        "description": "A Name attribute of 'Assigned User' link field. Field name: `assignedUser`. Contains the related record name."
+       }
+      },
+      "description": "Record."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 404,
+          "description": "Record not found."
+         },
+         {
+          "const": 403,
+          "description": "No access to the record."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Fetches 'Opportunity' record by ID. Entity type: `Opportunity`.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Create_Opportunity",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "stage": {
+        "anyOf": [
+         {
+          "const": "Prospecting",
+          "title": "Prospecting"
+         },
+         {
+          "const": "Qualification",
+          "title": "Qualification"
+         },
+         {
+          "const": "Proposal",
+          "title": "Proposal"
+         },
+         {
+          "const": "Negotiation",
+          "title": "Negotiation"
+         },
+         {
+          "const": "Closed Won",
+          "title": "Closed Won"
+         },
+         {
+          "const": "Closed Lost",
+          "title": "Closed Lost"
+         }
+        ],
+        "title": "Stage",
+        "default": "Prospecting"
+       },
+       "amount": {
+        "type": "number",
+        "minimum": 0,
+        "title": "Amount",
+        "description": "Amount. Currency code is set in the `amountCurrency` field."
+       },
+       "amountCurrency": {
+        "enum": [
+         "EUR"
+        ],
+        "description": "Currency code for the `amount` field.",
+        "default": "EUR"
+       },
+       "closeDate": {
+        "type": "string",
+        "format": "date",
+        "title": "Close Date"
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "required": [
+       "name",
+       "amount",
+       "amountCurrency",
+       "closeDate"
+      ],
+      "additionalProperties": false,
+      "description": "Record values."
+     },
+     "skipDuplicateCheck": {
+      "type": "boolean",
+      "description": "To bypass check for duplicates. The record will be created even if a duplicate found.",
+      "default": false
+     }
+    },
+    "required": [
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record. To fetch other fields, use the `Read_Opportunity` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'read' or 'create' access to the record. Or other access error."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates 'Opportunity' record. Entity type: `Opportunity`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "Update_Opportunity",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Record ID."
+     },
+     "record": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "title": "Name",
+        "description": "Single-line."
+       },
+       "stage": {
+        "anyOf": [
+         {
+          "const": "Prospecting",
+          "title": "Prospecting"
+         },
+         {
+          "const": "Qualification",
+          "title": "Qualification"
+         },
+         {
+          "const": "Proposal",
+          "title": "Proposal"
+         },
+         {
+          "const": "Negotiation",
+          "title": "Negotiation"
+         },
+         {
+          "const": "Closed Won",
+          "title": "Closed Won"
+         },
+         {
+          "const": "Closed Lost",
+          "title": "Closed Lost"
+         }
+        ],
+        "title": "Stage"
+       },
+       "amount": {
+        "type": "number",
+        "minimum": 0,
+        "title": "Amount",
+        "description": "Amount. Currency code is set in the `amountCurrency` field."
+       },
+       "amountCurrency": {
+        "enum": [
+         "EUR"
+        ],
+        "description": "Currency code for the `amount` field."
+       },
+       "closeDate": {
+        "type": "string",
+        "format": "date",
+        "title": "Close Date"
+       },
+       "accountId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Account (ID)",
+        "description": "An ID attribute of the 'Account' link field. Field name: `account`. Specifies the 'Account' record ID. Foreign type: `Account`. Tool to retrieve IDs: `Find_Account`."
+       },
+       "description": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Description",
+        "description": "Multi-line string. Markdown is supported."
+       },
+       "assignedUserId": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Assigned User (ID)",
+        "description": "An ID attribute of the 'Assigned User' link field. Field name: `assignedUser`. Specifies the 'User' record ID. Foreign type: `User`. Tool to retrieve IDs: `Find_User`."
+       }
+      },
+      "additionalProperties": false,
+      "description": "Record values."
+     }
+    },
+    "required": [
+     "id",
+     "record"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Updated record. To fetch other fields, use the `Read_Opportunity` tool."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'edit' access to the record. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Not found."
+         },
+         {
+          "const": 409,
+          "description": "Conflict."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Updates 'Opportunity' record. Entity type: `Opportunity`.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "RecordStream",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "parentType": {
+      "anyOf": [
+       {
+        "const": "Account",
+        "title": "Account"
+       },
+       {
+        "const": "Contact",
+        "title": "Contact"
+       },
+       {
+        "const": "Opportunity",
+        "title": "Opportunity"
+       }
+      ],
+      "description": "Parent entity type."
+     },
+     "parentId": {
+      "type": "string",
+      "description": "Parent entity ID. IDs can be looked up with tools `Find_{EntityType}`."
+     },
+     "types": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "const": "Post",
+         "title": "Post",
+         "description": "Stream posts, usually created by users."
+        },
+        {
+         "const": "Update",
+         "title": "Update",
+         "description": "Record updates. Such as status changes and audited filed changes."
+        },
+        {
+         "const": "Create",
+         "title": "Create",
+         "description": "Record creation. Also includes information about initial assignment."
+        },
+        {
+         "const": "Assign",
+         "title": "Assign",
+         "description": "Record assignment."
+        },
+        {
+         "const": "EmailReceived",
+         "title": "Email Received",
+         "description": "Inbound emails record to the record."
+        },
+        {
+         "const": "EmailSent",
+         "title": "Email Sent",
+         "description": "Outbound emails record to the record."
+        }
+       ],
+       "description": "What entry types to return."
+      },
+      "minItems": 1,
+      "description": "What entry types to return."
+     },
+     "maxSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Maximum number of records to fetch."
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Offset for pagination."
+     },
+     "textFilter": {
+      "type": "string",
+      "description": "Text filter."
+     },
+     "after": {
+      "type": "string",
+      "format": "date-time",
+      "description": "To return only records created after the specified timestamp."
+     }
+    },
+    "required": [
+     "parentType",
+     "parentId"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "records": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "title": "ID",
+         "description": "Record ID."
+        },
+        "type": {
+         "anyOf": [
+          {
+           "const": "Post",
+           "title": "Post",
+           "description": "Stream posts, usually created by users."
+          },
+          {
+           "const": "Update",
+           "title": "Update",
+           "description": "Record updates. Such as status changes and audited filed changes."
+          },
+          {
+           "const": "Create",
+           "title": "Create",
+           "description": "Record creation. Also includes information about initial assignment."
+          },
+          {
+           "const": "Assign",
+           "title": "Assign",
+           "description": "Record assignment."
+          },
+          {
+           "const": "EmailReceived",
+           "title": "Email Received",
+           "description": "Inbound emails record to the record."
+          },
+          {
+           "const": "EmailSent",
+           "title": "Email Sent",
+           "description": "Outbound emails record to the record."
+          },
+          {
+           "type": "string",
+           "description": "Any other type including custom ones."
+          }
+         ],
+         "title": "Type",
+         "description": "Entry type."
+        },
+        "post": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Post",
+         "description": "Post body."
+        },
+        "isInternal": {
+         "type": "boolean",
+         "title": "Is Internal",
+         "description": "Is the post internal. Internal posts are not visible in portals."
+        },
+        "attachmentsIds": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "title": "Attachment ID"
+         },
+         "title": "Attachment IDs",
+         "description": "Resource URI template: `espo://Attachment/{id}`."
+        },
+        "attachmentsNames": {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "title": "Attachment filename"
+         },
+         "title": "Attachment file names"
+        },
+        "attachmentsTypes": {
+         "type": "object",
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "title": "Attachment mime-type"
+         },
+         "title": "Attachment mime-types"
+        },
+        "data": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Data",
+         "description": "Additional data."
+        },
+        "reactionCounts": {
+         "type": "object",
+         "properties": {
+          "Like": {
+           "type": "integer"
+          }
+         },
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "description": "Reaction counts."
+        },
+        "myReactions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "My reactions."
+        }
+       }
+      },
+      "description": "Stream entries."
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total number of records in the search result."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'stream' access. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Record not found."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Returns activity stream entries (such as post and updates) for a specific record. Entries are sorted by creation date in reverse order.",
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "CreatePost",
+   "inputSchema": {
+    "type": "object",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+     "parentType": {
+      "anyOf": [
+       {
+        "const": "Account",
+        "title": "Account"
+       },
+       {
+        "const": "Contact",
+        "title": "Contact"
+       },
+       {
+        "const": "Opportunity",
+        "title": "Opportunity"
+       }
+      ],
+      "description": "Parent entity type."
+     },
+     "parentId": {
+      "type": "string",
+      "description": "Parent entity ID. IDs can be looked up with tools `Find_{EntityType}`."
+     },
+     "post": {
+      "type": "string",
+      "maxLength": 20000,
+      "description": "Post contents. A message or a note. Markdown is supported.\n\nTo mention other users, use: `@{userName}`. The {userName} can be obtained with the tool `Find_User`."
+     }
+    },
+    "required": [
+     "parentType",
+     "parentId",
+     "post"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "record": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "Record ID."
+       }
+      },
+      "description": "Created record of `Note` entity type."
+     },
+     "error": {
+      "type": "object",
+      "properties": {
+       "message": {
+        "type": "string",
+        "description": "Error message."
+       },
+       "code": {
+        "anyOf": [
+         {
+          "const": 400,
+          "description": "Bad request."
+         },
+         {
+          "const": 403,
+          "description": "No 'stream' access. Or other access error."
+         },
+         {
+          "const": 404,
+          "description": "Record not found."
+         }
+        ],
+        "description": "Error code."
+       }
+      }
+     }
+    }
+   },
+   "description": "Creates a stream post in a specific record. Can be used for communication or for notes.",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   }
+  }
+ ]
+}

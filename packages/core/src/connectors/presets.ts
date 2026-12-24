@@ -9,6 +9,7 @@ import { EARLIER } from "./presets/earlier.ts";
 import { sample as aircall, source as aircallDocs } from "./presets/samples/aircall.ts";
 import { sample as bereach, source as bereachDocs } from "./presets/samples/bereach.ts";
 import { sample as calendly, source as calendlyDocs } from "./presets/samples/calendly.ts";
+import { sample as chatwoot, source as chatwootDocs } from "./presets/samples/chatwoot.ts";
 import { sample as crisp, source as crispDocs } from "./presets/samples/crisp.ts";
 import { sample as googleForms, source as googleFormsDocs } from "./presets/samples/google-forms.ts";
 import { sample as hubspot, source as hubspotDocs } from "./presets/samples/hubspot.ts";
@@ -44,15 +45,18 @@ export type Preset = {
   /** The tool asks to be answered before it sends: Slack's challenge (answered by itself), Zoom's validation (needs the Zoom app's Secret Token). */
   handshake?: "slack" | "zoom";
   /**
-   * The tool signs each call with a secret of its own, the Standard Webhooks way (`webhook-id`, `webhook-timestamp`,
-   * `webhook-signature`). Once that secret is saved on the door (the Channels page), a call it did not sign, or signed
-   * more than five minutes away from our clock, is refused, whatever key it carries.
+   * The tool signs each call with a secret of its own (`connectors/signed.ts`): the Standard Webhooks way, or
+   * Chatwoot's (`X-Chatwoot-Timestamp`, `X-Chatwoot-Signature`). Once that secret is saved on the door (the Channels
+   * page), a call it did not sign, or signed more than five minutes away from our clock, is refused, whatever key it
+   * carries.
    */
-  signature?: "standard-webhooks";
+  signature?: "standard-webhooks" | "chatwoot";
   /** The vendor's page the sample's shape was read on. */
   docs: string;
   /** Other pages of the vendor a part of the shape was read on. */
   also?: string[];
+  /** A copy of the tool that was really run and pointed at the door: what it was, and the day. */
+  tried?: string;
   mapping: Mapping;
   sample: unknown;
   /**
@@ -287,6 +291,49 @@ export const PRESETS: Preset[] = [
       lines: { "message:send": { channel: "chat", outcome: "replied", says: "Wrote in the Crisp chat" }, "session:set_email": { channel: "chat", outcome: "replied", says: "Gave their email in the Crisp chat" }, "session:set_phone": { channel: "chat", outcome: "replied", says: "Gave their phone in the Crisp chat" }, "*": null },
     },
     sample: crisp,
+  },
+  {
+    slug: "chatwoot",
+    vendor: "Chatwoot",
+    event: "message_created, message_updated",
+    lands: "A chat message from a contact, and your team's answer",
+    keys: "email, phone and Chatwoot's contact id",
+    setup: [
+      "In Chatwoot, open Settings, then Integrations, then Webhooks (Configure), then Add new webhook.",
+      "Webhook URL: paste ADDRESS. Events: tick `Message created` and `Message updated`, nothing else. Create webhook.",
+      "Chatwoot shows the webhook's secret (also in its edit form). Copy it, open the Chatwoot channel on the Channels page and save it under The tool's own secret: from then on a call Chatwoot did not sign is refused.",
+      "Write in a chat as a contact with an email or a phone number: the line shows on the Channels page within seconds, on the person the book holds by it (somebody new is added or waits under To confirm, as your New people setting says).",
+    ],
+    notes: [
+      "Left out: private notes (their payload is not kept either), bot messages, Chatwoot's own messages (the email box, out of office), a conversation resolved or assigned. A bot's answer is not your answer, so the person still waits for one.",
+      "An agent's answer is a line of yours. To say which member each agent is, add to the mapping `\"owners\": { \"nadia@your.domain\": \"<member key>\" }`.",
+      "A website visitor with no email and no phone waits under To confirm with the nickname Chatwoot gave them. Once they type their email in the chat's email box, they are found by it and the earlier messages land too. An email that reaches Chatwoot another way (an agent types it, your site sets it) is read with their next message.",
+      "Self-hosted Chatwoot refuses to call a private address: to reach supacrm on your own machine or network, set `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` in Chatwoot's environment and restart it. Its webhook form also refused a private IP address: give supacrm a host name.",
+      "On Chatwoot Cloud, webhooks are on paid plans. Chatwoot does not send a failed delivery again.",
+    ],
+    signature: "chatwoot",
+    docs: chatwootDocs,
+    also: ["https://github.com/chatwoot/chatwoot/blob/v4.21.0/app/listeners/webhook_listener.rb", "https://github.com/chatwoot/chatwoot/blob/v4.21.0/lib/webhooks/trigger.rb"],
+    tried: "Tried with Chatwoot 4.21.0, self-hosted from its official Docker image, on 2026-12-24: a website inbox and an API inbox.",
+    mapping: {
+      // The contact of the conversation, whoever wrote: `sender` is your agent on an answer.
+      email: "conversation.meta.sender.email",
+      phone: "conversation.meta.sender.phone_number",
+      handle: "conversation.meta.sender.id",
+      name: "conversation.meta.sender.name",
+      account: "[sender.type=user].sender.email",
+      at: "created_at",
+      kind: "event + message_type + private + sender.type + [content_type=input_email].content_type",
+      text: "[message_type=incoming].content | [message_type=outgoing].content",
+      externalId: "event + id",
+      lines: {
+        "message_created incoming false": { channel: "chat", outcome: "replied", says: "Wrote in Chatwoot" },
+        "message_created outgoing false user": { channel: "chat", outcome: "sent", says: "We answered in Chatwoot" },
+        "message_updated template false input_email": { channel: "chat", outcome: "replied", says: "Gave their email in Chatwoot" },
+        "*": null,
+      },
+    },
+    sample: chatwoot,
   },
   {
     slug: "zendesk",
@@ -690,7 +737,7 @@ export function presetDoc(p: Preset): string {
     `The shape it reads is the one ${p.vendor}'s documentation shows: ${p.docs}`,
     ...(p.also?.length ? ["", `Also read: ${p.also.join(", ")}`] : []),
     "",
-    `Checked against that documentation on ${DOCS_CHECKED}.`,
+    p.tried ?? `Checked against that documentation on ${DOCS_CHECKED}.`,
     "",
   ].join("\n");
 }

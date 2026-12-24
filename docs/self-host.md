@@ -69,7 +69,7 @@ and give each tool its new channel address.
 
 ```bash
 docker compose exec -T postgres pg_dump -U postgres -Fc book > supacrm.dump
-{ cat .env 2>/dev/null; printf '\nSECRETS_KEY=%s\n' "$(docker compose exec -T supacrm pnpm -s cli secrets-key)"; } > supacrm.env
+{ [ ! -f .env ] || cat .env; printf '\nSECRETS_KEY=%s\n' "$(docker compose exec -T supacrm pnpm -s cli secrets-key)"; } > supacrm.env
 ```
 
 The second line writes your settings and the key in use, wherever it is kept, into one file. Keep both files

@@ -196,6 +196,39 @@ export const PRESET_FACTS: readonly PresetFacts[] = [
     "docs": "https://docs.crisp.chat/references/web-hooks/v1/"
   },
   {
+    "slug": "chatwoot",
+    "vendor": "Chatwoot",
+    "event": "message_created, message_updated",
+    "lands": "A chat message from a contact, and your team's answer",
+    "keys": "email, phone and Chatwoot's contact id",
+    "setup": [
+      "In Chatwoot, open Settings, then Integrations, then Webhooks (Configure), then Add new webhook.",
+      "Webhook URL: paste the channel's address. Events: tick `Message created` and `Message updated`, nothing else. Create webhook.",
+      "Chatwoot shows the webhook's secret (also in its edit form). Copy it, open the Chatwoot channel on the Channels page and save it under The tool's own secret: from then on a call Chatwoot did not sign is refused.",
+      "Write in a chat as a contact with an email or a phone number: the line shows on the Channels page within seconds, on the person supacrm holds by it (somebody new is added or waits under To confirm, as your New people setting says)."
+    ],
+    "notes": [
+      "Left out: private notes (their payload is not kept either), bot messages, Chatwoot's own messages (the email box, out of office), a conversation resolved or assigned. A bot's answer is not your answer, so the person still waits for one.",
+      "An agent's answer is a line of yours. To say which member each agent is, add to the mapping `\"owners\": { \"nadia@your.domain\": \"<member key>\" }`.",
+      "A website visitor with no email and no phone waits under To confirm with the nickname Chatwoot gave them. Once they type their email in the chat's email box, they are found by it and the earlier messages land too. An email that reaches Chatwoot another way (an agent types it, your site sets it) is read with their next message.",
+      "Self-hosted Chatwoot refuses to call a private address: to reach supacrm on your own machine or network, set `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` in Chatwoot's environment and restart it. Its webhook form also refused a private IP address: give supacrm a host name.",
+      "On Chatwoot Cloud, webhooks are on paid plans. Chatwoot does not send a failed delivery again."
+    ],
+    "paste": null,
+    "says": [
+      "Wrote in Chatwoot",
+      "We answered in Chatwoot",
+      "Gave their email in Chatwoot"
+    ],
+    "reads": [
+      "email",
+      "phone",
+      "handle"
+    ],
+    "keepsText": true,
+    "docs": "https://www.chatwoot.com/hc/user-guide/articles/1677693021-how-to-use-webhooks"
+  },
+  {
     "slug": "zendesk",
     "vendor": "Zendesk",
     "event": "a trigger on ticket created",

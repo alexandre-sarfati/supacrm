@@ -1,0 +1,14 @@
+q	first_name	status	date_start	date_end	description
+Q6	Theo	Held	2026-12-24 14:00:00	2026-12-24 14:10:00	He wants the quote in January.
+q	first_name	name	date_end	status
+Q7	Priya	Call Priya Raman about the renewal	2027-01-05 09:00:00	Not Started
+q	first_name	last_name	role	company
+Q8	Nadia	Kerr	Office manager	Harbor Dental
+q	first_name	post
+Q9	Samir	Preferred language: French
+Q9	Clara	Preferred language: French
+q	name	stage
+Q10	Northwind renewal 2027	Proposal
+Q10	Lumen website package	Closed Won
+Q10	Cedar tracking add-on	Qualification
+Q10	Harbor annual plan	Proposal

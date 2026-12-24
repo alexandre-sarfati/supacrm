@@ -22,6 +22,7 @@ const CHANNELS: readonly Channel[] = [
   { id: "lemlist", name: "lemlist", color: "#316BFF", via: "webhook", page: "lemlist" },
   { id: "smartlead", name: "Smartlead", color: "#6E58F1", via: "webhook", page: "smartlead" },
   { id: "crisp", name: "Crisp", color: "#1972F5", via: "webhook", page: "crisp" },
+  { id: "chatwoot", name: "Chatwoot", color: "#1F93FF", via: "webhook", page: "chatwoot" },
   { id: "intercom", name: "Intercom", color: "#1F8DED", via: "webhook", page: "intercom" },
   { id: "ringover", name: "Ringover", color: "#00C4B8", via: "webhook", page: "ringover" },
   { id: "aircall", name: "Aircall", color: "#00B388", via: "webhook", page: "aircall" },

@@ -1,0 +1,16 @@
+name: five-supacrm
+services:
+  db:
+    image: postgres:17.6
+    environment: {POSTGRES_HOST_AUTH_METHOD: trust, POSTGRES_DB: book}
+    healthcheck: {test: pg_isready -U postgres -d book, interval: 2s, retries: 40}
+  app:
+    image: ghcr.io/alexandre-sarfati/supacrm:0.2.5
+    depends_on: {db: {condition: service_healthy}}
+    ports: ["18104:3405"]
+    environment:
+      DATABASE_URL: postgres://postgres@db:5432/book
+      SECRETS_KEY: "${SECRETS_KEY:?make one: openssl rand -base64 32}"
+      OWNER_KEY: "${OWNER_KEY:?make one: echo bk_$(openssl rand -hex 20)}"
+      TZ: UTC
+      PORT: "3405"

@@ -50,6 +50,7 @@ export const LOGOS: readonly Logo[] = [
   { id: "zoho", name: "Zoho", c: "#E42527", word: true },
   { id: "intercom", name: "Intercom", c: "#1F8DED", page: "intercom" },
   { id: "crisp", name: "Crisp", c: "#1972F5", page: "crisp" },
+  { id: "chatwoot", name: "Chatwoot", c: "#1F93FF", page: "chatwoot" },
   { id: "zendesk", name: "Zendesk", c: "#03363D", page: "zendesk" },
   { id: "front", name: "Front", c: "#A857F1", word: true },
   { id: "helpscout", name: "Help Scout", c: "#1292EE" },

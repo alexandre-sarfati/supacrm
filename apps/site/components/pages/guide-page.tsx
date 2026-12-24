@@ -26,6 +26,7 @@ const ABOUT: Record<string, readonly string[]> = {
   "chatgpt-contacts-memory": ["chatgpt"],
   "mcp-connector-safety": ["claude", "chatgpt"],
   "claude-shared-memory": ["claude", "chatgpt"],
+  "open-source-crm-mcp": ["claude"],
 };
 
 const chatOf = (g: Guide) => g.sections.find((s) => s.chat)?.chat;

@@ -1,0 +1,12 @@
+{
+"1": {"mark": "right", "answer": "Maya Okafor, Owner at Northwind Bakery; her email of 21 December asking for the renewal quote before 8 January."},
+"2": {"mark": "right", "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (one SQL query)."},
+"3": {"mark": "right", "answer": "Samir Haddad, 1 December; Jonas Weber, 24 December."},
+"4": {"mark": "partly", "answer": "3600 EUR, last on 15 December. Correct, but added up from text lines: its Stripe door was not connected."},
+"5": {"mark": "partly", "answer": "Qualification 2500, Proposal 9000, Negotiation 9000. Correct, but the stage is read out of text: there is no pipeline."},
+"6": {"mark": "right", "answer": "Call logged on Theo Lind, 24 December. Logging it also closed his reminder of 12 January, unasked."},
+"7": {"mark": "right", "answer": "Reminder on Priya Raman, 5 January 2027. Question 10 later closed it, unasked."},
+"8": {"mark": "right", "answer": "Nadia Kerr added, Office manager, company 'Harbor Dental' (a text field: there is no company record)."},
+"9": {"mark": "right", "answer": "Set the built-in language field to fr for both, one call each (no bulk edit). The first way tried was refused."},
+"10": {"mark": "partly", "answer": "Wrote that the quote was accepted on Priya Raman. There is no deal and no stage to set."}
+}

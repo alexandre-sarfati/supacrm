@@ -16,7 +16,7 @@ brief, draft. A person sends. Nothing here sends anything and no tool here can.
 - "Who is X?"            ${ask} {person: "X"}: a name is enough. Answer from identity, contact, next, done.
 - "What did X say last?" the same call: \`done\` is newest first, each line with its moment (UTC). Quote the newest line of theirs.
 - "I talked to X: ..."   ${log} {person: "X", done: {channel: "call", outcome: "talked", note}, by: "human"}, with
-                         \`next\` when a reminder was set. Somebody new: \`lead\` {name, email, company} instead of \`person\`.
+                         \`next\` when a reminder was set. Somebody just met or new: \`lead\` {name, email, company} instead of \`person\`.
 
 ## Two tools
 - ${ask} {}            who needs you now: who wrote, whose reminder is due, open proposals, customers in support, what is broken.

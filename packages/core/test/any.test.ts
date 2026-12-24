@@ -291,7 +291,7 @@ describe("a channel connected before its ready mapping changed", () => {
   // A preset's mapping that changes without the old one kept in `presets/earlier.ts` strands every channel that holds it.
   it("today's mappings are the ones `earlier.ts` was last written against", () => {
     const now = createHash("sha256").update(JSON.stringify(PRESETS.map((p) => [p.slug, p.mapping]))).digest("hex").slice(0, 16);
-    assert.equal(now, "d4a5b8fab6517493", "A preset's mapping changed: add the one it replaces to presets/earlier.ts, then write the new hash here.");
+    assert.equal(now, "13449687cc2d61f7", "A preset's mapping changed: add the one it replaces to presets/earlier.ts, then write the new hash here.");
   });
 });
 

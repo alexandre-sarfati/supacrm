@@ -15,7 +15,8 @@
  *
  * The same event twice is one row and one line (its id in the tool, else the payload's own hash; an event of a kind
  * left out keeps its kind beside the id, so it never hides a later event of the same call). The body is kept
- * for a door's newest `BODIES` events only; the message text never reaches the book, only its first words.
+ * for a door's newest `BODIES` events only, never for one the tool marks `private` (a team's own note); the message
+ * text never reaches the book, only its first words.
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { hashKey as sha, phoneOf, secrets, keepSecret } from "@gtmsync/db";
@@ -186,7 +187,7 @@ async function takeEvents(store: Store, cfg: Config, channel: string, mapping: M
     // taken; the same event arriving meanwhile waits for it, then is a duplicate.
     out.push(await store.tx(async (): Promise<Taken> => {
       // A kind the mapping leaves out does not take the id: a call's `ringing` and its `hangup` carry the same one.
-      const seq = await store.takeIn({ channel, externalId: m.line ? externalId : `${externalId}:${m.kind}`, status: "skipped", person: null, mapped: m, payload: text.slice(0, BODY_MAX) }, now.toISOString());
+      const seq = await store.takeIn({ channel, externalId: m.line ? externalId : `${externalId}:${m.kind}`, status: "skipped", person: null, mapped: m, payload: (event as { private?: unknown } | null)?.private === true ? null : text.slice(0, BODY_MAX) }, now.toISOString());
       if (seq === null) return { externalId, status: "skipped", person: null, duplicate: true };
       const landed = await land(store, cfg, channel, externalId, m, now);
       await store.settleIn(seq, { status: landed.status, person: landed.person, mapped: { ...m, ...(landed.why ? { why: landed.why } : {}), ...(landed.candidates ? { candidates: landed.candidates } : {}) } });

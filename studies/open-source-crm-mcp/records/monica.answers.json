@@ -1,0 +1,12 @@
+{
+"1": {"mark": "right", "answer": "Maya Okafor is the Owner at Northwind Bakery. Last: her email of 21 December, 'Please send the renewal quote before 8 January.'"},
+"2": {"mark": "right", "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (from each contact's last_interaction_at, a Unix time)."},
+"3": {"mark": "right", "answer": "Samir Haddad, 1 December (overdue); Jonas Weber, 24 December (today)."},
+"4": {"mark": "partly", "answer": "3600 EUR, last on 15 December. Correct, but added up from free-text notes: Monica holds no customer payments."},
+"5": {"mark": "partly", "answer": "Qualification 2500, Proposal 9000, Negotiation 9000. Correct, but read out of free-text notes: Monica has no deals."},
+"6": {"mark": "right", "answer": "Logged a Call on Theo Lind, 24 December, 10 minutes."},
+"7": {"mark": "right", "answer": "Reminder on Priya Raman, 5 January 2027."},
+"8": {"mark": "right", "answer": "Nadia Kerr added, Office manager, organisation 'Harbor Dental' (a text field: Monica 6 has no company record by default)."},
+"9": {"mark": "right", "answer": "Added a 'Preferred language' field to the template, moved the two contacts to the new version, set French."},
+"10": {"mark": "partly", "answer": "Rewrote the deal note to say Won. There is no deal and no stage to set."}
+}

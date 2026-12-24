@@ -17,7 +17,7 @@ POST https://<your app>/in/<workspace>/any/<channel>?key=<the channel's key>
 3. **Landed.** One line in that person's timeline, written once however many times the tool sends it. The keys the event carried that the book did not have yet are kept on the person.
 4. **Or kept to confirm.** Somebody the book does not hold, or a key two people hold, is not written anywhere in the book and creates nobody. They wait under **To confirm**, on the Channels page and for your assistant (`supacrm_ask {lane: "channels"}`). Add them, or say whose key it is, and what waited lands by itself. With the local kit, `kit/reconcile.cjs` reads the same list through the book and settles it with the strangers of the other channels: one to-confirm path.
 
-What they wrote does not go in the book: a line keeps its first twelve words. The last five payloads of each channel are kept beside the mapping, so that it can be written and fixed; older ones are dropped.
+What they wrote does not go in the book: a line keeps its first twelve words. The last five payloads of each channel are kept beside the mapping, so that it can be written and fixed; older ones are dropped. An event the tool marks `private` (a team note) keeps none.
 
 ## Ready mappings
 
@@ -30,6 +30,7 @@ What they wrote does not go in the book: a line keeps its first twelve words. Th
 | [Stripe (checkout)](stripe-checkout.md) | A checkout completed | email, phone when the checkout asks it |
 | [Intercom](intercom.md) | A conversation started or answered by them | email, Intercom's contact id |
 | [Crisp](crisp.md) | A chat message from a visitor | Crisp's session id; the email or phone once the visitor gives it |
+| [Chatwoot](chatwoot.md) | A chat message from a contact, and your team's answer | email, phone, Chatwoot's contact id |
 | [Zendesk](zendesk.md) | A ticket opened | email, phone |
 | [HubSpot](hubspot.md) | A contact enrolled in a HubSpot workflow | email, phone |
 | [Pipedrive](pipedrive.md) | A person created in Pipedrive | email, phone |

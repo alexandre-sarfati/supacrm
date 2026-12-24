@@ -29,7 +29,7 @@ import { pushedCall, upmeetCall } from "../connectors/calls.ts";
 import { calcomPush, calSigned } from "../connectors/calcom.ts";
 import { readDetail } from "../connectors/feed.ts";
 import { filterOf, instantlyPush, ownerOfMailbox } from "../connectors/instantly.ts";
-import { same, signedBy } from "../connectors/signed.ts";
+import { chatwootSigned, same, signedBy } from "../connectors/signed.ts";
 import { wordsOf } from "../connectors/types.ts";
 import type { PushedCall } from "../connectors/calls.ts";
 import { PRODUCT } from "@gtmsync/rules/product";
@@ -389,8 +389,8 @@ async function byLink(d: Db, req: Request, reader: Caller, next: string, cookie:
  * `X-Telegram-Bot-Api-Secret-Token`, or by signing the body with it (`X-Signature-256`, the hex HMAC-SHA256). Two
  * tools ask to be answered before they send anything: Slack's `url_verification` gets its `challenge` back, Zoom's
  * `endpoint.url_validation` its token signed with the secret Zoom gave (kept by the workspace for that door). A tool
- * whose preset signs the Standard Webhooks way (BeReach) is proved by its own secret once the workspace saved it for
- * that door: from then on an unsigned or stale call is refused, whatever key it carries. What each event became is
+ * whose preset signs its calls (BeReach, Chatwoot) is proved by its own secret once the workspace saved it for that
+ * door: from then on an unsigned or stale call is refused, whatever key it carries. What each event became is
  * the answer (`book/any.ts`).
  */
 async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: string): Promise<Response> {
@@ -403,9 +403,13 @@ async function anyInbound(d: Db, req: Request, url: URL, w: Workspace, channel: 
   const given = url.searchParams.get("key") ?? bearerOf(req) ?? (basic ? Buffer.from(basic, "base64").toString().split(":").slice(1).join(":") : null) ?? req.headers.get("x-channel-key") ?? req.headers.get("x-telegram-bot-api-secret-token");
   const signature = (req.headers.get("x-signature-256") ?? req.headers.get("x-hub-signature-256"))?.replace(/^sha256=/, "");
   const store = new Store(d, w.id);
-  const theirs = presetOf((await store.door(channel))?.preset ?? channel)?.signature === "standard-webhooks" ? (await secrets(d, w.id))[vendorSecretName(channel)] : undefined;
+  const signs = presetOf((await store.door(channel))?.preset ?? channel)?.signature;
+  const theirs = signs ? (await secrets(d, w.id))[vendorSecretName(channel)] : undefined;
   if (theirs) {
-    if (!signedBy(theirs, signatureOf(req), raw, new Date())) return shut();
+    const signed = signs === "chatwoot"
+      ? chatwootSigned(theirs, { timestamp: req.headers.get("x-chatwoot-timestamp"), signature: req.headers.get("x-chatwoot-signature") }, raw, new Date())
+      : signedBy(theirs, signatureOf(req), raw, new Date());
+    if (!signed) return shut();
     if (given && !same(given, key)) return shut();
   } else if (!(given ? same(given, key) : signature ? same(signature, createHmac("sha256", key).update(raw).digest("hex")) : false)) return shut();
   let body: unknown;

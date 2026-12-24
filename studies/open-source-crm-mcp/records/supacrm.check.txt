@@ -1,0 +1,25 @@
+ q  |    who    | channel | outcome |            at            |                    note                    
+----+-----------+---------+---------+--------------------------+--------------------------------------------
+ Q6 | Theo Lind | call    | talked  | 2026-12-24T14:00:00.000Z | 10 minutes: he wants the quote in January.
+(1 row)
+
+     who     | outcome  |            at            |                             note                             
+-------------+----------+--------------------------+--------------------------------------------------------------
+ Priya Raman | proposed | 2026-09-15T12:00:00.000Z | Proposal: EUR 9000. Lumen website package, stage Negotiation
+ Priya Raman | replied  | 2026-12-02T08:00:00.000Z | Payment received: 4500 EUR
+ Priya Raman | talked   | 2026-12-03T11:00:00.000Z | Agreed the scope of the website package.
+ Priya Raman | planned  | 2027-01-05T12:00:00.000Z | Call Priya Raman about the renewal.
+ Priya Raman | accepted | 2026-12-24T14:49:53.630Z | Lumen website package won.
+(5 rows)
+
+ q  |                                                  data                                                  
+----+--------------------------------------------------------------------------------------------------------
+ Q8 | {"name":"Nadia Kerr","email":"nadia@harbor.example","role":"Office manager","company":"Harbor Dental"}
+(1 row)
+
+ q  |     who      | record_language |  field   | value 
+----+--------------+-----------------+----------+-------
+ Q9 | Clara Dubois |                 | language | fr
+ Q9 | Samir Haddad |                 | language | fr
+(2 rows)
+

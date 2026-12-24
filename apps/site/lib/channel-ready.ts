@@ -98,6 +98,17 @@ const WORDS: Record<string, Words> = {
     faq: { q: "Why does a Crisp message wait at first?", a: "A chat message carries no email. Crisp sends the email once, when the visitor gives it. Until then the session waits; after, all of it lands on the person." },
     related: ["intercom", "zendesk", "telegram"],
   },
+  chatwoot: {
+    mark: "chatwoot",
+    name: "Chatwoot",
+    h1: "Put Chatwoot chats on the right person's row",
+    description: "A message in Chatwoot and your agent's answer land on the contact's row in supacrm, found by email or phone. Private notes stay in Chatwoot.",
+    answer:
+      "Your chat inbox knows what a person asked and what your team answered; your CRM usually does not. Point Chatwoot's webhook at supacrm: each message of a contact and each answer of an agent becomes a dated line on that person, with its first words, so your assistant can tell who is still waiting. Tried with Chatwoot 4.21.0, self-hosted, on 24 December 2026.",
+    asks: ["Who wrote in Chatwoot and got no answer?", "What did Priya Nair ask us in the chat?", "What did we answer Marc Duval before his call?"],
+    faq: { q: "Do Chatwoot private notes reach supacrm?", a: "Chatwoot sends them with every other message. supacrm writes no line for a private note, reads none of its words and does not keep its payload. Bot messages are left out too." },
+    related: ["crisp", "intercom", "zendesk"],
+  },
   zendesk: {
     mark: "zendesk",
     name: "Zendesk",
@@ -259,6 +270,10 @@ const MORE: Record<string, More> = {
   crisp: {
     why: "Use it when your website chat is where strangers become leads. Nothing is written while the visitor is anonymous. Once they type their email or phone into the chat, the whole session becomes part of their row.",
     faq: { q: "Which Crisp events do I tick?", a: "Three: message:send, session:set_email and session:set_phone. The first carries what the visitor wrote, the other two say who they are." },
+  },
+  chatwoot: {
+    why: "Use it when Chatwoot is your shared inbox for the website chat, WhatsApp or email. The person who chatted on your pricing page, then booked a call, is one row, and an answer sent by a colleague in Chatwoot counts as answered.",
+    faq: { q: "How are Chatwoot's webhook calls checked?", a: "Chatwoot signs each call with the webhook's secret. Once that secret is saved on the channel, a call it did not sign, or signed more than five minutes ago, is refused." },
   },
   zendesk: {
     why: "Use it when support runs in Zendesk and sales runs somewhere else. An account manager hears about the problem from the assistant, not from the customer during the call.",

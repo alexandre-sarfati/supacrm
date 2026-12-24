@@ -68,6 +68,17 @@ describe("naming a person to the two tools", () => {
     assert.equal(stranger.fix?.closest, undefined, "nobody near: no list");
     assert.ok(stranger.fix?.new);
   });
+
+  it("a `lead` of a full name alone that a row carries is asked about, never written on the name alone nor doubled in silence; anything that could tell two apart adds", async () => {
+    const { store, keys } = await book();
+    const again = await write(store, { lead: { name: "jane doyle" }, done: { channel: "call", outcome: "talked" }, by: "human" });
+    assert.equal(again.error, "several");
+    assert.ok(JSON.stringify(again).includes(keys.doyle!), "the answer names whom it could be");
+    assert.equal(again.person, undefined);
+    const other = await write(store, { lead: { name: "Jane Doyle", email: "jane@elsewhere.example" }, by: "human" });
+    assert.equal(other.added, true);
+    assert.equal((await write(store, { lead: { name: "Jane Doyle" }, done: { channel: "call", outcome: "talked" }, by: "human" })).error, "several");
+  });
 });
 
 describe("the day of a reminder", () => {

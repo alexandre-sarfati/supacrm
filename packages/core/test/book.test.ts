@@ -1040,3 +1040,38 @@ describe("the book read once", () => {
     assert.equal(second.people.facts.length, first.people.facts.length + 1);
   });
 });
+
+describe("what closes a reminder", () => {
+  const plan = { person: "shop:a1", next: { channel: "email", due: "2026-12-20", what: "Send the terms" } } as LogArgs;
+  const done = (channel: string, outcome: string, at = NOW) => ({ person: "shop:a1", done: { channel, outcome, at: at.toISOString() } }) as LogArgs;
+  const later = (ms: number) => new Date(NOW.getTime() + ms);
+
+  it("a call logged before its day leaves an e-mail reminder set, and the answer says so", async () => {
+    const { write } = await book();
+    await write(plan);
+    const res = await write(done("call", "talked", later(1000)), "alexandre", later(1000));
+    assert.equal(res.reminder, "reminder of 2026-12-20 still set");
+    assert.deepEqual(res.next, { channel: "email", due: "2026-12-20", what: "Send the terms" });
+  });
+
+  it("the same channel, the day come, or a close ends it, and the answer says so", async () => {
+    for (const [channel, outcome, at] of [["email", "sent", later(1000)], ["call", "talked", new Date("2026-12-20T15:00:00Z")], ["call", "declined", later(1000)]] as const) {
+      const { write } = await book();
+      await write(plan);
+      const res = await write(done(channel, outcome, at), "alexandre", at);
+      assert.equal(res.reminder, "reminder of 2026-12-20 closed", `${channel} ${outcome}`);
+      assert.equal(res.next, "none");
+    }
+  });
+});
+
+describe("a `lead` for somebody already in the book", () => {
+  it("fills what is empty, never overwrites, and says what was kept", async () => {
+    const { write, store, key } = await book();
+    const res = await write({ lead: { email: "a1@acme.fr", name: "Someone Else", language: "de", role: "Buyer" } } as LogArgs);
+    assert.deepEqual(res.filled.sort(), ["language", "role"]);
+    assert.deepEqual(res.kept, { name: "Person a1" });
+    const identity = (await loadPeople(store, NOW, await key("a1@acme.fr"))).facts[0]!.identity;
+    assert.deepEqual([identity.name, identity.language, identity.role], ["Person a1", "de", "Buyer"]);
+  });
+});

@@ -1,0 +1,16 @@
+== contacts
+{"total":10,"nadia":1}
+== Q6 life events of 24 Dec
+{"happened_on":"2026-12-24 00:00:00","title":"Call","narrative":"He wants the quote in January.","duration_in_minutes":10,"who":"Theo"}
+== Q7 reminders of 5 Jan
+{"name":"Call Priya Raman about the renewal.","starts_on":"2027-01-05 00:00:00","is_active":1}
+== Q8 to Q10 field values
+{"who":"Maya","key":"note","value_string":null,"value_text":"Deal: Northwind renewal 2027, stage Proposal, value 6000 EUR"}
+{"who":"Priya","key":"note","value_string":null,"value_text":"Deal: Lumen website package, stage Won, value 9000 EUR"}
+{"who":"Clara","key":"note","value_string":null,"value_text":"Deal: Cedar tracking add-on, stage Qualification, value 2500 EUR"}
+{"who":"Elena","key":"note","value_string":null,"value_text":"Deal: Harbor annual plan, stage Proposal, value 3000 EUR"}
+{"who":"Nadia","key":"job_role","value_string":"Office manager","value_text":null}
+{"who":"Nadia","key":"organisation","value_string":"Harbor Dental","value_text":null}
+{"who":"Nadia","key":"email","value_string":"nadia@harbor.example","value_text":null}
+{"who":"Samir","key":"preferred_language","value_string":"French","value_text":null}
+{"who":"Clara","key":"preferred_language","value_string":"French","value_text":null}

@@ -1,0 +1,1191 @@
+{
+ "contactWrites": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "text",
+  "content": "Hello, can your tool import our 400 contacts from a spreadsheet?",
+  "conversation": {
+   "additional_attributes": {},
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::Api",
+   "contact_inbox": {
+    "id": 1,
+    "contact_id": 1,
+    "inbox_id": 2,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:43:26.720Z",
+    "updated_at": "2026-12-24T14:43:26.720Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 1,
+   "inbox_id": 2,
+   "messages": [
+    {
+     "id": 1,
+     "content": "Hello, can your tool import our 400 contacts from a spreadsheet?",
+     "account_id": 1,
+     "inbox_id": 2,
+     "conversation_id": 1,
+     "message_type": 0,
+     "created_at": 1798123415,
+     "updated_at": "2026-12-24T14:43:35.389Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "text",
+     "content_attributes": {},
+     "sender_type": "Contact",
+     "sender_id": 1,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Hello, can your tool import our 400 contacts from a spreadsheet?",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123415,
+      "last_message_at": 1798123415.389605,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     },
+     "sender": {
+      "additional_attributes": {
+       "company_name": "Northwind"
+      },
+      "custom_attributes": {},
+      "email": "priya@northwind.example",
+      "id": 1,
+      "identifier": null,
+      "name": "Priya Nair",
+      "phone_number": null,
+      "thumbnail": "",
+      "blocked": false,
+      "contact_type": "lead",
+      "type": "contact",
+      "company_id": 1
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {
+      "company_name": "Northwind"
+     },
+     "custom_attributes": {},
+     "email": "priya@northwind.example",
+     "id": 1,
+     "identifier": null,
+     "name": "Priya Nair",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": 1
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123411,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123415,
+   "last_message_at": 1798123415.389605,
+   "timestamp": 1798123415,
+   "created_at": 1798123411,
+   "updated_at": 1798123415.401498,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:43:35.389Z",
+  "id": 1,
+  "inbox": {
+   "id": 2,
+   "name": "API inbox"
+  },
+  "message_type": "incoming",
+  "private": false,
+  "sender": {
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   },
+   "additional_attributes": {
+    "company_name": "Northwind"
+   },
+   "avatar": "",
+   "custom_attributes": {},
+   "email": "priya@northwind.example",
+   "id": 1,
+   "identifier": null,
+   "name": "Priya Nair",
+   "phone_number": null,
+   "thumbnail": "",
+   "blocked": false,
+   "contact_type": "lead"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "agentReplies": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "text",
+  "content": "Yes it can. I will send you the steps this afternoon.",
+  "conversation": {
+   "additional_attributes": {},
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::Api",
+   "contact_inbox": {
+    "id": 1,
+    "contact_id": 1,
+    "inbox_id": 2,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:43:26.720Z",
+    "updated_at": "2026-12-24T14:43:26.720Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 1,
+   "inbox_id": 2,
+   "messages": [
+    {
+     "id": 2,
+     "content": "Yes it can. I will send you the steps this afternoon.",
+     "account_id": 1,
+     "inbox_id": 2,
+     "conversation_id": 1,
+     "message_type": 1,
+     "created_at": 1798123419,
+     "updated_at": "2026-12-24T14:43:39.593Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "text",
+     "content_attributes": {},
+     "sender_type": "User",
+     "sender_id": 2,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Yes it can. I will send you the steps this afternoon.",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123419,
+      "last_message_at": 1798123419.593641,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     },
+     "sender": {
+      "id": 2,
+      "name": "Nadia Roux",
+      "available_name": "Nadia Roux",
+      "avatar_url": "",
+      "type": "user",
+      "availability_status": null,
+      "thumbnail": ""
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {
+      "company_name": "Northwind"
+     },
+     "custom_attributes": {},
+     "email": "priya@northwind.example",
+     "id": 1,
+     "identifier": null,
+     "name": "Priya Nair",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": 1
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123411,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123419,
+   "last_message_at": 1798123419.593641,
+   "timestamp": 1798123419,
+   "created_at": 1798123411,
+   "updated_at": 1798123419.597093,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:43:39.593Z",
+  "id": 2,
+  "inbox": {
+   "id": 2,
+   "name": "API inbox"
+  },
+  "message_type": "outgoing",
+  "private": false,
+  "sender": {
+   "id": 2,
+   "name": "Nadia Roux",
+   "email": "nadia@lumen.example",
+   "type": "user"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "privateNote": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "text",
+  "content": "PRIVATENOTE: Priya sounds ready to buy, offer 10 percent off",
+  "conversation": {
+   "additional_attributes": {},
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::Api",
+   "contact_inbox": {
+    "id": 1,
+    "contact_id": 1,
+    "inbox_id": 2,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:43:26.720Z",
+    "updated_at": "2026-12-24T14:43:26.720Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 1,
+   "inbox_id": 2,
+   "messages": [
+    {
+     "id": 2,
+     "content": "Yes it can. I will send you the steps this afternoon.",
+     "account_id": 1,
+     "inbox_id": 2,
+     "conversation_id": 1,
+     "message_type": 1,
+     "created_at": 1798123419,
+     "updated_at": "2026-12-24T14:43:39.593Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "text",
+     "content_attributes": {},
+     "sender_type": "User",
+     "sender_id": 2,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Yes it can. I will send you the steps this afternoon.",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123423,
+      "last_message_at": 1798123419.593641,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     },
+     "sender": {
+      "id": 2,
+      "name": "Nadia Roux",
+      "available_name": "Nadia Roux",
+      "avatar_url": "",
+      "type": "user",
+      "availability_status": null,
+      "thumbnail": ""
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {
+      "company_name": "Northwind"
+     },
+     "custom_attributes": {},
+     "email": "priya@northwind.example",
+     "id": 1,
+     "identifier": null,
+     "name": "Priya Nair",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": 1
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": "2026-12-24T14:43:39.593Z",
+   "priority": null,
+   "waiting_since": 0,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123423,
+   "last_message_at": 1798123419.593641,
+   "timestamp": 1798123423,
+   "created_at": 1798123411,
+   "updated_at": 1798123423.791996,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:43:43.784Z",
+  "id": 3,
+  "inbox": {
+   "id": 2,
+   "name": "API inbox"
+  },
+  "message_type": "outgoing",
+  "private": true,
+  "sender": {
+   "id": 2,
+   "name": "Nadia Roux",
+   "email": "nadia@lumen.example",
+   "type": "user"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "botMessage": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "text",
+  "content": "I am Helper bot, a human will be with you soon.",
+  "conversation": {
+   "additional_attributes": {},
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::Api",
+   "contact_inbox": {
+    "id": 1,
+    "contact_id": 1,
+    "inbox_id": 2,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:43:26.720Z",
+    "updated_at": "2026-12-24T14:43:26.720Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 1,
+   "inbox_id": 2,
+   "messages": [
+    {
+     "id": 4,
+     "content": "I am Helper bot, a human will be with you soon.",
+     "account_id": 1,
+     "inbox_id": 2,
+     "conversation_id": 1,
+     "message_type": 1,
+     "created_at": 1798123427,
+     "updated_at": "2026-12-24T14:43:47.894Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "text",
+     "content_attributes": {},
+     "sender_type": "AgentBot",
+     "sender_id": 1,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "I am Helper bot, a human will be with you soon.",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123427,
+      "last_message_at": 1798123427.89447,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     },
+     "sender": {
+      "id": 1,
+      "name": "Helper bot",
+      "avatar_url": "",
+      "type": "agent_bot"
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {
+      "company_name": "Northwind"
+     },
+     "custom_attributes": {},
+     "email": "priya@northwind.example",
+     "id": 1,
+     "identifier": null,
+     "name": "Priya Nair",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": 1
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": "2026-12-24T14:43:39.593Z",
+   "priority": null,
+   "waiting_since": 0,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123427,
+   "last_message_at": 1798123427.89447,
+   "timestamp": 1798123427,
+   "created_at": 1798123411,
+   "updated_at": 1798123427.9039319,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:43:47.894Z",
+  "id": 4,
+  "inbox": {
+   "id": 2,
+   "name": "API inbox"
+  },
+  "message_type": "outgoing",
+  "private": false,
+  "sender": {
+   "id": 1,
+   "name": "Helper bot",
+   "type": "agent_bot"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "resolved": {
+  "additional_attributes": {},
+  "anonymous_caller": false,
+  "can_reply": true,
+  "channel": "Channel::Api",
+  "contact_inbox": {
+   "id": 1,
+   "contact_id": 1,
+   "inbox_id": 2,
+   "source_id": "x",
+   "created_at": "2026-12-24T14:43:26.720Z",
+   "updated_at": "2026-12-24T14:43:26.720Z",
+   "hmac_verified": false,
+   "pubsub_token": "x"
+  },
+  "id": 1,
+  "inbox_id": 2,
+  "messages": [
+   {
+    "id": 4,
+    "content": "I am Helper bot, a human will be with you soon.",
+    "account_id": 1,
+    "inbox_id": 2,
+    "conversation_id": 1,
+    "message_type": 1,
+    "created_at": 1798123427,
+    "updated_at": "2026-12-24T14:43:47.894Z",
+    "private": false,
+    "status": "sent",
+    "source_id": null,
+    "content_type": "text",
+    "content_attributes": {},
+    "sender_type": "AgentBot",
+    "sender_id": 1,
+    "external_source_ids": {},
+    "additional_attributes": {},
+    "processed_message_content": "I am Helper bot, a human will be with you soon.",
+    "sentiment": {},
+    "conversation": {
+     "assignee_id": null,
+     "unread_count": 1,
+     "last_activity_at": 1798123427,
+     "last_message_at": 1798123427.89447,
+     "contact_inbox": {
+      "source_id": "x"
+     }
+    },
+    "sender": {
+     "id": 1,
+     "name": "Helper bot",
+     "avatar_url": "",
+     "type": "agent_bot"
+    }
+   }
+  ],
+  "labels": [],
+  "meta": {
+   "sender": {
+    "additional_attributes": {
+     "company_name": "Northwind"
+    },
+    "custom_attributes": {},
+    "email": "priya@northwind.example",
+    "id": 1,
+    "identifier": null,
+    "name": "Priya Nair",
+    "phone_number": null,
+    "thumbnail": "",
+    "blocked": false,
+    "contact_type": "lead",
+    "type": "contact",
+    "company_id": 1
+   },
+   "assignee": null,
+   "assignee_type": null,
+   "team": null,
+   "hmac_verified": false,
+   "participant_ids": []
+  },
+  "status": "resolved",
+  "custom_attributes": {},
+  "snoozed_until": null,
+  "unread_count": 1,
+  "first_reply_created_at": "2026-12-24T14:43:39.593Z",
+  "priority": null,
+  "waiting_since": 0,
+  "agent_last_seen_at": 0,
+  "contact_last_seen_at": 0,
+  "last_activity_at": 1798123427,
+  "last_message_at": 1798123427.89447,
+  "timestamp": 1798123427,
+  "created_at": 1798123411,
+  "updated_at": 1798123431.9649532,
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "event": "conversation_status_changed",
+  "changed_attributes": null
+ },
+ "phoneOnly": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "text",
+  "content": "Can you call me back tomorrow about the price?",
+  "conversation": {
+   "additional_attributes": {},
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::Api",
+   "contact_inbox": {
+    "id": 2,
+    "contact_id": 2,
+    "inbox_id": 2,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:43:56.125Z",
+    "updated_at": "2026-12-24T14:43:56.125Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 2,
+   "inbox_id": 2,
+   "messages": [
+    {
+     "id": 6,
+     "content": "Can you call me back tomorrow about the price?",
+     "account_id": 1,
+     "inbox_id": 2,
+     "conversation_id": 2,
+     "message_type": 0,
+     "created_at": 1798123444,
+     "updated_at": "2026-12-24T14:44:04.317Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "text",
+     "content_attributes": {},
+     "sender_type": "Contact",
+     "sender_id": 2,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Can you call me back tomorrow about the price?",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123444,
+      "last_message_at": 1798123444.317256,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     },
+     "sender": {
+      "additional_attributes": {},
+      "custom_attributes": {},
+      "email": null,
+      "id": 2,
+      "identifier": null,
+      "name": "Marc Duval",
+      "phone_number": "+33639980001",
+      "thumbnail": "",
+      "blocked": false,
+      "contact_type": "lead",
+      "type": "contact",
+      "company_id": null
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {},
+     "custom_attributes": {},
+     "email": null,
+     "id": 2,
+     "identifier": null,
+     "name": "Marc Duval",
+     "phone_number": "+33639980001",
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": null
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123440,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123444,
+   "last_message_at": 1798123444.317256,
+   "timestamp": 1798123444,
+   "created_at": 1798123440,
+   "updated_at": 1798123444.322218,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:44:04.317Z",
+  "id": 6,
+  "inbox": {
+   "id": 2,
+   "name": "API inbox"
+  },
+  "message_type": "incoming",
+  "private": false,
+  "sender": {
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   },
+   "additional_attributes": {},
+   "avatar": "",
+   "custom_attributes": {},
+   "email": null,
+   "id": 2,
+   "identifier": null,
+   "name": "Marc Duval",
+   "phone_number": "+33639980001",
+   "thumbnail": "",
+   "blocked": false,
+   "contact_type": "lead"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "emailBox": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {},
+  "content_type": "input_email",
+  "content": "Get notified by email",
+  "conversation": {
+   "additional_attributes": {
+    "browser": {
+     "device_name": "Unknown",
+     "browser_name": "Unknown Browser",
+     "platform_name": "Unknown",
+     "browser_version": "0.0",
+     "platform_version": "0"
+    },
+    "referer": "https://lumen.example/",
+    "initiated_at": {
+     "timestamp": "Thu Dec 24 15:45:44 2026"
+    },
+    "browser_language": null
+   },
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::WebWidget",
+   "contact_inbox": {
+    "id": 4,
+    "contact_id": 4,
+    "inbox_id": 1,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:45:40.805Z",
+    "updated_at": "2026-12-24T14:45:40.805Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 4,
+   "inbox_id": 1,
+   "messages": [
+    {
+     "id": 15,
+     "content": "Get notified by email",
+     "account_id": 1,
+     "inbox_id": 1,
+     "conversation_id": 4,
+     "message_type": 3,
+     "created_at": 1798123544,
+     "updated_at": "2026-12-24T14:45:44.889Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "input_email",
+     "content_attributes": {},
+     "sender_type": null,
+     "sender_id": null,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Get notified by email",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123544,
+      "last_message_at": 1798123544.88919,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {},
+     "custom_attributes": {},
+     "email": null,
+     "id": 4,
+     "identifier": null,
+     "name": "quiet-night-453",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": null
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123544,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123544,
+   "last_message_at": 1798123544.88919,
+   "timestamp": 1798123544,
+   "created_at": 1798123544,
+   "updated_at": 1798123544.891225,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:45:44.889Z",
+  "id": 15,
+  "inbox": {
+   "id": 1,
+   "name": "Website"
+  },
+  "message_type": "template",
+  "private": false,
+  "sender": null,
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ },
+ "emailGiven": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {
+   "submitted_email": "ines.moreau@cedar.example"
+  },
+  "content_type": "input_email",
+  "content": "Get notified by email",
+  "conversation": {
+   "additional_attributes": {
+    "browser": {
+     "device_name": "Unknown",
+     "browser_name": "Unknown Browser",
+     "platform_name": "Unknown",
+     "browser_version": "0.0",
+     "platform_version": "0"
+    },
+    "referer": "https://lumen.example/",
+    "initiated_at": {
+     "timestamp": "Thu Dec 24 15:45:44 2026"
+    },
+    "browser_language": null
+   },
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::WebWidget",
+   "contact_inbox": {
+    "id": 4,
+    "contact_id": 4,
+    "inbox_id": 1,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:45:40.805Z",
+    "updated_at": "2026-12-24T14:45:40.805Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 4,
+   "inbox_id": 1,
+   "messages": [
+    {
+     "id": 15,
+     "content": "Get notified by email",
+     "account_id": 1,
+     "inbox_id": 1,
+     "conversation_id": 4,
+     "message_type": 3,
+     "created_at": 1798123544,
+     "updated_at": "2026-12-24T14:45:52.955Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "input_email",
+     "content_attributes": {
+      "submitted_email": "ines.moreau@cedar.example"
+     },
+     "sender_type": null,
+     "sender_id": null,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Get notified by email",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123544,
+      "last_message_at": 1798123544.88919,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {
+      "company_name": "Cedar"
+     },
+     "custom_attributes": {},
+     "email": "ines.moreau@cedar.example",
+     "id": 4,
+     "identifier": null,
+     "name": "ines.moreau",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": 3
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123544,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123544,
+   "last_message_at": 1798123544.88919,
+   "timestamp": 1798123544,
+   "created_at": 1798123544,
+   "updated_at": 1798123544.891225,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:45:44.889Z",
+  "id": 15,
+  "inbox": {
+   "id": 1,
+   "name": "Website"
+  },
+  "message_type": "template",
+  "private": false,
+  "sender": null,
+  "source_id": null,
+  "status": "sent",
+  "event": "message_updated"
+ },
+ "contactCreated": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {
+   "company_name": "Northwind"
+  },
+  "avatar": "",
+  "custom_attributes": {},
+  "email": "priya@northwind.example",
+  "id": 1,
+  "identifier": null,
+  "name": "Priya Nair",
+  "phone_number": null,
+  "thumbnail": "",
+  "blocked": false,
+  "contact_type": "lead",
+  "event": "contact_created"
+ },
+ "widgetWrites": {
+  "account": {
+   "id": 1,
+   "name": "Lumen Test"
+  },
+  "additional_attributes": {},
+  "content_attributes": {
+   "in_reply_to": null
+  },
+  "content_type": "text",
+  "content": "Does it work with Gmail?",
+  "conversation": {
+   "additional_attributes": {
+    "browser": {
+     "device_name": "Unknown",
+     "browser_name": "Unknown Browser",
+     "platform_name": "Unknown",
+     "browser_version": "0.0",
+     "platform_version": "0"
+    },
+    "referer": "https://lumen.example/",
+    "initiated_at": {
+     "timestamp": "Thu Dec 24 15:45:44 2026"
+    },
+    "browser_language": null
+   },
+   "anonymous_caller": false,
+   "can_reply": true,
+   "channel": "Channel::WebWidget",
+   "contact_inbox": {
+    "id": 4,
+    "contact_id": 4,
+    "inbox_id": 1,
+    "source_id": "x",
+    "created_at": "2026-12-24T14:45:40.805Z",
+    "updated_at": "2026-12-24T14:45:40.805Z",
+    "hmac_verified": false,
+    "pubsub_token": "x"
+   },
+   "id": 4,
+   "inbox_id": 1,
+   "messages": [
+    {
+     "id": 15,
+     "content": "Get notified by email",
+     "account_id": 1,
+     "inbox_id": 1,
+     "conversation_id": 4,
+     "message_type": 3,
+     "created_at": 1798123544,
+     "updated_at": "2026-12-24T14:45:44.889Z",
+     "private": false,
+     "status": "sent",
+     "source_id": null,
+     "content_type": "input_email",
+     "content_attributes": {},
+     "sender_type": null,
+     "sender_id": null,
+     "external_source_ids": {},
+     "additional_attributes": {},
+     "processed_message_content": "Get notified by email",
+     "sentiment": {},
+     "conversation": {
+      "assignee_id": null,
+      "unread_count": 1,
+      "last_activity_at": 1798123544,
+      "last_message_at": 1798123544.88919,
+      "contact_inbox": {
+       "source_id": "x"
+      }
+     }
+    }
+   ],
+   "labels": [],
+   "meta": {
+    "sender": {
+     "additional_attributes": {},
+     "custom_attributes": {},
+     "email": null,
+     "id": 4,
+     "identifier": null,
+     "name": "quiet-night-453",
+     "phone_number": null,
+     "thumbnail": "",
+     "blocked": false,
+     "contact_type": "lead",
+     "type": "contact",
+     "company_id": null
+    },
+    "assignee": null,
+    "assignee_type": null,
+    "team": null,
+    "hmac_verified": false,
+    "participant_ids": []
+   },
+   "status": "open",
+   "custom_attributes": {},
+   "snoozed_until": null,
+   "unread_count": 1,
+   "first_reply_created_at": null,
+   "priority": null,
+   "waiting_since": 1798123544,
+   "agent_last_seen_at": 0,
+   "contact_last_seen_at": 0,
+   "last_activity_at": 1798123544,
+   "last_message_at": 1798123544.88919,
+   "timestamp": 1798123544,
+   "created_at": 1798123544,
+   "updated_at": 1798123544.891225,
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   }
+  },
+  "created_at": "2026-12-24T14:45:44.856Z",
+  "id": 13,
+  "inbox": {
+   "id": 1,
+   "name": "Website"
+  },
+  "message_type": "incoming",
+  "private": false,
+  "sender": {
+   "account": {
+    "id": 1,
+    "name": "Lumen Test"
+   },
+   "additional_attributes": {},
+   "avatar": "",
+   "custom_attributes": {},
+   "email": null,
+   "id": 4,
+   "identifier": null,
+   "name": "quiet-night-453",
+   "phone_number": null,
+   "thumbnail": "",
+   "blocked": false,
+   "contact_type": "lead"
+  },
+  "source_id": null,
+  "status": "sent",
+  "event": "message_created"
+ }
+}

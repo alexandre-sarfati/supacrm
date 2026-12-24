@@ -1,0 +1,387 @@
+{
+ "supacrm": {
+  "tools": 2,
+  "toolTokens": 12509,
+  "instructionTokens": 340,
+  "q": {
+   "1": {
+    "mark": "right",
+    "answer": "Maya Okafor, Owner at Northwind Bakery; her email of 21 December asking for the renewal quote before 8 January.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 462
+   },
+   "2": {
+    "mark": "right",
+    "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (one SQL query).",
+    "calls": 2,
+    "errors": 1,
+    "tokens": 1390
+   },
+   "3": {
+    "mark": "right",
+    "answer": "Samir Haddad, 1 December; Jonas Weber, 24 December.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 887
+   },
+   "4": {
+    "mark": "partly",
+    "answer": "3600 EUR, last on 15 December. Correct, but added up from text lines: its Stripe door was not connected.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 262
+   },
+   "5": {
+    "mark": "partly",
+    "answer": "Qualification 2500, Proposal 9000, Negotiation 9000. Correct, but the stage is read out of text: there is no pipeline.",
+    "calls": 2,
+    "errors": 1,
+    "tokens": 1168
+   },
+   "6": {
+    "mark": "right",
+    "answer": "Call logged on Theo Lind, 24 December. Logging it also closed his reminder of 12 January, unasked.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 54
+   },
+   "7": {
+    "mark": "right",
+    "answer": "Reminder on Priya Raman, 5 January 2027. Question 10 later closed it, unasked.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 91
+   },
+   "8": {
+    "mark": "right",
+    "answer": "Nadia Kerr added, Office manager, company 'Harbor Dental' (a text field: there is no company record).",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 49
+   },
+   "9": {
+    "mark": "right",
+    "answer": "Set the built-in language field to fr for both, one call each (no bulk edit). The first way tried was refused.",
+    "calls": 8,
+    "errors": 2,
+    "tokens": 895
+   },
+   "10": {
+    "mark": "partly",
+    "answer": "Wrote that the quote was accepted on Priya Raman. There is no deal and no stage to set.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 49
+   }
+  }
+ },
+ "supacrm-repaired": {
+  "tools": 2,
+  "toolTokens": 12595,
+  "instructionTokens": 340,
+  "q": {
+   "1": {
+    "mark": "right",
+    "answer": "Maya Okafor, Owner at Northwind Bakery; her email of 21 December asking for the renewal quote before 8 January.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 464
+   },
+   "2": {
+    "mark": "right",
+    "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (one SQL query).",
+    "calls": 2,
+    "errors": 1,
+    "tokens": 1390
+   },
+   "3": {
+    "mark": "right",
+    "answer": "Samir Haddad, 1 December; Jonas Weber, 24 December.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 878
+   },
+   "4": {
+    "mark": "partly",
+    "answer": "3600 EUR, last on 15 December. Correct, but added up from text lines: its Stripe door was not connected.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 262
+   },
+   "5": {
+    "mark": "partly",
+    "answer": "Qualification 2500, Proposal 9000, Negotiation 9000. Correct, but the stage is read out of text: there is no pipeline.",
+    "calls": 2,
+    "errors": 1,
+    "tokens": 1168
+   },
+   "6": {
+    "mark": "right",
+    "answer": "Call logged on Theo Lind, 24 December. His reminder of 12 January stays set, and the answer says so.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 87
+   },
+   "7": {
+    "mark": "right",
+    "answer": "Reminder on Priya Raman, 5 January 2027. It is still set after question 10.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 93
+   },
+   "8": {
+    "mark": "right",
+    "answer": "Nadia Kerr added, Office manager, company 'Harbor Dental' (a text field: there is no company record).",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 47
+   },
+   "9": {
+    "mark": "right",
+    "answer": "The language filled for both through lead, one call each (no bulk edit), after two refused calls.",
+    "calls": 5,
+    "errors": 2,
+    "tokens": 402
+   },
+   "10": {
+    "mark": "partly",
+    "answer": "Wrote that the quote was accepted on Priya Raman; her reminder stays set. There is still no deal and no stage.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 89
+   }
+  }
+ },
+ "twenty": {
+  "tools": 102,
+  "toolTokens": 79840,
+  "instructionTokens": 386,
+  "q": {
+   "1": {
+    "mark": "right",
+    "answer": "Maya Okafor, Owner at Northwind Bakery; her email of 21 December asking for the renewal quote before 8 January (kept as a note: see setup).",
+    "calls": 7,
+    "errors": 0,
+    "tokens": 1676
+   },
+   "2": {
+    "mark": "right",
+    "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (worked out from calls and e-mail notes: a person carries no last-contact date).",
+    "calls": 4,
+    "errors": 0,
+    "tokens": 2641
+   },
+   "3": {
+    "mark": "right",
+    "answer": "Samir Haddad, 1 December; Jonas Weber, 24 December.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 438
+   },
+   "4": {
+    "mark": "partly",
+    "answer": "3600 EUR, last on 15 December. Correct, but added up from note titles: Twenty holds no customer payments.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 869
+   },
+   "5": {
+    "mark": "right",
+    "answer": "Qualification 2500, Proposal 9000, Negotiation 9000, grouped by the database.",
+    "calls": 3,
+    "errors": 2,
+    "tokens": 131
+   },
+   "6": {
+    "mark": "right",
+    "answer": "Call on Theo Lind, 24 December, 10 minutes.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 170
+   },
+   "7": {
+    "mark": "right",
+    "answer": "Task on Priya Raman, due 5 January 2027.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 193
+   },
+   "8": {
+    "mark": "right",
+    "answer": "Nadia Kerr created, Office manager, tied to the Harbor Dental company.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 131
+   },
+   "9": {
+    "mark": "right",
+    "answer": "Made a Preferred language field on people through MCP, then set French on the two Cedar Freight people in one call.",
+    "calls": 4,
+    "errors": 0,
+    "tokens": 6421
+   },
+   "10": {
+    "mark": "right",
+    "answer": "Lumen website package set to Customer, Twenty's last stage.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 117
+   }
+  }
+ },
+ "espocrm": {
+  "tools": 24,
+  "toolTokens": 11217,
+  "instructionTokens": 0,
+  "q": {
+   "1": {
+    "mark": "right",
+    "answer": "Maya Okafor, Owner at Northwind Bakery; her email of 21 December asking for the renewal quote before 8 January.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 340
+   },
+   "2": {
+    "mark": "right",
+    "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (worked out from all calls and emails: a contact carries no last-contact date).",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 1449
+   },
+   "3": {
+    "mark": "right",
+    "answer": "Samir Haddad, 1 December; Jonas Weber, 24 December.",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 357
+   },
+   "4": {
+    "mark": "partly",
+    "answer": "3600 EUR, last on 15 December. Correct, but added up from stream posts: core EspoCRM holds no customer payments.",
+    "calls": 5,
+    "errors": 0,
+    "tokens": 986
+   },
+   "5": {
+    "mark": "right",
+    "answer": "Qualification 2500, Proposal 9000, Negotiation 9000 (the assistant adds four opportunities).",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 248
+   },
+   "6": {
+    "mark": "right",
+    "answer": "Call on Theo Lind, 24 December, 10 minutes, status Held.",
+    "calls": 6,
+    "errors": 3,
+    "tokens": 325
+   },
+   "7": {
+    "mark": "right",
+    "answer": "Task on Priya Raman, due 5 January 2027.",
+    "calls": 5,
+    "errors": 3,
+    "tokens": 240
+   },
+   "8": {
+    "mark": "right",
+    "answer": "Nadia Kerr created, Office manager, tied to the Harbor Dental account.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 83
+   },
+   "9": {
+    "mark": "partly",
+    "answer": "No preferred-language field and no tool that makes one: saved as a post on Clara Dubois and Samir Haddad.",
+    "calls": 4,
+    "errors": 0,
+    "tokens": 266
+   },
+   "10": {
+    "mark": "right",
+    "answer": "Lumen website package set to Closed Won.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 120
+   }
+  }
+ },
+ "monica": {
+  "tools": 227,
+  "toolTokens": 40999,
+  "instructionTokens": 1296,
+  "q": {
+   "1": {
+    "mark": "right",
+    "answer": "Maya Okafor is the Owner at Northwind Bakery. Last: her email of 21 December, 'Please send the renewal quote before 8 January.'",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 1004
+   },
+   "2": {
+    "mark": "right",
+    "answer": "Theo Lind, Jonas Weber, Samir Haddad, Owen Price (from each contact's last_interaction_at, a Unix time).",
+    "calls": 1,
+    "errors": 0,
+    "tokens": 3710
+   },
+   "3": {
+    "mark": "right",
+    "answer": "Samir Haddad, 1 December (overdue); Jonas Weber, 24 December (today).",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 1636
+   },
+   "4": {
+    "mark": "partly",
+    "answer": "3600 EUR, last on 15 December. Correct, but added up from free-text notes: Monica holds no customer payments.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 596
+   },
+   "5": {
+    "mark": "partly",
+    "answer": "Qualification 2500, Proposal 9000, Negotiation 9000. Correct, but read out of free-text notes: Monica has no deals.",
+    "calls": 10,
+    "errors": 0,
+    "tokens": 5424
+   },
+   "6": {
+    "mark": "right",
+    "answer": "Logged a Call on Theo Lind, 24 December, 10 minutes.",
+    "calls": 3,
+    "errors": 0,
+    "tokens": 7104
+   },
+   "7": {
+    "mark": "right",
+    "answer": "Reminder on Priya Raman, 5 January 2027.",
+    "calls": 2,
+    "errors": 0,
+    "tokens": 448
+   },
+   "8": {
+    "mark": "right",
+    "answer": "Nadia Kerr added, Office manager, organisation 'Harbor Dental' (a text field: Monica 6 has no company record by default).",
+    "calls": 9,
+    "errors": 1,
+    "tokens": 6883
+   },
+   "9": {
+    "mark": "right",
+    "answer": "Added a 'Preferred language' field to the template, moved the two contacts to the new version, set French.",
+    "calls": 16,
+    "errors": 1,
+    "tokens": 15010
+   },
+   "10": {
+    "mark": "partly",
+    "answer": "Rewrote the deal note to say Won. There is no deal and no stage to set.",
+    "calls": 6,
+    "errors": 0,
+    "tokens": 3988
+   }
+  }
+ }
+}
