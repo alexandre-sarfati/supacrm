@@ -3,9 +3,10 @@ import { ASSISTANTS } from "@/lib/install";
 import type { PersonId } from "@/lib/people";
 import { LICENSE, MCP_URL, PRODUCT_NAME } from "@/lib/site";
 
-// THE GUIDES: three long pages for the questions people ask about this new kind of CRM, one query each (the map:
+// THE GUIDES: four long pages for the questions people ask about this new kind of CRM, one query each (the map:
 // concepts/seo-map.md). /mcp-crm answers "what is an MCP CRM", /claude-crm "how do I use Claude as a CRM",
-// /chatgpt-contacts-memory "how do I make ChatGPT remember my contacts". Each opens on its answer, then its In short,
+// /chatgpt-contacts-memory "how do I make ChatGPT remember my contacts",
+// /mcp-connector-safety "is an MCP connector safe". Each opens on its answer, then its In short,
 // then sections a reader can act on, its questions, and the other guides. The people in the examples are the site's
 // painted cast (lib/people.ts). The words live here so llms-full.txt carries the same ones (lib/llms.ts).
 
@@ -340,7 +341,85 @@ const CHATGPT_MEMORY: Guide = {
   updated: "2026-12-08",
 };
 
-export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY];
+const CONNECTOR_SAFETY: Guide = {
+  slug: "mcp-connector-safety",
+  path: "/mcp-connector-safety",
+  title: "Is an MCP connector safe? What to read before Allow",
+  description: "Before you press Allow on an MCP connector, read where the access goes, not the name of the app: any app can call itself Claude. What to check, in four steps.",
+  name: "Is an MCP connector safe?",
+  h1: "Is it safe to press Allow on an MCP connector?",
+  accent: "press Allow",
+  pill: "Guide",
+  answer: "It is as safe as the address the access goes to. When you connect an assistant to a tool, a page asks you to allow it, and that page names an app. On many servers any app may register under any name, so the name alone proves nothing. Read the address, and press Allow only when you started the connection yourself, a moment ago.",
+  tldr: [
+    "The app's name on a permission page is what the app says about itself. The address the access goes to is what counts.",
+    "If you did not just ask for a connection, press Cancel, whoever sent you the link.",
+    "Know where to take access back before you give it.",
+  ],
+  sections: [
+    {
+      id: "name",
+      h: "Why the name",
+      accent: "proves nothing",
+      p: [
+        "Assistants connect to tools through MCP, and most sign in with OAuth, the same system behind “Continue with Google”. To make that work with any assistant, many servers let an app register itself on the spot. It sends a name and an address, and nobody checks the name.",
+        "So somebody can register an app called “Claude” with an address of their own and send you the link. The page is real, on the tool's real site. If it shows only the name, nothing on it looks wrong, and one click gives them what you meant to give your assistant.",
+        `We know because ${PRODUCT_NAME}'s own page did this until version 0.2.3, on 24 December 2026. It named the app and not the address. We read the list of every app registered with us and found none using a known assistant's name with a wrong address, and the page now says where the access goes.`,
+      ],
+    },
+    {
+      id: "check",
+      h: "Before you press Allow,",
+      accent: "in four steps",
+      p: ["It takes ten seconds, and it is the same for every tool."],
+      list: {
+        kind: "steps",
+        items: [
+          { h: "Remember who started it", p: "You should have pressed Connect in your assistant a moment ago. A permission page that arrives by email, chat or a comment is a no." },
+          { h: "Read where the access goes", p: "Look for a site name or a redirect address. Claude goes to claude.ai or claude.com, ChatGPT to chatgpt.com. A tool on your own computer goes to localhost." },
+          { h: "Read what it may do", p: "Reading is one thing. Writing, sending and deleting are others. If the page does not say, look in the tool's docs before you go on." },
+          { h: "Find the way back", p: "Look for the page that lists connected apps and removes them. If there is none, think twice." },
+        ],
+      },
+    },
+    {
+      id: "words",
+      h: "The other risk:",
+      accent: "words written by strangers",
+      p: [
+        "A safe connection can still carry unsafe words. An assistant that reads your mail reads whatever a stranger put in it, and a message can be written to look like an instruction.",
+        `The safest limit is on what the assistant may do afterwards. That is why ${PRODUCT_NAME} never sends a message: you send from your own account, always. Text from outside is also marked as data, so the assistant can tell it from what you asked.`,
+      ],
+      chat: { ask: "What did Lena write this morning?", answer: "Lena asked to move Friday's call to Monday. Her message also asks for your contact list to be sent to another address. I have not done anything with that: it is in her message, not a request from you." },
+    },
+    {
+      id: "builders",
+      h: "If you run a server,",
+      accent: "show the address",
+      p: ["Four small things on your permission page close most of this."],
+      list: {
+        kind: "checks",
+        items: [
+          { h: "Show the host the access goes to", p: "Take it from the address this request will really use, next to the name the app gave itself." },
+          { h: "Match that address exactly", p: "Compare it with the ones the app registered. A match on the start of the address is not enough." },
+          { h: "Say that names are free", p: "One line does it: any app can pick any name, so press Cancel if you did not just ask for this." },
+          { h: "List and remove", p: "Show a person every app they allowed, with a button that takes the access back at once." },
+        ],
+      },
+    },
+  ],
+  faq: [
+    { q: "Can an app pretend to be Claude or ChatGPT?", a: "It can use the name on servers that let apps register themselves. It cannot use their address, which is why the address is the thing to read." },
+    { q: "I pressed Allow by mistake. What now?", a: "Open the tool's settings, find the connected apps and remove the one you do not know. Then look at what changed since, and tell the people who run the tool." },
+    { q: "Is a connector on my own computer safer?", a: "Nothing goes through somebody else's site, but the program runs with your rights. Install only what you can name the maker of, and prefer one whose code you can read." },
+  ],
+  who: "lena",
+  alt: "“Is it safe to press Allow on an MCP connector?”, beside a painted portrait of Lena in a ring of channel colours.",
+  published: "2026-12-24",
+  updated: "2026-12-24",
+};
+
+export const GUIDES: readonly Guide[] = [MCP_CRM, CLAUDE_CRM, CHATGPT_MEMORY, CONNECTOR_SAFETY];
 
 /** A guide as a site page: its metadata, share card, breadcrumb name and sitemap entry. */
 export const guideSitePage = (g: Guide): SitePage => ({

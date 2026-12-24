@@ -46,7 +46,11 @@ Type `/mcp`, pick supacrm, then Authenticate, and give the same key. Now say thr
 [Your own workspace instead of the demo](docs/self-host.md) · [Every assistant](docs/connect.md) ·
 [The docs](https://supacrm.ai/docs)
 
-## Who makes it
+## Who makes it, and why
+
+I already had a CRM for my own company, and it only knew what it had access to. My AI assistant knew much more about the
+people I deal with. So I turned it around: the assistant does the work, and the CRM is what it reads and writes, whatever
+tools you use.
 
 I'm [Alexandre Sarfati](https://github.com/alexandre-sarfati). I build supacrm alone, and most of the code is written with AI
 assistants. What I chose and what I refused is in [docs/decisions.md](docs/decisions.md), with the reasons.
