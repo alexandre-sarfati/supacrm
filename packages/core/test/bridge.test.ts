@@ -51,6 +51,14 @@ describe("the hosted connector's trade", () => {
     const page = await (await call(`/oauth/authorize?${new URLSearchParams({ ...ask(client.client_id), for: "Claude <b>" })}`)).text();
     assert.ok(page.includes("Claude &lt;b&gt;"));
     assert.ok(!(await (await call(`/oauth/authorize?${new URLSearchParams({ ...ask(other.client_id), for: "Trusted App" })}`)).text()).includes("Allow Trusted App"));
+    // It also says where the access goes, which the name cannot fake: the address the connector passes on, for that client only.
+    const goesTo = async (clientId: string, to?: string) =>
+      /Access goes to <b>(.*?)<\/b>/.exec(await (await call(`/oauth/authorize?${new URLSearchParams({ ...ask(clientId), for: "Claude", ...(to ? { to } : {}) })}`)).text())?.[1];
+    assert.equal(await goesTo(client.client_id, "https://claude.ai.evil.example/cb"), "claude.ai.evil.example");
+    assert.equal(await goesTo(client.client_id, "http://127.0.0.1:33418/cb"), "an app on this computer");
+    assert.equal(await goesTo(client.client_id, "evil://claude.ai/cb"), "an app on this device, evil://claude.ai/cb");
+    assert.equal(await goesTo(client.client_id), "an address we could not read");
+    assert.equal(await goesTo(other.client_id, "https://claude.ai/cb"), "mcp.example.com");
     const codeFor = async (clientId: string) => new URL((await call("/oauth/authorize/answer", { method: "POST", body: new URLSearchParams({ ...ask(clientId), key, answer: "allow" }) })).headers.get("location")!).searchParams.get("code")!;
     const trade = (form: Record<string, string>, secret = "bridge-secret") => call("/oauth/bridge", { method: "POST", headers: { "x-bridge-secret": secret }, body: new URLSearchParams(form) });
     const code = await codeFor(client.client_id);

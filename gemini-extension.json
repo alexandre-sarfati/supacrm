@@ -1,6 +1,6 @@
 {
   "name": "supacrm",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Open-source CRM your AI assistant reads and writes over MCP. Two tools: ask and log.",
   "mcpServers": {
     "supacrm": {

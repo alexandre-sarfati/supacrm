@@ -105,6 +105,8 @@ async function authorize(req: Request, env: Env): Promise<Response> {
     scope: SCOPE,
     state,
   };
+  // The page names where the access goes: the name alone is whatever the client said.
+  q.to = auth.redirectUri;
   if (client.clientName) q.for = client.clientName.slice(0, 80);
   for (const [k, v] of Object.entries(q)) to.searchParams.set(k, v);
   return new Response(null, { status: 302, headers: { location: to.toString(), "set-cookie": `${COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${CONSENT_S}`, "cache-control": "no-store" } });

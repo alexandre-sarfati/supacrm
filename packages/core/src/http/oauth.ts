@@ -143,7 +143,7 @@ async function revoke(d: Db, req: Request) {
   return cjson({});
 }
 
-type Ask = { clientId: string; clientName: string; redirectUri: string; codeChallenge: string; state: string | null; resource: string };
+type Ask = { clientId: string; clientName: string; redirectUri: string; goesTo: string | null; codeChallenge: string; state: string | null; resource: string };
 type Read = { ok: true; ask: Ask } | { ok: false; show: string } | { ok: false; redirect: string };
 
 const back = (redirectUri: string, params: Record<string, string | null>) => {
@@ -169,7 +169,24 @@ async function readAuthorize(d: Db, p: Record<string, string | undefined>, origi
   if (p.resource && p.resource.replace(/\/$/, "") !== resource && p.resource.replace(/\/$/, "") !== origin) return fail("invalid_target", `the resource is ${resource}`);
   // The hosted connector's own client names the assistant it signs in for (`for`, display only).
   const clientName = p.for && client.id === bridgeClient() ? p.for.trim().slice(0, 80) || client.name : client.name;
-  return { ok: true, ask: { clientId: client.id, clientName, redirectUri, codeChallenge: p.code_challenge, state, resource } };
+  // Its own callback is not where the access ends up: it says that address too (`to`), and the page shows it.
+  const goesTo = client.id === bridgeClient() ? p.to ?? null : redirectUri;
+  return { ok: true, ask: { clientId: client.id, clientName, redirectUri, goesTo, codeChallenge: p.code_challenge, state, resource } };
+}
+
+/**
+ * Where the access goes, in words. Any client may register under any name, so the address is the one thing on the page an
+ * impostor cannot choose freely. Only a web address has a host: `evil://claude.ai/cb` opens whichever app holds `evil:`,
+ * so any other scheme is shown whole.
+ */
+function whereLine(goesTo: string | null): string {
+  let where = "an address we could not read";
+  try {
+    const u = new URL(goesTo ?? "");
+    const web = u.protocol === "https:" || u.protocol === "http:";
+    where = !web ? `an app on this device, ${u.href.slice(0, 120)}` : ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) ? "an app on this computer" : u.hostname;
+  } catch {}
+  return `<p style="overflow-wrap:anywhere">Access goes to <b>${esc(where)}</b>. Any app can pick any name: if you did not just ask for this, press Cancel.</p>`;
 }
 
 /** The name of a client that registered without one. */
@@ -192,13 +209,14 @@ async function authorizePage(d: Db, req: Request, url: URL) {
   const title = `<h1>Give ${read.ask.clientName === NO_NAME ? "your assistant" : name} <em style="display:inline-block">a memory for people.</em></h1>`;
   // What the assistant gets, in a person's words: no tool name, no address.
   const what = `<ul class="can"><li><i>✓</i><span><b>Knows your people</b>: who they are, and what was said</span></li><li><i>✓</i><span><b>Takes notes as you</b>: every line signed with your name</span></li><li class="not"><i>✕</i><span><b>Never writes to anyone</b>: you send, it remembers</span></li></ul>`;
+  const where = whereLine(read.ask.goesTo);
   const pair = pairOf(read.ask.clientName === NO_NAME ? "Your AI" : name);
   const refused = p.error ? `<p class="err" role="alert">${esc(ERRORS[p.error] ?? "That didn\u2019t go through. Try again.")}</p>` : "";
   if (me && w)
     // Signed in (Google or a key, here or on the board): who is allowing, and Allow is the one click that grants.
     return shell(
       `Allow ${read.ask.clientName}`,
-      `${title}<p>One click, and ${name} acts as <b>${esc(me.name)}</b> in ${esc(w.name)}.</p>${what}${refused}
+      `${title}<p>One click, and ${name} acts as <b>${esc(me.name)}</b> in ${esc(w.name)}.</p>${what}${where}${refused}
 <form method="post" action="/oauth/authorize/answer">${hidden}
 <p><button name="answer" value="allow">Allow ${name}</button> <button name="answer" value="deny" class="quiet">Cancel</button></p></form>
 <div class="who"><span aria-hidden="true">${esc(me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(me.name)}</b>${esc(w.name)}</span><form method="post" action="/sign-out"><input type="hidden" name="next" value="${esc(here)}"><button class="link">Not you?</button></form></div>`,
@@ -215,7 +233,7 @@ async function authorizePage(d: Db, req: Request, url: URL) {
 </form>`;
   return shell(
     `Let ${read.ask.clientName} use ${PRODUCT.title}`,
-    `${title}<p>Sign in, press Allow, and ${name} knows everyone you talk to.</p>${what}${refused}
+    `${title}<p>Sign in, press Allow, and ${name} knows everyone you talk to.</p>${what}${where}${refused}
 ${google ? google.html : ""}${emailForm(here, !google)}${google || mailOn() ? `<details class="key"${p.error === "key" ? " open" : ""}><summary>Allow with a personal key instead</summary>${key}</details>` : key}`,
     200,
     google ? { "set-cookie": google.cookie } : {},
