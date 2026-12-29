@@ -1,0 +1,39 @@
+# twok reads each pull request and comments only on a verified critical or high defect. https://twok.ai/use-cases/pull-request-review
+# Needs one repository secret: LLMGATEWAY_API_KEY.
+name: twok review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr: { description: Pull request number, required: true }
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: twok-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # No checkout: twok reads the diff and the files through gh, and never runs the pull request's code.
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.LLMGATEWAY_API_KEY }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          [ -n "$KEY" ] || { echo "::notice::twok review skipped: no LLMGATEWAY_API_KEY secret (a pull request from a fork gets none)."; exit 0; }
+          curl -fsSL https://twok.ai/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          printf %s "$KEY" | twok key llmgateway
+          twok setup apps --write
+          mkdir -p workflows
+          # The job ships holding its comments for a yes; nobody is here to say it, so this run posts them.
+          curl -fsSL https://twok.ai/jobs/review-pull-requests.json | jq 'del(.access)' > workflows/review-pull-requests.json
+          twok run review-pull-requests "repo: $REPO
+          pr: $PR" | tee out.txt
+          { echo '~~~~'; cat out.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
