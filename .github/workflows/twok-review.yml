@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The installer runs here with no key and no token.
+      - run: curl -fsSL https://twok.ai/install.sh | sh
       # No checkout: twok reads the diff and the files through gh, and never runs the pull request's code.
       - shell: bash
         env:
@@ -27,7 +29,6 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           [ -n "$KEY" ] || { echo "::notice::twok review skipped: no LLMGATEWAY_API_KEY secret (a pull request from a fork gets none)."; exit 0; }
-          curl -fsSL https://twok.ai/install.sh | sh
           export PATH="$HOME/.local/bin:$PATH"
           printf %s "$KEY" | twok key llmgateway
           twok setup apps --write
