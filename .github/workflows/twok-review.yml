@@ -18,23 +18,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # The installer runs here with no key and no token.
-      - run: curl -fsSL https://twok.ai/install.sh | sh
       # No checkout: twok reads the diff and the files through gh, and never runs the pull request's code.
+      # This step installs twok and takes the job with no AI key. "AI: missing" here is expected.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q && git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          curl -fsSL https://twok.ai/install.sh | sh -s -- add review-pull-requests
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ secrets.LLMGATEWAY_API_KEY }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
-          REPO: ${{ github.repository }}
         run: |
           [ -n "$KEY" ] || { echo "::notice::twok review skipped: no LLMGATEWAY_API_KEY secret (a pull request from a fork gets none)."; exit 0; }
           export PATH="$HOME/.local/bin:$PATH"
           printf %s "$KEY" | twok key llmgateway
-          git init -q && git remote add origin "https://github.com/$REPO"   # names the repository, fetches nothing
-          twok add review-pull-requests
           # The job ships holding its comments for a yes; nobody is here to say it, so this run posts them.
           jq 'del(.access)' workflows/review-pull-requests.json > job.json && mv job.json workflows/review-pull-requests.json
-          twok run review-pull-requests "repo: $REPO
+          twok run review-pull-requests "repo: $GITHUB_REPOSITORY
           pr: $PR" | tee out.txt
           { echo '~~~~'; cat out.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
