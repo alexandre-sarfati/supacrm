@@ -31,10 +31,10 @@ jobs:
           [ -n "$KEY" ] || { echo "::notice::twok review skipped: no LLMGATEWAY_API_KEY secret (a pull request from a fork gets none)."; exit 0; }
           export PATH="$HOME/.local/bin:$PATH"
           printf %s "$KEY" | twok key llmgateway
-          twok setup apps --write
-          mkdir -p workflows
+          git init -q && git remote add origin "https://github.com/$REPO"   # names the repository, fetches nothing
+          twok add review-pull-requests
           # The job ships holding its comments for a yes; nobody is here to say it, so this run posts them.
-          curl -fsSL https://twok.ai/jobs/review-pull-requests.json | jq 'del(.access)' > workflows/review-pull-requests.json
+          jq 'del(.access)' workflows/review-pull-requests.json > job.json && mv job.json workflows/review-pull-requests.json
           twok run review-pull-requests "repo: $REPO
           pr: $PR" | tee out.txt
           { echo '~~~~'; cat out.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
