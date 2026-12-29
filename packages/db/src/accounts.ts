@@ -286,7 +286,7 @@ export async function redeemLoginLink(d: Db, token: string): Promise<{ email: st
 
 /** The same, by the link's hash: for the code typed where the link was asked for. */
 export async function redeemLoginHash(d: Db, hash: string): Promise<{ email: string; next: string } | null> {
-  return (await d.pool.query<{ email: string; next: string }>("UPDATE login_link SET used_at=$2 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND email NOT LIKE 'open:%' RETURNING email, next", [hash, now()])).rows[0] ?? null;
+  return (await d.pool.query<{ email: string; next: string }>("UPDATE login_link SET used_at=$2 WHERE hash=$1 AND used_at IS NULL AND email NOT LIKE 'open:%' RETURNING email, next", [hash, now()])).rows[0] ?? null;
 }
 
 /** Whose a link was and where it led, dead or alive: the page that says it no longer works sends back there. */
