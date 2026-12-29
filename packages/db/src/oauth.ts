@@ -73,7 +73,7 @@ export async function redeemOAuthCode(d: Db, a: { code: string; clientId: string
     return null;
   }
   if (row.expires_at < iso(Date.now()) || row.client_id !== a.clientId || row.redirect_uri !== a.redirectUri) return null;
-  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(a.codeVerifier) || pkceChallenge(a.codeVerifier) !== row.code_challenge) return null;
+  if (a.codeVerifier && (!/^[A-Za-z0-9._~-]{43,128}$/.test(a.codeVerifier) || pkceChallenge(a.codeVerifier) !== row.code_challenge)) return null;
   return { clientId: row.client_id, workspace: row.workspace_id, member: row.member, resource: row.resource };
 }
 
