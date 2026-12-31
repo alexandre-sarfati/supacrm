@@ -300,14 +300,10 @@ const ADDRESS_TRIES = 10;
 
 /** One try at the code of a link (by its hash), counted before it is judged; null when the link is dead or no try is left. */
 export async function tryLoginCode(d: Db, hash: string): Promise<{ email: string; next: string } | null> {
-  return transaction(d, async (c) => {
-    const held = (await c.query<{ email: string }>("SELECT email FROM login_link WHERE hash=$1 AND email NOT LIKE 'open:%'", [hash])).rows[0];
-    if (!held) return null;
-    // One address at a time: two links tried at once would each read the other's count as it was.
-    await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`code:${held.email}`]);
-    const since = new Date(Date.now() - 86_400_000).toISOString();
-    return (await c.query<{ email: string; next: string }>("UPDATE login_link SET tries=tries+1 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND tries < $3 AND (SELECT COALESCE(SUM(tries), 0) FROM login_link WHERE email=$4 AND created_at > $5) < $6 RETURNING email, next", [hash, now(), LINK_TRIES, held.email, since, ADDRESS_TRIES])).rows[0] ?? null;
-  });
+  const held = (await d.pool.query<{ email: string }>("SELECT email FROM login_link WHERE hash=$1 AND email NOT LIKE 'open:%'", [hash])).rows[0];
+  if (!held) return null;
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  return (await d.pool.query<{ email: string; next: string }>("UPDATE login_link SET tries=tries+1 WHERE hash=$1 AND used_at IS NULL AND expires_at > $2 AND tries < $3 AND (SELECT COALESCE(SUM(tries), 0) FROM login_link WHERE email=$4 AND created_at > $5) < $6 RETURNING email, next", [hash, now(), LINK_TRIES, held.email, since, ADDRESS_TRIES])).rows[0] ?? null;
 }
 
 const TICKET_MS = 60_000;
