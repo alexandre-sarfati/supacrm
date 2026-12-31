@@ -1,0 +1,55 @@
+# twok reads each pull request and comments only on a verified critical or high defect. https://twok.ai/use-cases/pull-request-review
+# Needs the secret LLMGATEWAY_API_KEY. It comments as twok-ai[bot] when the twok app is installed here
+# (variable TWOK_APP_CLIENT_ID, secret TWOK_APP_PRIVATE_KEY), else as github-actions[bot].
+name: twok review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr: { description: Pull request number, required: true }
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: twok-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HAS_APP: ${{ vars.TWOK_APP_CLIENT_ID != '' && secrets.TWOK_APP_PRIVATE_KEY != '' }}
+    steps:
+      - id: bot
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TWOK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TWOK_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+      # No checkout: twok reads the diff and the files through gh, and never runs the pull request's code.
+      # The install sees no key and no token.
+      - run: curl -fsSL https://twok.ai/install.sh | sh
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
+          KEY: ${{ secrets.LLMGATEWAY_API_KEY }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          [ -n "$KEY" ] || { echo "::notice::twok review skipped: no LLMGATEWAY_API_KEY secret (a pull request from a fork gets none)."; exit 0; }
+          export PATH="$HOME/.local/bin:$PATH"
+          printf %s "$KEY" | twok key llmgateway
+          git init -q && git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          # Only critical and high bugs are worth a comment here.
+          curl -fsSL https://twok.ai/jobs/review-pull-requests.json | jq '(.steps[] | select(.id == "comments_to_post") | .where, .value) |=
+            gsub("b\\.score >= 35"; "b.score >= 35 and (b.severity == \u0027critical\u0027 or b.severity == \u0027high\u0027)")' > review-pull-requests.json
+          grep -q "b.severity == 'critical'" review-pull-requests.json || { echo "::error::The job changed on twok.ai: update the filter above."; exit 1; }
+          twok add ./review-pull-requests.json
+          twok run review-pull-requests "repo: $GITHUB_REPOSITORY
+          pr: $PR" | tee out.txt
+          # A run holds its comment for a yes; nobody is here to say it, so this says it.
+          held=$(sed -n 's/^On the person.s yes: twok approve \(wf_[A-Za-z0-9_]*\).*/\1/p' out.txt)
+          [ -z "$held" ] || twok approve "$held" | tee -a out.txt
+          { echo '~~~~'; cat out.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
