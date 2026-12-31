@@ -1,5 +1,6 @@
 # twok reads each pull request and comments only on a verified critical or high defect. https://twok.ai/use-cases/pull-request-review
-# Needs one repository secret: LLMGATEWAY_API_KEY.
+# Needs the secret LLMGATEWAY_API_KEY. It comments as twok-ai[bot] when the twok app is installed here
+# (variable TWOK_APP_CLIENT_ID, secret TWOK_APP_PRIVATE_KEY), else as github-actions[bot].
 name: twok review
 on:
   pull_request:
@@ -17,7 +18,17 @@ jobs:
   review:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      HAS_APP: ${{ vars.TWOK_APP_CLIENT_ID != '' && secrets.TWOK_APP_PRIVATE_KEY != '' }}
     steps:
+      - id: bot
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TWOK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TWOK_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
       # No checkout: twok reads the diff and the files through gh, and never runs the pull request's code.
       # This step installs twok and takes the job with no AI key. "AI: missing" here is expected.
       - env:
@@ -27,7 +38,7 @@ jobs:
           curl -fsSL https://twok.ai/install.sh | sh -s -- add review-pull-requests
       - shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
           KEY: ${{ secrets.LLMGATEWAY_API_KEY }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
         run: |
