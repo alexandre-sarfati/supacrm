@@ -45,6 +45,7 @@ jobs:
           # Only critical and high bugs are worth a comment here.
           curl -fsSL https://twok.ai/jobs/review-pull-requests.json | jq '(.steps[] | select(.id == "comments_to_post") | .where, .value) |=
             gsub("b\\.score >= 35"; "b.score >= 35 and (b.severity == \u0027critical\u0027 or b.severity == \u0027high\u0027)")' > review-pull-requests.json
+          grep -q "b.severity == 'critical'" review-pull-requests.json || { echo "::error::The job changed on twok.ai: update the filter above."; exit 1; }
           twok add ./review-pull-requests.json
           twok run review-pull-requests "repo: $GITHUB_REPOSITORY
           pr: $PR" | tee out.txt
