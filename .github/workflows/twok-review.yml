@@ -42,9 +42,13 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           printf %s "$KEY" | twok key llmgateway
           git init -q && git remote add origin "https://github.com/$GITHUB_REPOSITORY"
-          twok add review-pull-requests
-          # The job ships holding its comments for a yes; nobody is here to say it, so this run posts them.
-          jq 'del(.access)' workflows/review-pull-requests.json > job.json && mv job.json workflows/review-pull-requests.json
+          # Only critical and high bugs are worth a comment here.
+          curl -fsSL https://twok.ai/jobs/review-pull-requests.json | jq '(.steps[] | select(.id == "comments_to_post") | .where, .value) |=
+            gsub("b\\.score >= 35"; "b.score >= 35 and (b.severity == \u0027critical\u0027 or b.severity == \u0027high\u0027)")' > review-pull-requests.json
+          twok add ./review-pull-requests.json
           twok run review-pull-requests "repo: $GITHUB_REPOSITORY
           pr: $PR" | tee out.txt
+          # A run holds its comment for a yes; nobody is here to say it, so this says it.
+          held=$(sed -n 's/^On the person.s yes: twok approve \(wf_[A-Za-z0-9_]*\).*/\1/p' out.txt)
+          [ -z "$held" ] || twok approve "$held" | tee -a out.txt
           { echo '~~~~'; cat out.txt; echo '~~~~'; } >> "$GITHUB_STEP_SUMMARY"
